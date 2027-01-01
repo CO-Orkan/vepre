@@ -4,6 +4,7 @@ import { createExpedition, perform } from './expedition.js';
 import { viewFor } from './view.js';
 import { botMove } from './bot.js';
 import { HEROES } from './content.js';
+import { GRAVES, choose, cleanGrave } from './registry.js';
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ'; // sans I ni O, trop ambigus à dicter
 export const MAX_SEATS = 4, SIGNS = ['pierre', 'feuille', 'ciseaux'];
@@ -30,7 +31,7 @@ export class Room {
     this.seats = (saved?.seats ?? []).map((s) => ({ ...s, conn: null, since: Date.now(), auto: false }));
   }
 
-  toJSON() { return { code: this.code, game: this.game, seats: this.seats.map(({ name, token, want, locks, grudge }) => ({ name, token, want, locks, grudge })) }; }
+  toJSON() { return { code: this.code, game: this.game, seats: this.seats.map(({ name, token, want, locks, grudge, graves, packs }) => ({ name, token, want, locks, grudge, graves, packs })) }; }
 
   /** Point d'entrée unique des messages, locaux ou distants. */
   handle(conn, m) {
@@ -44,6 +45,8 @@ export class Room {
         case 'want': return this.#want(i, m.cls);
         case 'lock': return this.#lock(i, m.cls);
         case 'free': return this.#free(i, m.cls);
+        case 'legacy': return this.#legacy(i, m.graves);
+        case 'pack': return this.#pack(i, m.cls, m.v);
         case 'sign': return this.#sign(i, m.v);
         case 'start': return this.#start(i);
         case 'act': return this.#act(i, m.a);
@@ -70,7 +73,7 @@ export class Room {
     if (this.game) {
       const seat = this.seats.find((s) => this.#vacant(s));
       if (!seat) fail('L’expédition est déjà partie. Une place se libère si un joueur s’absente.');
-      seat.token = newToken(); seat.name = ''; seat.name = this.#uniqueName(name);
+      seat.token = newToken(); seat.graves = []; seat.packs = {}; seat.name = ''; seat.name = this.#uniqueName(name);
       return this.#attach(seat, conn);
     }
     if (this.seats.length >= MAX_SEATS) {
@@ -78,7 +81,7 @@ export class Room {
       if (i < 0) fail('Cette table est complète (4 joueurs).');
       this.#remove(this.seats[i]);
     }
-    const seat = { token: newToken(), name: this.#uniqueName(name), want: null, locks: [], grudge: 0, conn: null, since: 0, auto: false };
+    const seat = { token: newToken(), name: this.#uniqueName(name), want: null, locks: [], grudge: 0, graves: [], packs: {}, conn: null, since: 0, auto: false };
     this.seats.push(seat);
     for (const s of this.seats) s.locks = s.locks.slice(0, 1); // à plusieurs, un seul héros chacun
     this.#attach(seat, conn);
@@ -171,15 +174,22 @@ export class Room {
     this.timer = setTimeout(() => { if (d.winner !== null) { this.duel = null; this.#broadcast(); } else { d.round++; this.#deal(); } }, this.showMs);
     this.#broadcast();
   }
+  /** Les morts d'un joueur, tels que son navigateur les garde. On ne croit que ce qui se vérifie. */
+  #legacy(i, graves) {
+    const s = this.seats[i], was = s.graves?.length ?? 0;
+    s.graves = (Array.isArray(graves) ? graves : []).slice(0, GRAVES).map(cleanGrave).filter(Boolean).map((g) => ({ ...g, player: s.name }));
+    if (!this.game && s.graves.length !== was) this.#broadcast(); else this.onChange(this);
+  }
+  #pack(i, cls, v) { this.#open(cls); (this.seats[i].packs ??= {})[cls] = !!v; this.#broadcast(); }
   #start(i) {
     if (this.game) fail('L’expédition est déjà partie.');
     if (i !== 0) fail('Seul l’hôte donne le départ.');
     if (this.duel) fail('Un duel est en cours.');
     for (const s of this.seats.filter((x) => !x.conn)) this.#remove(s);
-    const party = this.seats.flatMap((s, seat) => s.locks.map((cls) => ({ seat, cls, grudge: s.grudge })));
+    const party = this.seats.flatMap((s, seat) => s.locks.map((cls) => ({ seat, cls, grudge: s.grudge, player: s.name, pack: !!s.packs?.[cls] })));
     if (this.alone && party.length !== 2) fail('Seul, on part avec deux héros.');
     if (this.seats.some((s) => !s.locks.length)) fail('Chacun doit avoir verrouillé un héros.');
-    this.game = createExpedition(party, Math.floor(rng() * 2 ** 31));
+    this.game = createExpedition(party, Math.floor(rng() * 2 ** 31), choose(this.seats.map((s) => s.graves ?? []), rng));
     this.#broadcast([{ t: 'start' }]);
   }
 
@@ -233,7 +243,7 @@ export class Room {
 
   #broadcast(events = []) {
     this.onChange(this);
-    const seats = this.seats.map((s, i) => ({ name: s.name, online: !!s.conn, vacant: this.#vacant(s), auto: s.auto, host: i === 0, want: s.want, locks: s.locks, grudge: s.grudge, lost: s.lost ?? [] }));
+    const seats = this.seats.map((s, i) => ({ name: s.name, online: !!s.conn, vacant: this.#vacant(s), auto: s.auto, host: i === 0, want: s.want, locks: s.locks, grudge: s.grudge, lost: s.lost ?? [], packs: s.packs ?? {}, graves: s.graves?.length ?? 0 }));
     const d = this.duel;
     this.seats.forEach((s, me) => s.conn?.send({
       t: 'state', code: this.code, me, seats, events, game: this.game && viewFor(this.game, me),

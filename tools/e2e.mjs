@@ -1,5 +1,5 @@
 // Vraies parties dans de vrais navigateurs (Edge), à travers le vrai courtier PeerJS.
-// Usage : npm start, puis node tools/e2e.mjs <solo|solomobile|duo|quatre|fin|nef|retour|forge|fond> [url]
+// Usage : npm start, puis node tools/e2e.mjs <solo|solomobile|duo|quatre|fin|nef|retour|forge|fond|registre> [url]
 import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
 const [, , part = 'solo', url = 'http://localhost:3000/'] = process.argv;
@@ -101,10 +101,10 @@ const scenarios = {
   nef: async () => {
     const p = await player('Ana'); await p.click('[value=solo]'); for (const h of ['morrigan', 'seraphine']) await p.click(`[data-lock=${h}]`); await p.click('[data-do=start]'); await p.waitForSelector('.map');
     const well = (S) => S.heroes.every((h) => h.hp > h.max / 2), at = (S) => S.depth === 2;
-    check(await forward(p, (S, next) => next.phase === 'climb' && next.step.down && well(S)), 'arrivée à l’escalier'); await until([[p, 'nef']], async () => (await state(p)).phase === 'climb' && !(await state(p)).over, 15000);
-    check(await p.locator('[data-do=descend]').count() && await p.locator('[data-do=climb]').count(), 'les deux choix sont là'); await p.click('[data-do=descend]'); await p.waitForSelector('.map'); check((await p.locator('.where').textContent()).includes('La Nef inverse'), 'la carte de la Nef s’affiche'); await until([[p, 'nef']], async () => !(await state(p)).over, 5000);
+    check(await forward(p, (S, next) => S.depth === 1 && next.phase === 'climb' && next.step.down && well(S)), 'arrivée à l’escalier'); await until([[p, 'nef']], async () => (await state(p)).phase === 'climb' && !(await state(p)).over, 15000);
+    check(await p.locator('[data-do=descend]').count() && await p.locator('[data-do=climb]').count(), 'les deux choix sont là'); await p.click('[data-do=descend]'); await p.waitForSelector('.map'); { const w = await p.locator('.where').textContent(); if (!w.includes('La Nef inverse')) { say('écran :', w, JSON.stringify(await p.evaluate(() => { const g = vepre.state.game; return [g.depth, g.phase, g.rising, g.seed, document.body.className]; }))); await shot(p, 'nef-rate'); } check(w.includes('La Nef inverse'), 'la carte de la Nef s’affiche'); } await until([[p, 'nef']], async () => !(await state(p)).over, 5000);
     await until([[p, 'nef']], async () => (await state(p)).round >= 2, 20000); check((await state(p)).round >= 2 || (await state(p)).phase !== 'map', 'un combat de la Nef se joue par clics');
-    check(await forward(p, (S, next) => at(S) && !S.combat && next.combat?.kind === 'boss' && well(S)), 'porte du Chœur'); await until([[p, 'nef']], async () => (await state(p)).kind === 'boss', 15000); await until([[p, 'nef']], async () => !(await state(p)).over, 5000);
+    check(await forward(p, (S) => at(S) && S.combat?.kind === 'boss' && S.combat.round === 1 && well(S)), 'porte du Chœur'); await until([[p, 'nef']], async () => (await state(p)).kind === 'boss', 15000); await until([[p, 'nef']], async () => !(await state(p)).over, 5000);
     check(await p.locator('.score li').count() >= 3, 'la partition s’affiche'); await until([[p, 'nef']], async () => (await state(p)).round >= 3 || (await state(p)).phase !== 'combat', 25000); await shot(p, 'nef-choeur'); check((await state(p)).round >= 3 || (await state(p)).phase !== 'combat', 'deux manches contre le Chœur'); check(misses < 4, `${misses} gestes sans effet`);
   },
   /** Suite : après le Chœur, deux étages à remonter. */
@@ -112,6 +112,27 @@ const scenarios = {
     const p = await player('Ana'); await p.click('[value=solo]'); for (const h of ['morrigan', 'seraphine']) await p.click(`[data-lock=${h}]`); await p.click('[data-do=start]'); await p.waitForSelector('.map');
     check(await forward(p, (S, next) => S.depth === 2 && (S.deepest ?? 1) < 2 && S.combat?.kind === 'ascent' && next.phase === 'climb'), 'première Remontée presque finie'); await until([[p, 'retour']], async () => (await state(p)).phase === 'climb', 15000); check((await p.locator('.panel').textContent()).includes('Encore un étage'), 'il reste un étage à remonter'); await shot(p, 'retour-loge');
     check(await forward(p, (S, next) => next.phase === 'end' && next.ended.won && next.ended.depth === 2), 'seconde Remontée presque finie'); await until([[p, 'retour']], async () => (await state(p)).phase === 'end', 25000); check((await p.evaluate(() => vepre.state.game.ended))?.depth === 2, 'victoire depuis l’étage 2'); await shot(p, 'retour-victoire');
+  },
+  /** Le Registre à deux : chacun apporte ses morts, l'invité donne son avis devant un corps, puis les deux navigateurs inscrivent la même expédition. */
+  registre: async () => {
+    const { starter } = await import('../docs/js/content.js'), size = { width: 1000, height: 700 }, a = await player('Ana', size), c = await player('Bastien', size);
+    const give = (p, id, cls) => p.evaluate((r) => localStorage.setItem('vp-registre', JSON.stringify(r)), { v: 1, vestiges: 50, count: 3, graves: [{ id, cls, name: cls[0].toUpperCase() + cls.slice(1), player: '', deck: [...starter(cls), 'pierre'], depth: 1, where: 'Salle hantée', by: 'Chaînier', last: 'pierre' }] });
+    await give(a, 'ana-0', 'nyra'); await give(c, 'bas-0', 'brom'); await Promise.all([a.reload(), c.reload()]); check((await a.locator('.sub').textContent()).includes('4e'), 'l’accueil compte les expéditions');
+    await a.fill('[name=name]', 'Ana'); await a.click('[value=create]'); const code = (await a.locator('.code b').textContent({ timeout: 25000 })).trim();
+    await c.fill('[name=name]', 'Bastien'); await c.fill('[name=code]', code); await c.click('[value=join]'); await a.waitForSelector('.crew li:nth-child(2)', { timeout: 30000 }); await a.waitForFunction(() => document.querySelector('.voices')?.textContent.includes('2 morts')); check(true, 'la table réunit les morts des deux joueurs');
+    await a.click('[data-lock=aldric]'); await a.waitForSelector('.hero.mine'); await c.click('[data-lock=seraphine]'); await c.waitForSelector('.hero.mine');
+    await c.click('.hero.mine [data-tab=packs]'); await c.click('[data-pack-buy=seraphine]'); await c.click('.x'); await a.waitForFunction(() => vepre.state.seats[1].packs.seraphine); check(true, 'un paquetage ouvert au salon est choisi, et l’hôte le voit');
+    await a.click('[data-do=start]:not([disabled])'); await c.waitForSelector('.map');
+    const key = 'vp2-host-' + code, saved = JSON.parse(await a.evaluate((k) => localStorage[k], key)), S = saved.room.game; check(new Set(S.tombs.map((t) => t.player)).size === 2, 'un Précédent de chaque joueur attend en bas'); check(S.heroes[1].deck.includes('benediction'), 'Séraphine part avec son second deck');
+    const put = async (T) => { saved.room.game = T; saved.at = Date.now(); await a.evaluate(([k, v]) => { addEventListener('pagehide', () => { localStorage[k] = v; }); localStorage[k] = v; }, [key, JSON.stringify(saved)]); await a.reload(); await a.fill('[name=name]', 'Ana').catch(() => {}); await a.click('[value=resume], [value=join]'); await a.waitForFunction(() => window.vepre.state?.seats?.[1]?.online, null, { timeout: 45000 }); };
+    const r = S.floor.rooms.find((x) => x.type === 'precedent'), n = S.floor.rooms.find((x) => x.c === r.doors[0]); n.done = n.seen = r.seen = r.known = true; S.floor.at = n.c; S.light = 9; S.bearer = 0; await put(S);
+    await a.click(`[data-room="${r.c}"]`); await a.click('[data-do=go]'); await c.waitForSelector('[data-wish=veiller]'); await c.click('[data-wish=veiller]'); await a.waitForSelector('[data-grave=veiller] .fan'); check(true, 'l’avis de l’invité s’affiche sur le choix'); await shot(a, 'registre-avis'); await shot(c, 'registre-invite');
+    await a.click('[data-grave=veiller]'); await c.waitForSelector('#over [data-do=next]'); await shot(c, 'registre-veillee'); check(await c.evaluate(() => !!vepre.state.game.ward), 'la veillée protège le groupe');
+    const { begin } = await import('../docs/js/combat.js'), L = JSON.parse(await a.evaluate((k) => localStorage[k], key)).room.game; L.ward = null; L.phase = 'combat'; L.step = null; begin(L, [], { kind: 'fight', foes: [{ type: 'rampant' }], plan: 0 }); L.combat.round = 15; for (const u of L.combat.units) if (u.side === 'hero') { u.hp = 1; u.plates = 0; } await put(L); await c.evaluate(() => document.querySelector('#over [data-do=next]')?.click());
+    for (let k = 0; k < 6 && (await state(a)).phase === 'combat'; k++) { await Promise.all([a, c].map((p) => p.click('[data-do=ready]', { timeout: 1500 }).catch(() => {}))); await a.waitForTimeout(500); }
+    await Promise.all([a.waitForSelector('.written'), c.waitForSelector('.written')]); await shot(c, 'registre-fin');
+    const regs = await Promise.all([a, c].map((p) => p.evaluate(() => JSON.parse(localStorage['vp-registre'])))); check(regs.every((x) => x.count === 4 && x.runs.length === 1) && regs[0].runs[0].id === regs[1].runs[0].id, 'la même expédition est inscrite chez les deux');
+    check(regs[0].graves.some((g) => g.cls === 'aldric') && regs[1].graves.some((g) => g.cls === 'seraphine') && !regs[0].graves.some((g) => g.cls === 'seraphine'), 'chacun garde son propre mort'); const rested = S.tombs[0].id; check(!regs.flatMap((x) => x.graves).some((g) => g.id === rested), 'le mort veillé a quitté le Registre');
   },
   /** L'étage 3 : l'escalier de la Nef, un combat de la Forge, l'Allumeur, puis trois étages à remonter. */
   forge: async () => {

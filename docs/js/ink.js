@@ -88,18 +88,19 @@ export function scratch() {
 export function painted(tex, hot) {
   return new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
-    uniforms: { ...shared, uArt: { value: tex }, uHot: { value: hot ? 1 : 0 }, uFade: { value: 0 }, uFlash: { value: 0 }, uShade: { value: 0 } },
+    uniforms: { ...shared, uArt: { value: tex }, uHot: { value: hot ? 1 : 0 }, uGhost: { value: 0 }, uFade: { value: 0 }, uFlash: { value: 0 }, uShade: { value: 0 } },
     vertexShader: /* glsl */`
       out vec2 vU; out vec3 vL, vN; out float vZ; flat out vec3 vO;
       void main(){ vU=uv; vL=position; vO=modelMatrix[3].xyz; vN=mat3(modelMatrix)*normal; vec4 mv=modelViewMatrix*vec4(position,1.); vZ=-mv.z; gl_Position=projectionMatrix*mv; }`,
     fragmentShader: /* glsl */`
       precision highp float; layout(location=0) out vec4 oCol; layout(location=1) out vec4 oGeo;
       in vec2 vU; in vec3 vL, vN; in float vZ; flat in vec3 vO;
-      uniform sampler2D uArt, uMask; uniform vec4 uLamp; uniform vec2 uBoard; uniform vec3 uHue, uBone; uniform float uHot, uFade, uFlash, uShade;
+      uniform sampler2D uArt, uMask; uniform vec4 uLamp; uniform vec2 uBoard; uniform vec3 uHue, uBone; uniform float uHot, uFade, uFlash, uShade, uGhost, uTime;
       ${NOISE}${HATCH}
       void main(){
         vec4 t=texture(uArt,vU);
         if(t.a<.5 || (uFade>0. && noise(vL*9.)*.7+noise(vL*27.)*.3 < uFade)) discard;
+        if(uGhost>.5 && noise(vec3(vL.x*6.,vL.y*6.-uTime*.7,3.))*.6+noise(vL*22.)*.4 < smoothstep(.62,.0,vL.y)*.78) discard; // un Revenant s'effiloche par le bas
         float hi=max(t.r,max(t.g,t.b)), lo=min(t.r,min(t.g,t.b)), flame=smoothstep(.45,.65,(hi-lo)/max(hi,.01));
         float l=mix(dot(t.rgb,vec3(.35,.45,.2)),hi*.8,flame);
         float mask=smoothstep(.35,.65,texture(uMask,(vO.xz+uBoard*.5)/uBoard).r);
@@ -109,6 +110,7 @@ export function painted(tex, hot) {
         vec3 day=uBone*l*b*mix(.45+.75*cut,1.08,smoothstep(.3,.62,l));
         vec3 night=uHue*(l*.34+cut*l*.3);
         vec3 col=mix(night,day,mask);
+        if(uGhost>.5) col=uHue*(l*1.25+cut*l*.5)*(.82+.18*sin(uTime*2.3+vL.y*5.))*mix(.75,1.15,mask);
         col=mix(col,t.rgb*1.1,flame*uHot);
         col=mix(col,uHue*(.03+.5*smoothstep(.55,.85,l)*cut),uShade); // devenue ombre : il n'en reste que l'arête
         col=mix(col,uBone,uFlash);

@@ -97,6 +97,12 @@ export function botMove(S, seat, careless = false) {
       const H = S.heroes[h];
       return { t: 'choose', h, v: S.step.id === 'confession' ? (H.hp > 9 ? 'avouer' : 'taire') : S.step.id === 'creuset' ? (H.hp > 11 && h > 0 ? 'tremper' : 'retenir') : S.step.id === 'table' ? (H.hp < H.max - 5 ? 'manger' : 'jeuner') : h % 2 ? 'garder' : 'jeter' };
     }
+    case 'grave': { // en forme, il prend une carte ; blessé, il veille
+      if (!lead) return null;
+      const st = S.step, w = (st.wishes ?? []).filter(Boolean), worn = S.heroes.reduce((s, h) => s + h.hp / h.max, 0) / S.heroes.length < 0.7;
+      const v = w.length ? w[0] : worn && S.light >= 3 ? 'veiller' : 'prendre', i = 0, to = S.heroes.findIndex((h) => h.cls === card(st.cards[0] ?? 'parer').cls);
+      return v === 'prendre' && !st.cards.length ? { t: 'grave', v: 'reveiller' } : { t: 'grave', v, i, to: Math.max(0, to) };
+    }
     case 'camp': {
       const h = own.find((i) => !S.step.ready[i]); if (h === undefined) return null;
       if (S.step.acted[h]) return { t: 'leave', h };
@@ -112,7 +118,7 @@ export function botMove(S, seat, careless = false) {
     }
     case 'map': {
       if (!lead) return null;
-      const want = { brasero: S.light < 7 ? 6 : 3, coffre: 5, evenement: 4, elite: 3, combat: 3, bivouac: 1, gardien: 0 };
+      const want = { brasero: S.light < 7 ? 6 : 3, coffre: 5, evenement: 4, elite: 3, combat: 3, precedent: 3.5, bivouac: 1, gardien: 0 };
       const hurt = S.heroes.reduce((s, h) => s + h.hp / h.max, 0) / S.heroes.length < 0.55;
       // Une porte inconnue vaut la moyenne des salles possibles ; blessé, le groupe va au plus court.
       const rate = (c) => { const r = room(S.floor, c); return (r.known ? want[r.type] - (hurt && ['elite', 'combat'].includes(r.type) ? 4 : 0) : 3.5) + (r.type === 'bivouac' && hurt ? 4 : 0); };

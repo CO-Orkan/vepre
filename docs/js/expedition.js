@@ -5,20 +5,26 @@ import { DEEPEST, EVENTS, FLOORS, HEROES, RELICS, SCHEMES, lair, starter } from 
 import { doorsOf, makeFloor, reached, room } from './floor.js';
 
 export const LIGHT = 10;
-const newHero = (seat, cls, name = HEROES[cls].name) => ({ seat, cls, name, hp: HEROES[cls].hp, max: HEROES[cls].hp, deck: starter(cls), relics: [], grudge: 0, wounds: 0, dead: false, shroud: false });
+const newHero = (seat, cls, name = HEROES[cls].name, pack = false) => ({ seat, cls, name, pack, hp: HEROES[cls].hp, max: HEROES[cls].hp, deck: starter(cls, pack), relics: [], grudge: 0, wounds: 0, dead: false, shroud: false });
 
-/** party : [{ seat, cls, grudge }]. */
-export function createExpedition(party, seed) {
-  const S = { v: 2, depth: 1, floors: [], seed, rng: seed | 0, heroes: party.map((p) => ({ ...newHero(p.seat, p.cls), grudge: p.grudge ?? 0 })), bearer: 0, light: LIGHT, shadow: 0, scheme: null, next: null, curses: {},
-    floor: null, combat: null, phase: 'map', step: null, todo: [], treasure: 0, pool: [], ended: null, solo: new Set(party.map((p) => p.seat)).size === 1,
-    stats: { kills: 0, falls: 0, spent: 0, cards: 0, rooms: 0, schemes: 0, deaths: [] } };
+/** party : [{ seat, cls, grudge, player, pack }]. tombs : Précédents à placer, un par étage. */
+export function createExpedition(party, seed, tombs = []) {
+  const S = { v: 2, depth: 1, floors: [], seed, rng: seed | 0, heroes: party.map((p) => ({ ...newHero(p.seat, p.cls, undefined, !!p.pack), player: p.player ?? '', grudge: p.grudge ?? 0 })), bearer: 0, light: LIGHT, shadow: 0, scheme: null, next: null, curses: {},
+    floor: null, combat: null, phase: 'map', step: null, todo: [], treasure: 0, pool: [], ended: null, graves: [], tombs: tombs.slice(0, 2).map((g) => ({ ...g, met: false, rested: false, robbed: false, beaten: false, won: false })), ward: null, solo: new Set(party.map((p) => p.seat)).size === 1,
+    stats: { kills: 0, falls: 0, spent: 0, cards: 0, rooms: 0, schemes: 0, greed: 0, deaths: [] } };
   S.bearer = Math.max(0, S.heroes.findIndex((h) => h.cls !== 'nyra'));
-  S.floor = makeFloor(S);
+  S.floor = haunt(S, makeFloor(S));
   S.pool = shuffle(S, Object.keys(RELICS));
   S.events = shuffle(S, [...FLOORS[1].events]);
   S.scheme = scheme(S); S.next = scheme(S);
   scout(S);
   return S;
+}
+/** Un Précédent par étage, au plus : il occupe une des salles de combat. */
+function haunt(S, f) {
+  const i = S.depth - 1;
+  if (S.tombs?.[i]) { const r = pick(S, f.rooms.filter((k) => k.type === 'combat')); r.type = 'precedent'; r.tomb = i; }
+  return f;
 }
 const scheme = (S) => { // de préférence un Dessein qui n'est pas déjà à l'œuvre
   const all = Object.keys(SCHEMES).filter((k) => k !== S.scheme), idle = all.filter((k) => !S.curses[k]);
@@ -32,7 +38,7 @@ export function perform(state, seat, a) {
   S.depth ??= 1; S.floors ??= []; // parties commencées avant l'étage 2
   const mine = (i) => { const H = S.heroes[i]; if (!H || H.seat !== seat) fail('Ce héros n’est pas le tien.'); return H; };
   if (a.t === 'undo') { undo(S, a, mine); return { state: S, events: ev }; }
-  ({ map: onMap, combat: onCombat, reward: onReward, loot: onLoot, event: onEvent, camp: onCamp, climb: onClimb }[S.phase] ?? (() => fail('L’expédition est terminée.')))(S, ev, a, mine, seat);
+  ({ map: onMap, combat: onCombat, reward: onReward, loot: onLoot, event: onEvent, grave: onGrave, camp: onCamp, climb: onClimb }[S.phase] ?? (() => fail('L’expédition est terminée.')))(S, ev, a, mine, seat);
   return { state: S, events: ev };
 }
 
@@ -42,6 +48,7 @@ function undo(S, a, mine) {
   if (S.phase === 'reward') {
     const t = st.took?.[a.h]; if (t === undefined || t === null) late();
     const k = t === 'none' ? -1 : H.deck.lastIndexOf(st.picks[a.h][t]); if (k >= 0) H.deck.splice(k, 1);
+    if (k >= 0 && H.gifts && typeof st.from === 'number') { const g = H.gifts.findLastIndex((x) => x.ref === st.picks[a.h][t].replace('+', '')); if (g >= 0) H.gifts.splice(g, 1); }
     st.took[a.h] = null; st.done[a.h] = false;
   } else if ((S.phase === 'event' || S.phase === 'loot') && st.votes[a.h]) st.votes[a.h] = null; else late();
 }
@@ -84,6 +91,7 @@ function menace(S, ev) {
 }
 function fight(S, ev, r, kind) {
   const n = S.heroes.length, foes = r.foes ?? (kind === 'boss' ? FLOORS[S.depth].boss.map((type) => ({ type })) : recruit(S, heroBudget(n, kind, S.depth), { elite: kind === 'elite' }));
+  for (const u of foes) if (u.type === 'revenant') u.soul ??= S.tombs[r.tomb];
   S.phase = 'combat'; S.fight = kind;
   begin(S, ev, { kind, foes, plan: r.plan, flip: r.flip });
 }
@@ -98,9 +106,25 @@ function enter(S, ev, r) {
     ev.push({ t: 'tale', title: 'Faim des murs', text: 'Le couvercle se soulève avant que vous y touchiez. Des griffes agrippent le bord.' });
     return fight(S, ev, r, 'elite');
   }
+  if (r.type === 'precedent') {
+    const T = S.tombs[r.tomb]; T.met = true;
+    if (r.foes) return fight(S, ev, r, 'precedent');
+    if (S.light >= CLEAR) { S.todo = [{ k: 'grave', i: r.tomb }]; return next(S, ev); }
+    ev.push({ t: 'tale', title: 'Un pas familier', cls: T.cls, text: `La lanterne éclaire à peine. Quelqu’un marche devant vous, avec la démarche de ${short(T)}. La silhouette s’arrête, se retourne, et ramasse son arme.` });
+    return raise(S, ev, r);
+  }
   if (r.type === 'combat' || r.type === 'elite') return fight(S, ev, r, r.type === 'elite' ? 'elite' : 'fight');
   if (r.type === 'gardien') return fight(S, ev, r, 'boss');
   arrive(S, ev, r);
+}
+const short = (T) => T.name.split(' ')[0];
+/** En dessous, on ne reconnaît plus un corps d'une silhouette. */
+export const CLEAR = 4;
+/** Le Précédent se lève. Quelques morts viennent avec lui dès que le groupe est nombreux. */
+function raise(S, ev, r) {
+  const n = S.heroes.length, band = recruit(S, Math.round(heroBudget(n, 'fight', S.depth) * 0.4)).slice(0, n > 2 ? 3 : 1);
+  r.foes = [{ type: 'revenant', soul: S.tombs[r.tomb] }, ...band];
+  fight(S, ev, r, 'precedent');
 }
 /** Effet propre d'une salle calme. */
 function arrive(S, ev, r) {
@@ -117,9 +141,10 @@ function next(S, ev) {
   S.step = null;
   if (!t) { S.phase = 'map'; menace(S, ev); scout(S); return; }
   if (t.k === 'room') return arrive(S, ev, room(S.floor, S.floor.at));
-  if (t.k === 'reward') { S.phase = 'reward'; S.step = { title: t.title ?? 'Une carte à emporter', picks: t.picks ?? S.heroes.map((h) => offer(S, h.cls)), done: S.heroes.map(() => false) }; for (const [i, p] of S.step.picks.entries()) if (!p?.length) S.step.done[i] = true; if (S.step.done.every(Boolean)) next(S, ev); return; }
+  if (t.k === 'reward') { S.phase = 'reward'; S.step = { title: t.title ?? 'Une carte à emporter', from: t.from ?? null, picks: t.picks ?? S.heroes.map((h) => offer(S, h.cls)), done: S.heroes.map(() => false) }; for (const [i, p] of S.step.picks.entries()) if (!p?.length) S.step.done[i] = true; if (S.step.done.every(Boolean)) next(S, ev); return; }
   if (t.k === 'loot') { const id = S.pool.pop(); if (!id) return next(S, ev); S.phase = 'loot'; S.step = { relic: id, votes: S.heroes.map(() => null) }; return; }
   if (t.k === 'event') { S.phase = 'event'; S.step = { id: t.id, votes: S.heroes.map(() => null) }; return; }
+  if (t.k === 'grave') { const T = S.tombs[t.i], own = [...new Set(T.deck)].filter((c) => !['base', 'wound'].includes(card(c).rar)), rest = [...new Set(T.deck)].filter((c) => card(c).cls && !own.includes(c)); S.phase = 'grave'; S.step = { i: t.i, cards: [...shuffle(S, own), ...shuffle(S, rest)].slice(0, 3), wishes: S.heroes.map(() => null) }; return; }
   if (t.k === 'camp') { S.phase = 'camp'; S.step = { acted: S.heroes.map(() => 0), ready: S.heroes.map(() => false) }; return; }
   if (t.k === 'climb') { S.phase = 'climb'; S.step = { down: !S.rising && S.depth < DEEPEST, wishes: S.heroes.map(() => null) }; }
 }
@@ -134,10 +159,10 @@ function finish(S, ev) {
   const C = S.combat, r = room(S.floor, S.floor.at), how = C.over;
   for (const u of C.units) if (u.side === 'hero') S.heroes[u.h].hp = Math.max(1, u.hp);
   if (C.lantern.on) S.bearer = unit(C, C.lantern.on).h;
-  const left = foesOf(C).map(({ type, trait, hp }) => ({ type, trait, hp }));
-  for (const h of S.heroes) if (h.dead && !h.buried) { h.buried = true; S.stats.deaths.push({ name: h.name, cls: h.cls, where: lair(r.type, S.depth).name }); }
+  const left = foesOf(C).map(({ type, trait, hp, soul }) => ({ type, trait, hp, ...(soul ? { soul } : {}) }));
+  for (const h of S.heroes) if (h.dead && !h.buried) { h.buried = true; S.stats.deaths.push({ name: h.name, cls: h.cls, where: lair(r.type, S.depth).name }); bury(S, h, r); }
   S.combat = null;
-  if (how === 'lost' || (C.kind === 'ascent' && !S.floors.length)) return end(S, ev, how !== 'lost');
+  if (how === 'lost' || (C.kind === 'ascent' && !S.floors.length)) { if (how === 'lost') { for (const h of S.heroes) if (!h.buried) bury(S, h, r); const T = S.tombs?.[r.tomb]; if (T && C.kind === 'precedent') T.won = true; } return end(S, ev, how !== 'lost'); }
   if (C.kind === 'ascent') { // un étage de remonté, il en reste
     S.depth--; S.floor = S.floors.pop(); S.todo = [{ k: 'climb' }];
     S.heroes = S.heroes.map((h) => (h.dead ? rescue(S, ev, h) : { ...h, hp: Math.min(h.max, h.hp + 6) }));
@@ -153,11 +178,16 @@ function finish(S, ev) {
   }
   r.foes = null;
   const kind = C.kind;
-  S.treasure += { fight: 1, elite: 3, boss: 6 }[kind] * S.depth;
+  S.treasure += { fight: 1, precedent: 3, elite: 3, boss: 6 }[kind] * S.depth;
   if (kind === 'boss') { gain(S, ev, S.depth >= DEEPEST ? LIGHT : 3); r.done = true; S.todo.push({ k: 'reward' }, { k: 'loot' }, { k: 'climb' }); } else {
     const then = S.todo.splice(0).filter((t) => t.title || t.k === 'room');
     S.todo.push(...then.filter((t) => t.title), { k: 'reward' }, ...(kind === 'elite' && r.type === 'elite' ? [{ k: 'loot' }] : []), ...then.filter((t) => t.k === 'room'));
     if (['combat', 'elite'].includes(r.type)) { r.done = true; r.fought = true; }
+    if (kind === 'precedent') {
+      const T = S.tombs[r.tomb], cards = [...new Set(T.deck)].filter((c) => card(c).cls); T.rested = T.beaten = r.done = r.fought = true;
+      const k = S.todo.find((t) => t.k === 'reward' && !t.title); Object.assign(k, { title: `Les cartes de ${short(T)}`, from: r.tomb, picks: S.heroes.map(() => shuffle(S, [...cards]).slice(0, 3)) });
+      ev.push({ t: 'tale', title: 'La silhouette s’assoit', cls: T.cls, text: `${short(T)} pose son arme contre le mur, puis s’assoit à côté. Son sac est ouvert. Vous y prenez ce que vous savez utiliser, et vous lui laissez la couverture.` });
+    }
   }
   next(S, ev);
 }
@@ -165,7 +195,7 @@ function finish(S, ev) {
 function rescue(S, ev, h) {
   const free = Object.keys(HEROES).filter((c) => !S.heroes.some((o) => o.cls === c));
   const cls = free.length ? pick(S, free) : h.cls;
-  const H = { ...newHero(h.seat, cls, free.length ? HEROES[cls].name : pick(S, ['Aubin', 'Ysoline', 'Gaspard', 'Perrine', 'Lubin', 'Aliénor'])), grudge: h.grudge };
+  const H = { player: h.player ?? '', ...newHero(h.seat, cls, free.length ? HEROES[cls].name : pick(S, ['Aubin', 'Ysoline', 'Gaspard', 'Perrine', 'Lubin', 'Aliénor'])), grudge: h.grudge };
   for (const id of h.relics) S.pool.unshift(id);
   ev.push({ t: 'tale', title: 'Un rescapé', text: `Il faut laisser le corps de ${h.name} sur place. Plus loin, quelqu’un appelle à voix basse : ${H.name} se cache là depuis une autre expédition, et se joint à vous.` });
   return H;
@@ -184,7 +214,7 @@ function offer(S, cls, rars = null) {
 function onReward(S, ev, a, mine) {
   const H = mine(a.h), p = S.step.picks[a.h];
   if (a.t !== 'take' || S.step.done[a.h]) fail('Ce choix est déjà fait.');
-  if (a.i !== null) { if (!p[a.i]) fail('Carte inconnue.'); H.deck.push(p[a.i]); }
+  if (a.i !== null) { if (!p[a.i]) fail('Carte inconnue.'); H.deck.push(p[a.i]); if (S.step.from !== null && S.step.from !== undefined) sign(S, H, p[a.i], S.step.from); }
   S.step.done[a.h] = true; (S.step.took ??= S.heroes.map(() => null))[a.h] = a.i ?? 'none';
   if (S.step.done.every(Boolean)) next(S, ev);
 }
@@ -198,6 +228,7 @@ function onLoot(S, ev, a, mine, seat) {
   if (a.v === 'need' && !canNeed(S, a.h, id)) fail('Besoin est réservé aux héros en affinité avec l’objet.');
   v[a.h] = a.v;
   if (v.some((x) => !x)) return;
+  if (v.includes('greed')) S.stats.greed = (S.stats.greed ?? 0) + (v.includes('need') ? 0 : 1);
   const mode = v.includes('need') ? 'need' : v.includes('greed') ? 'greed' : null;
   if (!mode) { S.treasure++; ev.push({ t: 'loot', relic: id, votes: v, mode, rolls: [], winner: null }); return next(S, ev); }
   // D20 + Rancune ; on relance entre ex æquo.
@@ -288,6 +319,38 @@ function onEvent(S, ev, a, mine) {
   next(S, ev);
 }
 
+// --- Précédents ------------------------------------------------------------------------------
+/** Écrit la mort d'un héros : de quoi le retrouver dans une autre expédition. */
+function bury(S, h, r) {
+  h.buried = true; S.graves ??= [];
+  S.graves.push({ id: `${(S.seed >>> 0).toString(36)}-${S.graves.length}`, seat: h.seat, cls: h.cls, name: h.name, player: h.player ?? '', deck: h.deck.filter((c) => !card(c).dead), depth: S.depth, where: lair(r.type, S.depth).name, by: h.left ? 'la herse, refermée' : h.by ?? null, last: h.last ?? null });
+}
+/** Une carte reprise à un Précédent garde son nom. */
+function sign(S, H, ref, i) { const T = S.tombs[i]; (H.gifts ??= []).push({ ref: ref.replace('+', ''), from: T.player || short(T) }); }
+function onGrave(S, ev, a, mine) {
+  const st = S.step, T = S.tombs[st.i], r = room(S.floor, S.floor.at);
+  if (!['prendre', 'veiller', 'reveiller'].includes(a.v)) fail('Choix inconnu.');
+  if (a.t === 'wish') { mine(a.h); if (a.h === S.bearer) fail('Tu portes la lanterne : c’est toi qui décides.'); st.wishes[a.h] = st.wishes[a.h] === a.v ? null : a.v; return; }
+  if (a.t !== 'grave') fail('Action inconnue.');
+  mine(S.bearer);
+  if (a.v === 'prendre') {
+    const H = S.heroes[a.to], ref = st.cards[a.i];
+    if (!H) fail('Héros inconnu.'); if (!ref) fail('Carte inconnue.');
+    H.deck.push(ref); sign(S, H, ref, st.i); T.robbed = true; r.done = true; darken(S, ev, 2);
+    ev.push({ t: 'tale', title: 'Une carte en moins', cls: T.cls, text: `Il faut desserrer les doigts un par un. ${H.name.split(' ')[0]} range « ${card(ref).name} » avec les siennes. Le donjon gagne 2 ombres.` });
+    return next(S, ev);
+  }
+  if (a.v === 'veiller') {
+    if (S.light < 1) fail('La lanterne est vide.');
+    spend(S, ev, 1); T.rested = true; r.done = true; S.ward = { name: short(T) };
+    for (const h of S.heroes) h.hp = Math.min(h.max, h.hp + 5);
+    ev.push({ t: 'tale', title: 'La veillée', cls: T.cls, text: `Vous posez une braise près de ${short(T)} et vous restez jusqu’à ce qu’elle noircisse. En partant, vous êtes un de plus à marcher. Personne ne se retourne pour compter.` });
+    return next(S, ev);
+  }
+  ev.push({ t: 'tale', title: 'Debout', cls: T.cls, text: `Vous dites son nom tout haut. ${short(T)} ouvre les yeux, et ne vous reconnaît pas.` });
+  S.todo = []; S.step = null; raise(S, ev, r);
+}
+
 // --- Bivouac ----------------------------------------------------------------------------------
 function onCamp(S, ev, a, mine) {
   const st = S.step, H = mine(a.h);
@@ -323,7 +386,7 @@ function onClimb(S, ev, a, mine) {
 }
 /** Un étage plus bas. Celui qu'on quitte reste en l'état : on y repassera en remontant. */
 function descend(S, ev) {
-  S.floors.push(S.floor); S.depth++; S.deepest = S.depth - 1; S.floor = makeFloor(S); S.events = shuffle(S, [...FLOORS[S.depth].events]);
+  S.floors.push(S.floor); S.depth++; S.deepest = S.depth - 1; S.floor = haunt(S, makeFloor(S)); S.events = shuffle(S, [...FLOORS[S.depth].events]);
   for (const h of S.heroes) h.hp = Math.min(h.max, h.hp + Math.ceil(h.max / 3));
   S.step = S.wishes = null; S.phase = 'map';
   ev.push({ t: 'tale', title: FLOORS[S.depth].name, text: FLOORS[S.depth].arrive });
@@ -331,6 +394,7 @@ function descend(S, ev) {
 }
 function end(S, ev, won) {
   S.phase = 'end'; S.step = null;
-  S.ended = { won, depth: 1 + Math.max(S.floors.length, S.deepest ?? 0), treasure: won ? S.treasure + S.light : Math.floor(S.treasure / 2), light: S.light, lost: S.heroes.filter((h) => h.dead).map((h) => h.name) };
+  S.ended = { won, depth: 1 + Math.max(S.floors.length, S.deepest ?? 0), treasure: won ? S.treasure + S.light : Math.floor(S.treasure / 2), light: S.light, lost: S.heroes.filter((h) => h.dead).map((h) => h.name),
+    graves: S.graves ?? [], tombs: (S.tombs ?? []).map(({ id, name, cls, player, met, rested, robbed, beaten, won: victor }) => ({ id, name, cls, player, met, rested, robbed, beaten, won: victor })) };
   ev.push({ t: 'end', won });
 }

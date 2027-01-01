@@ -24,6 +24,8 @@ L'ordre suit le risque : d'abord savoir si le combat et la lumière sont amusant
 
 **L'étage 3, La Forge du couchant, est jouable de bout en bout.** Cinq ennemis, six salles, trois événements, deux reliques, l'Allumeur et une Remontée de trois étages. Ses images et ses musiques définitives sont en place, comme celles de la Remontée, de la victoire et de la défaite.
 
+**Jalon 7 entamé : le Registre est en place.** Journal des expéditions, Précédents et Revenants, dix exploits, huit paquetages, code d'export. Le critère reste à vérifier à table : il faut une première défaite, puis une seconde expédition. Restent les Ténèbres, à discuter.
+
 ## Contenu du prototype (jalon 3)
 
 Le strict nécessaire pour juger l'idée centrale :
@@ -36,7 +38,7 @@ Le strict nécessaire pour juger l'idée centrale :
 - **Salon** avec choix du héros et pierre-feuille-ciseaux ; **butin** au D20.
 - **Une Remontée d'une salle.**
 
-Absente, volontairement : la progression persistante.
+Absente à ce stade, volontairement : la progression persistante, ajoutée au jalon 7.
 
 ## Questions auxquelles le prototype doit répondre
 

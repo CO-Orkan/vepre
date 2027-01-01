@@ -127,6 +127,7 @@ export class Stage {
       if (k.look !== look) return;
       const old = k.mesh.material.uniforms; k.flat = !!d?.tex;
       k.mesh.geometry = k.flat ? d.geo : BLOCKS[look] ? prop(look) : look === 'cierge' ? prop('taper') : figure(look); k.mesh.material = k.flat ? painted(d.tex, LIT.has(look)) : scratch();
+      if (k.flat) k.mesh.material.uniforms.uGhost.value = k.ghost ? 1 : 0;
       if (old?.uFade) k.mesh.material.uniforms.uFade.value = old.uFade.value;
       k.mesh.rotation.order = 'YXZ'; k.mesh.userData.flat = k.flat; k.mesh.scale.setScalar(k.size); if (flip && k.flat) k.mesh.scale.x *= -1; if (!k.down) k.mesh.rotation.x = this.#lean(k);
     };
@@ -134,12 +135,12 @@ export class Stage {
   }
   #lean(k) { return k.flat ? (this.mode === 'home' ? -0.1 : LEAN) : 0; }
   #unit(u) {
-    const look = u.side === 'hero' ? u.cls : u.hidden ? 'inconnu' : u.type;
+    const look = u.side === 'hero' ? u.cls : u.hidden ? 'inconnu' : u.soul?.cls ?? u.type;
     let k = this.units.get(u.id);
     if (k && k.look !== look) this.#skin(k, look);
     if (!k) {
       const mesh = new THREE.Mesh();
-      k = { mesh, c: u.c, size: ['concierge', 'basse', 'tenor', 'soprano', 'allumeur'].includes(u.type) ? 1.1 : u.trait ? 1.36 : 1.2 }; this.#skin(k, look);
+      k = { mesh, c: u.c, ghost: !!u.soul, size: ['concierge', 'basse', 'tenor', 'soprano', 'allumeur'].includes(u.type) ? 1.1 : u.trait ? 1.36 : 1.2 }; this.#skin(k, look);
       mesh.position.copy(this.at(u.c)); k.turn = u.side === 'hero' ? 3 : 0;
       this.scene.add(mesh);
       this.units.set(u.id, k);

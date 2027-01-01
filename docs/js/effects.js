@@ -36,6 +36,7 @@ export function effectsOn(S, i) {
     add(bad, u.root, 'trap', 'Entravé', '', 'Ne peut pas se déplacer.', round);
     add(bad, u.down, 'wound', 'À terre', '', 'Ne joue qu’une carte par manche, sans se déplacer. Un allié voisin peut aider à se relever.', 'jusqu’à cette aide');
   }
+  add(good, S.ward, 'candle', 'Veillée', '', S.ward ? `Quelqu’un marche avec vous : ${S.ward.name}. La prochaine chute du groupe n’aura pas lieu : il restera 1 point de vie, et 5 Garde.` : '', 'une seule fois');
   add(good, (C ? C.lantern.on === `h${i}` : S.bearer === i), 'lantern', 'Porte la lanterne', '', C ? 'La lumière du groupe suit ce héros.' : 'Ce héros choisit les portes.');
   add(bad, h.wounds, 'wound', h.wounds > 1 ? 'Blessures' : 'Blessure', h.wounds, h.wounds >= 3 ? 'Sa prochaine chute sera mortelle.' : 'Autant de cartes injouables dans son deck. À 3 Blessures, la chute suivante est mortelle.', 'le bivouac peut en retirer');
   add(good, h.grudge, 'pierre', 'Rancune', h.grudge, `+${h.grudge * 2} à son prochain jet de butin.`, 'jusqu’au prochain objet gagné');

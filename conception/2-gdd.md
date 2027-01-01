@@ -413,7 +413,7 @@ Chaque ennemi a **une règle de ciblage simple**, lisible sur sa fiche. L'intell
 
 Une **élite** est un ennemi normal avec un trait de plus : Cuirassé, Jumeau, Enragé, Voleur d'ombre.
 
-Un **Revenant** est un Précédent hostile. Il joue une carte par manche, tirée de son ancien deck et annoncée comme une intention. Le vaincre donne une de ses cartes au choix.
+Un **Revenant** est un Précédent hostile. Il joue une carte par manche, tirée de son ancien deck et annoncée comme une intention : portée, dégâts, Garde, soin, Feu ou Entrave viennent de la carte. Il a 18 points de vie par héros à l'étage 1, plus 4, et d'autres morts l'accompagnent. Le vaincre le libère, et chaque héros choisit une de ses cartes parmi trois.
 
 ## 9. Gardiens
 
@@ -477,11 +477,14 @@ Ainsi, **fuir un combat** est possible dès qu'un héros atteint une porte, mais
 
 Principe : **de la variété, pas de la puissance**. Un héros débloqué n'est pas meilleur, et un nouveau venu n'est jamais un poids.
 
-- **Vestiges**, dépensés pour ouvrir de nouvelles cartes à trouver, reliques, événements, et un **deck de départ alternatif** par héros.
+- **Vestiges** : chaque joueur reçoit le total du groupe, plus 10 par exploit. Ils ouvrent les **paquetages**, un second deck de départ par héros (40 vestiges chacun). Cartes, reliques et événements restent tous disponibles d'emblée : rien d'essentiel n'est caché derrière une dépense.
 - **Le Registre**, qui consigne chaque expédition : équipe, profondeur, cause des morts, dernière carte jouée.
-- **Les Précédents** : chaque joueur conserve ses 5 derniers héros morts. Au lancement, le jeu en place 1 ou 2, pris parmi ceux des joueurs présents.
-- **Les Ténèbres**, dix paliers de difficulté, chacun ajoutant une règle plutôt que des points de vie.
-- **Exploits** de groupe : sortir à 0 braise, sauver tout le monde, ne rien prendre par Cupidité.
+- **Les Précédents** : chaque joueur conserve ses 5 derniers héros morts. Au lancement, le jeu en place 1 ou 2, pris parmi ceux des joueurs présents, de préférence à deux joueurs différents : un à l'étage 1, l'autre à l'étage 2. Il occupe une salle de combat, derrière une porte d'où vient « une voix connue ».
+  - **4 braises ou plus :** on trouve le corps. Le Porteur choisit : prendre une carte signée, de n'importe quelle classe (+2 ombres) ; veiller (1 braise, 5 points de vie chacun, la prochaine chute du groupe n'a pas lieu) ; ou le réveiller pour le combattre.
+  - **Moins de 4 braises :** le Revenant attaque.
+  - Veillé ou vaincu, il quitte le Registre de son joueur. Sinon il y reste, avec le compte des groupes qu'il a fait tomber.
+- **Les Ténèbres** (pas encore construites), dix paliers de difficulté, chacun ajoutant une règle plutôt que des points de vie.
+- **Dix exploits**, dont sortir à 0 braise, sans aucune chute, sans Cupidité, veiller un Précédent, vaincre un Revenant, retrouver un de ses propres morts, ramener chacun des huit héros.
 
 Sans compte, cette progression vit dans le navigateur, avec un code d'export pour la sauvegarder ou changer d'appareil. Tricher ne rapporte rien, puisque rien ne rend plus fort.
 

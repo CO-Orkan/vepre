@@ -16,8 +16,9 @@ export function viewFor(S, seat) {
   if (step?.picks) step = { ...step, picks: step.picks.map((p, i) => (mine(i) ? p : null)) };
   if (step?.took) step = { ...step, took: step.took.map((v, i) => (mine(i) ? v : null)) };
   if (step?.votes) step = { ...step, votes: step.votes.map((v, i) => (v === null ? null : mine(i) ? v : 'secret')) };
+  if (S.phase === 'grave') { const { deck, ...T } = S.tombs[step.i]; step = { ...step, soul: { ...T, size: deck.length } }; }
   return {
-    depth: S.depth ?? 1, rising: !!S.rising, phase: S.phase, step, heroes, bearer: S.bearer, light: S.light, shadow: S.shadow, scheme: S.scheme, next: S.heroes.some((h) => h.relics.includes('bouche')) ? S.next : null,
+    ward: S.ward ?? null, depth: S.depth ?? 1, rising: !!S.rising, phase: S.phase, step, heroes, bearer: S.bearer, light: S.light, shadow: S.shadow, scheme: S.scheme, next: S.heroes.some((h) => h.relics.includes('bouche')) ? S.next : null,
     curses: Object.keys(S.curses), treasure: S.treasure, solo: S.solo, ended: S.ended, stats: S.stats, seed: S.ended ? S.seed : null,
     floor: { at: S.floor.at, rooms, wishes: S.wishes ?? [] }, combat: C && combatView(S, C, mine),
   };
@@ -30,10 +31,11 @@ function combatView(S, C, mine) {
     }
     const see = lit(S, u.c);
     if (!see && !u.seen) return { id: u.id, side: 'foe', c: u.c, hidden: true, dark: true };
-    const { intent, fresh, ...pub } = u;
+    const { intent, fresh, draw: secret, soul, ...pub } = u;
+    if (soul) pub.soul = { cls: soul.cls, name: soul.name, player: soul.player };
     if (!see && !FOES[u.type].voice) return { ...pub, dark: true }; // le Chœur s'entend même dans le noir
     const p = plan(S, u);
-    return { ...pub, dark: !see, intent: { ...(intent.songs ? { songs: intent.songs, need: intent.need, took: intent.took } : {}), act: u.stun ? 'none' : p.act ?? intent.act, dmg: p.dmg, hit: p.hit ?? null, aim: p.hit ?? p.aim ?? null, path: p.path } };
+    return { ...pub, dark: !see, intent: { ...(intent.songs ? { songs: intent.songs, need: intent.need, took: intent.took } : {}), ...(intent.act === 'card' ? { ref: intent.ref, range: intent.range, guard: intent.guard, heal: intent.heal, fire: intent.fire, root: intent.root, zone: intent.zone } : {}), act: u.stun ? 'none' : p.act ?? intent.act, dmg: p.dmg, hit: p.hit ?? null, aim: p.hit ?? p.aim ?? null, path: p.path } };
   });
   return { id: C.id, dim: C.dim, glow: C.glow, bright: C.bright, w: C.w, h: C.h, kind: C.kind, round: C.round, limit: C.limit, walls: C.walls, lamps: C.lamps ?? [], score: C.score?.slice(0, 4) ?? null, sung: C.sung, cresc: C.cresc ?? 0, gate: C.gate ?? null, burn: C.burn ?? [], posts: C.posts ?? [], ties: foesOf(C).flatMap((u) => (u.bind && u.bind.every((id) => C.units.some((h) => h.id === id && !h.down && !h.out)) ? [u.bind] : [])), might: might(C), stage: C.stage ?? 1, threat: threats(S), exit: C.exit, candles: C.candles, traps: C.traps, clouds: C.clouds, lantern: C.lantern, doors: C.doors, slam: C.slam, rage: !!C.rage,
     radius: radius(S), black: C.black, lit: Array.from({ length: C.w * C.h }, (_, c) => lit(S, c)), passed: C.passed === C.round, reinforce: C.reinforce, last: C.last, wall: C.wall, units, left: foesOf(C).length };

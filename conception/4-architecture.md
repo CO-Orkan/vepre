@@ -97,9 +97,30 @@ Mesures de l'étage 3, parmi les groupes qui arrivent devant l'Allumeur :
 
 Lecture : garder les réverbères fait toute la différence. L'automate parfait le fait à chaque manche, le distrait jamais.
 
+## Le Registre
+
+- **Où il vit :** `localStorage['vp-registre']`, dans le navigateur de chaque joueur. `registry.js` contient toute la logique, sans affichage ; `ledger.js` dessine les pages ; `main.js` les relie.
+- **Inscription :** à l'écran de fin, chaque navigateur appelle `record(registre, partie, siège)`. L'identifiant est la graine : recharger la page n'inscrit rien deux fois.
+- **Précédents :** le moteur écrit `S.graves` à chaque mort (`bury`, `expedition.js`), avec le joueur, le deck, la cause (`H.by`, posée par `hurt`) et la dernière carte. À l'arrivée sur une table, le client envoie ses morts (`{ t: 'legacy', graves }`). L'hôte n'accepte que ce qui passe `cleanGrave`, puis `choose` en retient deux au plus au départ.
+- **Dans la partie :** `S.tombs[i]` est le mort de l'étage i + 1, sa salle a le type `precedent`. Phase `grave` si la lumière suffit (`CLEAR`), combat `precedent` sinon. `S.ended.tombs` dit à chaque joueur ce que les siens sont devenus.
+- **Revenant :** `haunting(carte)` (`combat.js`) traduit une carte de héros en intention. Une nouvelle carte marche sans rien ajouter ; un test le vérifie, et vérifie aussi que chaque héros peut jouer chaque carte du jeu. Son deck ne quitte jamais l'hôte.
+- **Code d'export :** `VEPRE1.` suivi du JSON en base 64. Tout ce qui est lu, même depuis le navigateur, passe par `clean`.
+- **Nouvel exploit :** une entrée dans `FEATS`, et au besoin un compteur dans `S.stats`.
+
+Équilibrage mesuré (2 héros, étages 1 et 2, automate parfait, 84 expéditions par ligne ; environ 5 points d'incertitude) :
+
+| Situation | Victoires |
+|---|---|
+| Sans Précédent, decks habituels | 80 % |
+| Sans Précédent, tous en paquetage | 79 % |
+| Toujours veiller | 83 % |
+| Toujours réveiller | 77 % |
+
+Un groupe distrait qui réveille tout tombe d'environ 23 à 6 % : c'est un vrai risque. `node tools/sim.js 84 2 etage=2 morts=veiller` refait la mesure, `paquetages` change les decks.
+
 ## Ajouter un héros
 
-Une entrée dans `HEROES` (avec `res` s'il a une ressource propre), dix cartes dans `CARDS`, une figurine dans `sculpt.js`. Son pouvoir se branche dans `combat.js`.
+Une entrée dans `HEROES` (avec `res` s'il a une ressource propre), une dans `PACKS`, dix cartes dans `CARDS`, une figurine dans `sculpt.js`. Son pouvoir se branche dans `combat.js`.
 
 ## Écarts avec le document de conception
 
@@ -110,12 +131,12 @@ Une entrée dans `HEROES` (avec `res` s'il a une ressource propre), dix cartes d
 | Phase 2 de la Concierge | Un ennemi poussé dans n'importe quelle porte disparaît | Plus lisible |
 | Portes de la Concierge à deux héros | Une manche sur deux | Trop dur sinon |
 | Dégâts et vie des ennemis | Plus de dégâts, moins de vie | Combats plus courts et plus tendus |
-| Rescapé | Un héros libre au hasard, pas encore celui d'une ancienne expédition | Le Registre arrive au jalon 7 |
+| Rescapé | Un héros libre au hasard, pas un Précédent | Les Précédents ont leur propre salle : deux retrouvailles se gêneraient |
 | Joueur lent | Pas de sablier | À décider après de vraies parties |
 | Remontée | Une herse à lever, 6 manches au lieu de 4 | Courir suffisait |
 | Héros à terre à la Remontée | On le relève, on ne le porte pas | Une règle de moins |
 | Le Chœur | La partition montre trois chants, pas quatre ; les voix se tiennent en triangle | Lisible au téléphone ; alignées, elles se cachaient |
-| Passages secrets, marchand, version alternative des decks | Absents | Jalon 5 |
+| Passages secrets, Dessein « Le Précédent se lève » | Absents | À décider après de vraies parties |
 
 ## Caméra de combat
 

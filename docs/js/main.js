@@ -4,7 +4,7 @@ import { Stage } from './scene.js';
 import { EMOTES, SIGNS } from './room.js';
 import { atGate, canPlay, destinations, dist, boostCost, opened, steps, targets, unit } from './combat.js';
 import { CARDS, card, fill } from './cards.js';
-import { EVENTS, FLOORS, FOES, HEROES, RELICS, SCHEMES, SONGS, TRAITS, lair, starter } from './content.js';
+import { EVENTS, FLOORS, FOES, HEROES, PACKS, RELICS, SCHEMES, SONGS, TRAITS, lair, starter } from './content.js';
 import { icon, RELIC_ICON, ROOM_ICON } from './icons.js';
 import { ambience, levels, play as sound, setVolume } from './audio.js';
 import { RULES } from './rules.js';
@@ -12,6 +12,8 @@ import { LINES, explain } from './glossary.js';
 import { effectsOn } from './effects.js';
 import { Fx, styleOf } from './fx.js';
 import { spectacle, GRAND } from './spectacle.js';
+import { FEATS, KEY, clean, fromCode, record, toCode, unlock } from './registry.js';
+import { TABS, epitaph, ledger, nth, packCards, plural, spread } from './ledger.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]).replace(/« | (?=[»:;!?])/g, (m) => m.replace(' ', '\u00a0')); // espaces insécables du français
@@ -22,7 +24,7 @@ let M = null;            // dernier message d'état affiché
 let sel = null;          // { i, mode: play | boost | step, to }
 let cur = 0;             // héros dirigé (utile seul, avec deux héros)
 let keep = {};           // carte gardée, par héros
-let roomPick = null, campPick = null, busy = false, offline = false;
+let roomPick = null, campPick = null, gravePick = null, busy = false, offline = false;
 const queue = [], scenes = [];
 const first = (n) => n.split(' ')[0];
 const G = () => M?.game;
@@ -33,11 +35,26 @@ const act = (a) => net.send({ t: 'act', a });
 
 // --- Messages -----------------------------------------------------------------------
 function receive(m) {
-  if (m.t === 'state') { offline = false; queue.push(m); pump(); } else if (m.t === 'welcome') history.replaceState(null, '', net.solitary ? location.pathname : `#${m.code}`);
+  if (m.t === 'state') { offline = false; queue.push(m); pump(); } else if (m.t === 'welcome') { history.replaceState(null, '', net.solitary ? location.pathname : `#${m.code}`); bequeath(); }
   else if (m.t === 'error') { toast(m.msg, 'bad'); } else if (m.t === 'emote') bubble(m.by, EMOTES[m.i]);
   else if (m.t === 'point') ping(m.by, m.cell);
   else if (m.t === 'offline') { offline = true; toast('Connexion perdue. On essaie de rejoindre la table…', 'bad'); } else if (m.t === 'closed' || m.t === 'replaced') { M = null; queue.length = 0; scenes.length = 0; home(m.t === 'closed' ? "L'hôte a fermé la table." : 'Tu as rejoint cette table depuis un autre onglet.'); }
 }
+// --- Le Registre -----------------------------------------------------------------------
+let reg = clean(local.get(KEY)), tab = 'runs', regDraft = '', regAsked = null, inscribed = null;
+const keepReg = (r) => { reg = r; local.set(KEY, reg); };
+addEventListener('storage', (e) => { if (e.key === KEY) reg = clean(local.get(KEY)); }); // un autre onglet vient d'écrire
+/** Confie mes morts à la table : l'hôte en choisit un ou deux au départ. */
+const bequeath = () => net.send({ t: 'legacy', graves: reg.graves });
+/** Inscrit l'expédition finie, une seule fois, même après un rechargement. */
+function inscribe() {
+  const g = G(); if (inscribed?.seed === g.seed) return inscribed;
+  reg = clean(local.get(KEY));
+  const r = record(reg, g, M.me); if (r.fresh) { keepReg(r.reg); bequeath(); }
+  return inscribed = { seed: g.seed, ...r };
+}
+const KIT = () => ({ esc, pic, icon, deckHtml, first });
+function openLedger(t = tab) { tab = TABS[t] ? t : 'runs'; const at = book.open ? book.scrollTop : 0, same = book.open && $('.ledger', book)?.dataset.tab === tab; openBook(ledger(reg, tab, KIT(), { draft: regDraft, asked: regAsked })); $('.ledger', book).dataset.tab = tab; if (same) book.scrollTop = at; }
 async function pump() {
   if (busy) return;
   busy = true;
@@ -97,6 +114,16 @@ async function throwCard(e, K, C) {
   await Promise.race([fx.cast(K, { a: caster, b: e.to === null ? null : b, foot: stage.project(e.id, 0), near, s, boost: e.boost }), wait(900)]);
   if (K.id === 'nuage') { sound('smoke'); stage.cloud('toxic', e.to); await wait(fx.calm.matches ? 0 : 420 * stage.pace); }
 }
+/** Le Revenant montre la carte qu'il tire de son ancien deck. */
+async function hauntCard(e) {
+  const a = chest(e.id), s = scaleOf(e.id); sound('card'); fx.eyes({ x: a.x, y: a.y - 12 * s }, 1.2 * s);
+  if (fx.calm.matches || document.hidden) return float(e.id, card(e.card).name, 'word');
+  const box = document.createElement('div'), tall = innerWidth < 760, W = 156, H = 204, x = Math.max(8, Math.min(innerWidth - W - 8, a.x - W / 2)), y = Math.max(tall ? 120 : 70, a.y - H - 40 * s);
+  box.className = 'flyer haunted'; box.innerHTML = cardHtml(e.card, { tag: 'div' }); document.body.append(box);
+  const at = (dy, k, r) => `translate(${x}px,${y + dy}px) scale(${k}) rotate(${r}deg)`, run = box.animate([{ transform: at(90, 0.25, 9), opacity: 0 }, { transform: at(0, 1, -2), opacity: 1, offset: 0.2 }, { transform: at(-4, 1.02, 1), opacity: 1, offset: 0.8 }, { transform: at(-30, 0.9, 4), opacity: 0 }], { duration: 1050 * stage.pace, easing: 'ease-out' });
+  fx.smoke({ x: x + W / 2, y: y + H }, '#58b09c', 1.2);
+  await Promise.race([run.finished, wait(1300)]); box.remove();
+}
 /** Chaque ennemi frappe à sa façon. Rend la main au moment où le coup porte. */
 const FOE_STYLE = { rampant: 'claw', veilleur: 'crush', mouchette: 'bite', arbaletrier: 'quarrel', concierge: 'crush', penitent: 'crush', choriste: 'quarrel', reliquaire: 'claw', bedeau: 'quarrel', ossuaire: 'crush', basse: 'crush', tenor: 'claw', soprano: 'claw', coulee: 'fire', forgeur: 'crush', aveugle: 'claw', chainier: 'quarrel', mineur: 'quarrel', allumeur: 'fire' };
 let foeStyle = 'claw', seared = null, linked = null, trapped = null, thief = null; // style de l'attaque en cours ; unité prise dans un piège
@@ -105,6 +132,7 @@ async function foeStrike(e, C) {
   const type = unitOf(e.id, C)?.type, a = chest(e.id), b = chest(e.to), s = scaleOf(e.to), blow = { ...e, type };
   fx.pace = stage.pace; foeStyle = FOE_STYLE[type] ?? 'claw';
   fx.eyes({ x: a.x, y: a.y - 8 * s }, s);
+  if (e.act === 'card') { const far = Math.hypot(a.x - b.x, a.y - b.y) > 120 * s; if (far) { await fx.aim(a, b); sound('cri'); stage.play(blow, C); fx.bolt(a, b, '#ffa3b1', 360); await fx.orb(a, b, '#ffa3b1', { r: 9 }); fx.wave(b, '#ff6079', 60 * s, 360); } else { sound('heave'); await stage.play(blow, C); fx.slash(b, '#ff6079', 1.4 * s, 0.6); fx.slash(b, '#f1e7d0', 1.1 * s, -0.5, 80); } return; }
   if (e.act === 'shoot') { await fx.aim(a, b); sound('arrow'); stage.play(blow, C); await fx.arrow(a, b, '#ffa3b1'); return; }
   if (e.act === 'chant') { sound('cri'); fx.wave(a, '#ff6079', 70 * s, 380); stage.play(blow, C); await fx.orb(a, b, '#ffa3b1', { r: 9 }); fx.wave(b, '#ff6079', 60 * s, 360); return; }
   if (e.act === 'hook' || e.act === 'bind') { sound('chain'); stage.play(blow, C); await fx.chain(a, b, s); return; }
@@ -135,6 +163,8 @@ async function animate(e, C) {
   if (e.t === 'play') { sound(e.boost ? 'boost' : 'card'); if (fx.calm.matches && !ours(Number(e.id.slice(1)))) float(e.id, `${card(e.card).name}${e.boost ? ', embrasé' : ''}`, 'word'); else if (e.relay) float(e.id, 'Relais !', 'word'); }
   if (e.t === 'play') shady = unitOf(e.id, C)?.cls === 'nyra' ? e.id : null; // ses cartes de déplacement la font passer par l'ombre
   if (e.t === 'play' && stage.mode === 'board') await throwCard(e, card(e.card), C);
+  if (e.t === 'haunt' && stage.mode === 'board') return hauntCard(e);
+  if (e.t === 'ward') { toast(`${e.name} était encore avec vous. Personne ne tombe.`); sound('heal'); if (stage.mode === 'board') { const p = chest(e.id), s = scaleOf(e.id); float(e.id, 'Veillée', 'good'); fx.pillar(stage.project(e.id, 0), '#fff1d6', 260 * s, 900); fx.sigil({ x: p.x, y: p.y - 34 * s }, 'candle', '#fff1d6', 1.6 * s); fx.motes(p, '#fff1d6', 26, 1.3 * s); setHp(e.id, 1); return wait((fx.calm.matches ? 60 : 620) * stage.pace); } }
   if (e.t === 'spend') feed(e.n);
   if (e.t === 'foes') { foeStyle = 'claw'; if (!fx.calm.matches) { const d = document.createElement('div'); d.className = 'omen'; d.innerHTML = '<span>Le donjon frappe</span>'; document.body.append(d); setTimeout(() => d.remove(), 950); } }
   if (e.t === 'round' || e.t === 'play') { foeStyle = 'claw'; thief = null; }
@@ -186,7 +216,7 @@ async function animate(e, C) {
   if (e.t === 'end' && !levels.music) sound(e.won ? 'won' : 'lost'); // avec la musique, le morceau de fin suffit
   await stage.play(e, C);
 }
-const nameOf = (id) => { const u = G()?.combat && unit(G().combat, id); return id[0] === 'h' ? G().heroes[+id.slice(1)].name : u?.hidden ? 'Silhouette' : FOES[u?.type]?.name ?? ''; };
+const nameOf = (id) => { const u = G()?.combat && unit(G().combat, id); return id[0] === 'h' ? G().heroes[+id.slice(1)].name : u?.hidden ? 'Silhouette' : u?.soul ? `Revenant de ${first(u.soul.name)}` : FOES[u?.type]?.name ?? ''; };
 
 // --- Petits messages ---------------------------------------------------------------------
 function toast(text, cls = '') { const d = document.createElement('div'); d.className = `toast ${cls}`; d.textContent = text; $('#toasts').append(d); setTimeout(() => d.remove(), 4200); while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove(); }
@@ -201,7 +231,7 @@ const ROOM_PIC = { entree: 'x-entree', combat: 's-renfort', elite: 's-mue', bras
 const roomPic = (t) => (t === 'gardien' && G()?.depth > 1 ? ['x-choeur', 'x-allumeur'][G().depth - 2] : ROOM_PIC[t]);
 /** Illustration d'un récit, retrouvée par son titre. */
 const TALE_PIC = { Brasero: 'x-brasero', 'Double fond': 'x-coffre', 'La Concierge': 'x-gardien', 'Le Chœur': 'x-choeur', 'La Nef inverse': 'x-nef', 'L’Allumeur': 'x-allumeur', 'La Forge du couchant': 'x-forge', 'La Remontée': 'x-remontee', ...Object.fromEntries([...Object.entries(SCHEMES).map(([k, s]) => [s.name, `s-${k}`]), ...Object.entries(EVENTS).map(([k, e]) => [e.name, `e-${k}`])]) };
-const figureLead = (name, html) => lead(name, html);
+const shadeLead = (name, html) => `<div class="lead body">${pic(name, 'shade')}<div>${html}</div></div>`;
 const lead = (name, html) => `<div class="lead">${name ? pic(name) : ''}<div>${html}</div></div>`;
 
 // --- Cartes ---------------------------------------------------------------------------------
@@ -209,9 +239,9 @@ const RAR = { base: 'de départ', commune: 'commune', rare: 'rare', epique: 'ép
 function cardText(ref) { const K = card(ref), line = (k, n) => (K[k] ? `<span class="l ${k}">${icon(n.icon)}<span><b>${n.name} :</b> ${strong(fill(ref, K[k]))}</span></span>` : ''); return `<span class="t">${strong(fill(ref, K.text))}</span>${Object.entries(LINES).map(([k, n]) => line(k, n)).join('')}`; }
 /** Les chiffres d'une carte se lisent en premier. */
 const strong = (t) => esc(t).replace(/[+−]?\d+/g, '<b class="num">$&</b>');
-function cardHtml(ref, { tag = 'button', attrs = '', cls = '' } = {}) {
+function cardHtml(ref, { tag = 'button', attrs = '', cls = '', from = '' } = {}) {
   const K = card(ref);
-  return `<${tag} class="card ${K.rar} ${cls}" data-ref="${ref}" ${attrs} ${tag === 'button' ? 'type="button"' : ''}><span class="cost">${K.dead ? '✕' : K.cost}</span>${pic(K.id, 'art')}<span class="n">${esc(K.name)}${ref.endsWith('+') ? '<em>+</em>' : ''}</span><span class="d">${cardText(ref)}</span>${['base', 'wound'].includes(K.rar) ? '' : `<span class="rar">${RAR[K.rar]}</span>`}</${tag}>`;
+  return `<${tag} class="card ${K.rar} ${cls}" data-ref="${ref}" ${attrs} ${tag === 'button' ? 'type="button"' : ''}><span class="cost">${K.dead ? '✕' : K.cost}</span>${pic(K.id, 'art')}<span class="n">${esc(K.name)}${ref.endsWith('+') ? '<em>+</em>' : ''}</span><span class="d">${cardText(ref)}</span>${from ? `<span class="from">de ${esc(from)}</span>` : ''}${['base', 'wound'].includes(K.rar) ? '' : `<span class="rar">${RAR[K.rar]}</span>`}</${tag}>`;
 }
 
 // --- Accueil -----------------------------------------------------------------------------------
@@ -219,7 +249,7 @@ function home(msg = '') {
   document.body.className = 'home'; tags.innerHTML = over.innerHTML = '';
   stage.home(); ambience(1, 'accueil');
   const saved = savedGame(), code = location.hash.slice(1).toUpperCase().replace(/[^A-Z]/g, '');
-  app.innerHTML = `<section class="title"><h1>Vêpre</h1><p class="sub">La dernière expédition</p>
+  app.innerHTML = `<section class="title"><h1>Vêpre</h1><p class="sub">La ${reg.count ? `${nth(reg.count + 1)} ` : ''}dernière expédition</p>
     <p class="pitch">Le soleil s’est enfoncé sous terre et il fait nuit partout. Quatre volontaires au plus descendent le chercher, avec une lanterne et dix braises.</p>
     <form id="door"><label>Ton nom<input name="name" maxlength="16" autocomplete="nickname" required value="${esc(local.get('vp-name') ?? '')}"></label>
     ${code ? `<button class="main" name="go" value="join">Rejoindre la table ${esc(code)}</button><input type="hidden" name="code" value="${esc(code)}"><button name="go" value="other" class="quiet" formnovalidate>Autre chose</button>` : `
@@ -227,7 +257,7 @@ function home(msg = '') {
     <button class="${saved ? '' : 'main'}" name="go" value="create">Ouvrir une table</button>
     <div class="join"><input name="code" aria-label="Code de la table" placeholder="Code de la table" maxlength="5" autocapitalize="characters" autocomplete="off"><button name="go" value="join">Rejoindre</button></div>
     <button name="go" value="solo">Partir seul, avec deux héros</button>`}</form>
-    <p class="foot"><button class="link" data-do="rules">Les règles</button><button class="link" data-do="sound">Le son</button></p>
+    <p class="foot"><button class="link" data-do="registry">Le Registre${reg.count ? ` <small>${reg.count}</small>` : ''}</button><button class="link" data-do="rules">Les règles</button><button class="link" data-do="sound">Le son</button></p>
     ${msg ? `<p class="msg" role="alert">${esc(msg)}</p>` : ''}</section>`;
   frame();
 }
@@ -252,11 +282,13 @@ function lobby() {
     const by = M.seats.find((s) => s.locks.includes(cls)), want = M.seats.filter((s) => s.want === cls), mine = me.locks.includes(cls);
     return `<article class="hero ${by ? 'taken' : ''} ${mine ? 'mine' : ''} ${me.want === cls ? 'want' : ''}"><button class="face" data-want="${cls}" ${by ? 'disabled' : ''} aria-label="Convoiter ${esc(H.name)}">${pic(`f-${cls}`)}</button>
       <h3>${esc(H.name)}</h3><p class="ti">${esc(H.title)}</p><p class="ro">${H.roles.join(', ')} · ${H.hp} vie</p><p class="li">${esc(H.line)}</p><p class="po"><b>${H.power}.</b> ${esc(H.powerText)}</p>
-      <p class="who">${by ? `Avec ${esc(by.name)}` : want.length ? `Convoité par ${want.map((s) => esc(s.name)).join(', ')}` : '&nbsp;'}</p>
+      ${mine ? `<div class="kit" role="group" aria-label="Deck de départ">${reg.packs.includes(cls) ? `<button data-kit="${cls}" data-v="" aria-pressed="${!me.packs?.[cls]}">Deck habituel</button><button data-kit="${cls}" data-v="1" aria-pressed="${!!me.packs?.[cls]}">${PACKS[cls].name}</button>` : `<button class="quiet" data-tab="packs">Un autre deck <small>${reg.vestiges} vestiges</small></button>`}</div>` : ''}
+      <p class="who">${by ? `Avec ${esc(by.name)}${by.packs?.[cls] ? `, « ${PACKS[cls].name} »` : ''}` : want.length ? `Convoité par ${want.map((s) => esc(s.name)).join(', ')}` : '&nbsp;'}</p>
       <div class="row">${mine ? `<button data-free="${cls}">Libérer</button>` : by ? `<button data-lock="${cls}" ${!by.online || me.lost.includes(cls) ? 'disabled' : ''} title="Pierre, feuille, ciseaux : le gagnant part avec ${esc(H.name)}">${me.lost.includes(cls) ? 'Duel perdu' : `Défier ${esc(by.name)}`}</button>` : `<button class="main" data-lock="${cls}">Choisir</button>`}<button class="quiet" data-deck="${cls}">Son deck</button></div></article>`;
   }).join('');
-  app.innerHTML = `<header class="bar"><strong class="logo">Vêpre</strong>${net.solitary ? '<span>Partie en solitaire</span>' : `<span class="code">Table <b>${M.code}</b></span><button data-do="copy">Copier le lien</button>`}<span class="grow"></span><button data-do="menu">Menu</button></header>
+  app.innerHTML = `<header class="bar"><strong class="logo">Vêpre</strong>${net.solitary ? '<span>Partie en solitaire</span>' : `<span class="code">Table <b>${M.code}</b></span><button data-do="copy">Copier le lien</button>`}<span class="grow"></span><button data-do="registry">Le Registre</button><button data-do="menu">Menu</button></header>
     <section class="roster"><h2>${alone ? (net.solitary ? 'Choisis deux héros' : 'Invite des amis, ou choisis deux héros et pars seul') : 'Qui descend ?'}</h2>${alone ? '' : '<p class="hint">Le héros que tu veux est déjà pris ? Défie son joueur à pierre-feuille-ciseaux.</p>'}<div class="heroes">${heroes}</div>
+    ${M.seats.some((s) => s.graves) ? `<p class="voices">${icon('lantern')}${plural(M.seats.reduce((n, s) => n + (s.graves ?? 0), 0), 'mort')} dans vos Registres. En bas, vous entendrez une voix connue.</p>` : ''}
     <footer class="crew"><ul>${M.seats.map((s, i) => `<li data-seat="${i}" class="${s.online ? '' : 'off'}"><b>${esc(s.name)}</b>${s.host ? ' <small>hôte</small>' : ''}<span>${s.locks.length ? s.locks.map((c) => first(HEROES[c].name)).join(' et ') : 'hésite encore'}</span>${s.grudge ? `<small class="gr" title="+${s.grudge * 2} au prochain jet de butin">Rancune ${s.grudge}</small>` : ''}</li>`).join('')}</ul>
     ${M.me === 0 ? `<button class="main big" data-do="start" ${ready ? '' : 'disabled'}>Descendre</button>` : '<p>L’hôte donne le départ.</p>'}</footer></section>`;
   duel(); frame();
@@ -324,13 +356,13 @@ function quorum(done, mine = () => null) {
 }
 
 // --- Combat -----------------------------------------------------------------------------------------------
-const ACTS = { strike: 'blade', shoot: 'push', snuff: 'candle', flee: 'wind', run: 'step', slam: 'key', chant: 'wave', hook: 'hook', bind: 'hook', stoke: 'burst', none: 'eye' }, STILL = { none: 'étourdi', rise: 'se relève', hush: 'chant brisé' };
+const ACTS = { strike: 'blade', shoot: 'push', snuff: 'candle', flee: 'wind', run: 'step', slam: 'key', chant: 'wave', hook: 'hook', bind: 'hook', stoke: 'burst', card: 'book', none: 'eye' }, STILL = { none: 'étourdi', rise: 'se relève', hush: 'chant brisé' };
 const sim = () => ({ light: G().light, heroes: G().heroes, combat: G().combat }); // le moteur accepte la vue d'un joueur pour ses calculs de portée
 function combat() {
   const g = G(), C = g.combat;
   document.body.className = 'fight';
   stage.arena(C, `c${C.id}`, g.depth); stage.sync(C); ambience(g.light / 10, C.kind === 'ascent' ? 'remontee' : (C.kind === 'boss' ? ['concierge', 'choeur', 'allumeur'] : ['combat', 'nef', 'forge'])[g.depth - 1]);
-  const title = { fight: 'Combat', elite: 'Salle maudite', boss: FLOORS[g.depth].bossName, ascent: 'La Remontée' }[C.kind];
+  const title = { fight: 'Combat', elite: 'Salle maudite', precedent: 'Le Revenant', boss: FLOORS[g.depth].bossName, ascent: 'La Remontée' }[C.kind];
   const limit = C.kind === 'ascent' ? (C.round > C.limit ? 'L’obscurité blesse tout le monde' : opened(C) ? 'Sortie ouverte' : `Herse ${C.gate.done}/${C.gate.need}`) : C.posts?.length && C.round < C.limit ? `Réverbères ${C.posts.filter((k) => k.on).length}/${C.posts.length}${C.might ? ` · +${C.might} dégâts` : ''}` : C.cresc ? `Crescendo : +${C.cresc} aux chants` : C.round >= C.limit ? 'L’obscurité blesse tout le monde' : C.round >= 7 && C.kind !== 'boss' ? 'Bruit : +1 ombre par manche' : '';
   app.innerHTML = `${topbar(`<b>${title}</b><span>Manche ${C.round}${C.kind === 'ascent' && C.round <= C.limit ? ` sur ${C.limit}` : ''}${limit ? ` · ${limit}` : ''}${C.reinforce ? ' · renforts à la manche 2' : ''}</span>${score(C)}`)}${party()}<div class="cam" role="group" aria-label="Caméra"><button data-do="left" title="Tourner à gauche (←)" aria-label="Tourner à gauche">${icon('turnl')}</button><button data-do="recenter" title="Vue de départ (R)" aria-label="Vue de départ">${icon('target')}</button><button data-do="right" title="Tourner à droite (→)" aria-label="Tourner à droite">${icon('turnr')}</button></div><aside id="info"></aside><section class="table">${table(C)}</section>`;
   tagsFor(C); marks(); frame();
@@ -375,7 +407,7 @@ function table(C) {
   const ask = !K || u.ready ? '' : why ? why : sel.mode === 'step' ? 'Choisis une case, à 2 pas au plus.' : sel.to ? 'Où l’envoyer ?' : { foe: targets(S, u, u.hand[sel.i])?.length ? 'Choisis un ennemi.' : u.cls === 'silas' ? 'Aucun ennemi à portée.' : 'Aucun ennemi à portée. Approche, ou éclaire-le.', ally: 'Choisis un allié.', cell: 'Choisis une case.', none: 'Sans cible : confirme pour la jouer.' }[K.to.kind];
   const busy = C.units.filter((x) => x.side === 'hero' && !x.out && !x.ready).map((x) => first(nameOf(x.id))), state = u.out ? '<b>Tu es dehors.</b><span>Les autres arrivent.</span>' : u.ready ? `<b>Prêt.</b><span>${busy.join(', ') || 'Les ennemis'} ${busy.length > 1 || !busy.length ? 'jouent' : 'joue'} encore…</span>` : '';
   return `${does.length ? `<div class="does">${does.join('')}</div>` : ''}<div class="order">${state || ask || tip ? `<div class="line ${state ? 'done' : ask ? (why ? 'stop' : 'aim') : ''}">${state || ask || tip}</div>` : ''}${modes}</div><div class="detail">${K ? cardText(u.hand[sel.i]) : ''}${K?.id === 'echo' && u.spell ? `<span class="l"><b>Dernier sort :</b> ${esc(card(u.spell.ref).name)}</span>` : ''}</div>
-    <div class="hand ${u.ready || u.out ? 'off' : ''}" style="--n:${u.hand.length}">${u.hand.map((r, i) => cardHtml(r, { attrs: `style="--i:${i}" data-card="${i}" aria-pressed="${sel?.i === i}"`, cls: `${sel?.i === i ? 'sel' : ''} ${canPlay(S, u, r) ? 'no' : ''} ${keep[cur] === i ? 'kept' : ''} ${fresh[i] ? 'fresh' : ''}` })).join('')}</div>
+    <div class="hand ${u.ready || u.out ? 'off' : ''}" style="--n:${u.hand.length}">${u.hand.map((r, i) => cardHtml(r, { from: giftOf(G().heroes[cur], r), attrs: `style="--i:${i}" data-card="${i}" aria-pressed="${sel?.i === i}"`, cls: `${sel?.i === i ? 'sel' : ''} ${canPlay(S, u, r) ? 'no' : ''} ${keep[cur] === i ? 'kept' : ''} ${fresh[i] ? 'fresh' : ''}` })).join('')}</div>
     <div class="foot"><div class="side">${team}<button class="pile" data-do="piles" title="Voir la pioche et la défausse"><i></i>Pioche ${u.drawn}</button></div>${u.down ? '<span class="pa empty">À terre : 1 carte</span>' : gems(u, K && !why && ['play', 'boost'].includes(sel.mode) ? K.cost : 0)}<div class="side">
     ${u.out ? '' : u.ready ? '<button data-do="unready">Je reprends</button>' : `<button class="main end ${u.pa && !u.down ? '' : 'glowing'}" data-do="ready">${icon('bell')}Finir ma manche</button>`}</div></div>`;
 }
@@ -400,7 +432,7 @@ function tagsFor(C) {
     if (u.hidden) return `<div class="tag foe lurk" data-tag="${u.id}"><span class="it">?</span></div>`;
     const st = [u.guard && `<span class="s g">${icon('shield')}${u.guard}</span>`, u.fire && `<span class="s f">Feu ${u.fire}</span>`, u.rift && '<span class="s">Faille</span>', u.root && '<span class="s">Entravé</span>', u.plates && `<span class="s">${icon('shard')}${u.plates}</span>`, u.bonus && `<span class="s">+${u.bonus}</span>`, u.heat && `<span class="s f">Chauffé +${u.heat}</span>`, C.ties?.some((l) => l.includes(u.id)) && `<span class="s">${icon('hook')}Enchaîné</span>`, u.mark && `<span class="s">Marqué +${u.mark}</span>`, u.veil && '<span class="s">Caché</span>', u.firm && '<span class="s">Inébranlable</span>', u.thorn && `<span class="s">Riposte ${u.thorn}</span>`, u.undying && '<span class="s">Tient bon</span>'].filter(Boolean).join('');
     const it = u.intent, tgt = it?.aim ? first(nameOf(it.aim)) : '';
-    const why = u.side === 'hero' ? (hits[u.id] ? `<span class="in" title="Dégâts annoncés">−${hits[u.id]}</span>` : '') : it ? (STILL[it.act] ? `<span class="it">${STILL[it.act]}</span>` : it.act === 'song' ? `<span class="it hot" title="Dégâts à faire pour briser le chant">${it.songs.map((x) => icon(SONGS[x].icon)).join('')}${it.dmg || ''}<span class="brk"> briser ${it.took}/${it.need}</span></span>` : `<span class="it ${it.hit || it.act === 'slam' ? 'hot' : ''}">${icon(ACTS[it.act])}${it.dmg || ''}${it.hit ? ` ${esc(tgt)}` : it.aim ? ` → ${esc(tgt)}` : ''}</span>`) : '<span class="it">?</span>';
+    const why = u.side === 'hero' ? (hits[u.id] ? `<span class="in" title="Dégâts annoncés">−${hits[u.id]}</span>` : '') : it ? (STILL[it.act] ? `<span class="it">${STILL[it.act]}</span>` : it.act === 'song' ? `<span class="it hot" title="Dégâts à faire pour briser le chant">${it.songs.map((x) => icon(SONGS[x].icon)).join('')}${it.dmg || ''}<span class="brk"> briser ${it.took}/${it.need}</span></span>` : `<span class="it ${it.hit || it.act === 'slam' ? 'hot' : ''}">${it.ref ? `<em class="ref">${esc(card(it.ref).name)}</em>` : ''}${icon(ACTS[it.act])}${it.guard ? `<i class="plus">${icon('shield')}${it.guard}</i>` : ''}${it.dmg || ''}${it.hit ? ` ${esc(tgt)}` : it.aim ? ` → ${esc(tgt)}` : ''}</span>`) : '<span class="it">?</span>';
     const cls = `tag ${u.side} ${u.id === `h${cur}` ? 'me' : ''} ${u.dark ? 'dark' : ''} ${u.down ? 'down' : ''}`; // l'intention au-dessus de la tête, la vie au pied du socle
     return `${why || st ? `<div class="${cls}" data-tag="${u.id}">${why}${st ? `<span class="sts">${st}</span>` : ''}</div>` : ''}<div class="${cls}" data-foot="${u.id}" data-max="${u.max}"><span class="bar"><i style="width:${(100 * u.hp) / u.max}%"></i><b>${u.hp}</b></span></div>`;
   }).join(''));
@@ -460,6 +492,7 @@ function inspect(id) {
   if (!box || !u) return box?.classList.remove('on');
   box.classList.add('on');
   if (u.hidden) { box.innerHTML = '<h3>Silhouette</h3><p>Éclaire-la pour savoir ce que c’est. Dans le noir, on ne la vise qu’au contact.</p>'; return; }
+  if (u.soul) { const I = u.intent, K = I?.ref && card(I.ref), more = K ? [I.zone && 'et tous ses voisins', I.fire && 'Feu 2', I.root && 'Entravé à la manche suivante', I.guard && `gagne ${I.guard} Garde`, I.heal && `regagne ${I.heal} points de vie`].filter(Boolean) : []; box.innerHTML = `${pic(`f-${u.soul.cls}`, 'shade')}<h3>${esc(first(u.soul.name))} <small>Revenant${u.soul.player ? `, de l’expédition de ${esc(u.soul.player)}` : ''}</small></h3><p>${u.hp}/${u.max} vie</p>${K ? `<p>Va jouer <b>${esc(K.name)}</b> : ${I.dmg} dégâts ${I.range > 1 ? `à ${I.range} cases` : 'au contact'}${more.length ? `, ${more.join(', ')}` : ''}.</p>` : ''}<p>${esc(FOES.revenant.rule)}</p>`; return; }
   if (u.side === 'foe') { const F = FOES[u.type]; box.innerHTML = `${pic(`f-${u.type}`)}<h3>${F.name}${u.trait ? ` <small>${TRAITS[u.trait].name}</small>` : ''}</h3><p>${u.hp}/${u.max} vie · ${F.mv ? `${F.mv} cases` : 'immobile'} · ${F.dmg} dégâts</p><p>${esc(F.rule)}</p>${u.trait ? `<p>${TRAITS[u.trait].text}</p>` : ''}`; return; }
   const h = G().heroes[u.h];
   box.innerHTML = `<h3>${esc(h.name)}</h3><p><b>${HEROES[h.cls].power}.</b> ${esc(HEROES[h.cls].powerText)}</p>${h.relics.map((r) => `<p><b>${RELICS[r].name}.</b> ${relicText(r, h.cls)}</p>`).join('')}`;
@@ -484,7 +517,7 @@ function map() {
   const hand = lead && g.heroes.length > 1 ? `<div class="row give"><span>Confier la lanterne à</span>${g.heroes.map((x, i) => (i === g.bearer ? '' : `<button data-bearer="${i}">${esc(first(x.name))}</button>`)).join('')}</div>` : '';
   panel(`<b>${FLOORS[g.depth].name}</b><span>${g.treasure} vestige${g.treasure > 1 ? 's' : ''}</span>`, `<div class="map" style="--h:${h};--x:${X(here.c)}%;--y:${Y(here.c)}%">${ROSE}<svg class="ways" viewBox="0 0 100 100" preserveAspectRatio="none">${ways}</svg>${f.rooms.map((r) => `<button class="room ${r.done ? 'done' : ''} ${r.open ? 'open' : ''} ${f.at === r.c ? 'at' : ''} ${roomPick === r.c ? 'on' : ''} ${r.type ?? 'veiled'}" style="left:${X(r.c)}%;top:${Y(r.c)}%" ${r.open ? `data-room="${r.c}"` : 'disabled'}>${arch(r.type)}${f.at === r.c ? pic('lanterne', 'here') : ''}<span>${r.type ? lair(r.type, g.depth).name : r.sign}</span>${r.open && f.wishes.includes(r.c) ? `<span class="fans">${fans(f.wishes, r.c)}</span>` : ''}</button>`).join('')}</div>${info}${hand}`, 'wide');
 }
-const roomHint = (t) => ({ combat: 'Des ennemis, et une carte à gagner.', elite: 'Un ennemi d’élite. Une carte et un objet unique à gagner.', brasero: '+4 braises.', evenement: 'Une rencontre, et un choix à faire.', coffre: 'Un objet unique, le plus souvent sans combat.', bivouac: 'Pour se soigner, affûter ou oublier une carte. Il ne sert qu’une fois.', gardien: FLOORS[G().depth].lairHint })[t] ?? '';
+const roomHint = (t) => ({ combat: 'Des ennemis, et une carte à gagner.', elite: 'Un ennemi d’élite. Une carte et un objet unique à gagner.', brasero: '+4 braises.', evenement: 'Une rencontre, et un choix à faire.', coffre: 'Un objet unique, le plus souvent sans combat.', bivouac: 'Pour se soigner, affûter ou oublier une carte. Il ne sert qu’une fois.', precedent: 'Quelqu’un d’une autre expédition. Avec 4 braises ou plus en entrant, vous verrez à qui vous avez affaire. En dessous, il vous attaque.', gardien: FLOORS[G().depth].lairHint })[t] ?? '';
 
 function reward() {
   const s = G().step, h = own().find((i) => !s.done[i]);
@@ -504,6 +537,18 @@ function event() {
   const me = E.secret || h !== undefined ? undefined : own()[0], wish = s.wishes ?? [];
   const votes = E.secret ? quorum((i) => s.votes[i], (i) => E.options.find(([k]) => k === s.votes[i])?.[1]) : '', body = h === undefined ? (E.secret ? votes : `<p>${esc(first(g.heroes[g.bearer].name))} porte la lanterne et décide. Touche le choix que tu préfères : ton portrait s’y affichera pour tout le monde.</p>`) : `<p>${E.secret ? `${esc(first(g.heroes[h].name))} choisit en secret.` : `Tu portes la lanterne, tu décides.${g.solo ? '' : ' Les portraits montrent ce que les autres préfèrent.'}`}</p>`;
   panel(`<b>${E.name}</b>`, `${lead(`e-${s.id}`, `<h2>${E.name}</h2><p class="tale">${esc(E.text)}</p>`)}${body}<div class="opts">${E.options.map(([k, n, d]) => `<button ${me === undefined ? `data-choose="${k}" data-h="${h}" ${h === undefined ? 'disabled' : ''}` : `data-wish="${k}" data-h="${me}" aria-pressed="${wish[me] === k}"`}><b>${esc(n)}</b><span>${esc(d)}</span><span class="fans">${fans(wish, k)}</span></button>`).join('')}</div>${E.secret && h !== undefined ? votes : ''}`);
+}
+const SELF = () => local.get('vp-name')?.trim();
+/** Le corps d'un Précédent : le Porteur décide, les autres montrent ce qu'ils préfèrent. */
+function grave() {
+  const g = G(), s = g.step, T = s.soul, lead = ours(g.bearer), me = lead ? undefined : own()[0], name = esc(first(T.name)), mine = T.player && T.player === M.seats[M.me]?.name;
+  const tale = mine ? `La lanterne accroche une semelle, puis une main. C’est ${name}. Tu connais ce nœud sur le sac : c’est le tien.` : `La lanterne accroche une semelle, puis une main. C’est ${name}${T.player ? `, de l’expédition de ${esc(T.player)}` : ''}. Le sac est encore fermé, avec le même nœud que les vôtres.`;
+  const go = (k) => (lead ? `data-grave="${k}"` : `data-wish="${k}" data-h="${me}" aria-pressed="${s.wishes[me] === k}"`);
+  const opts = [['prendre', 'Prendre une de ses cartes', 'Un héros l’ajoute à son deck, même si elle n’est pas de sa classe. Le donjon gagne 2 ombres.', !s.cards.length], ['veiller', 'Veiller un moment', '1 braise. Chacun regagne 5 points de vie, et la prochaine chute du groupe n’aura pas lieu.', g.light < 1], ['reveiller', 'Dire son nom tout haut', `${name} se lève et vous attaque. En cas de victoire, chacun peut prendre une de ses cartes.`]];
+  const pickOne = lead && gravePick, c = gravePick?.i;
+  panel('<b>Une voix connue</b>', `<div class="lead body">${pic(`f-${T.cls}`, 'shade')}<div><h2>${esc(T.name)}</h2><p class="tale">${tale}</p>${epitaph(T, esc)}</div></div>${pickOne
+    ? `<div class="row ask"><h3>${c === null ? 'Quelle carte prendre ?' : `Qui prend « ${esc(card(s.cards[c]).name)} » ?`}</h3>${c === null ? '' : g.heroes.map((h, i) => `<button class="main" data-grave-to="${i}">${esc(first(h.name))}</button>`).join('')}<button data-grave="back">Retour</button></div><div class="cards">${s.cards.map((r, i) => cardHtml(r, { attrs: `data-gcard="${i}"`, cls: c === i ? 'sel' : '' })).join('')}</div>`
+    : `<p>${lead ? `Tu portes la lanterne, tu décides.${g.solo ? '' : ' Les portraits montrent ce que les autres préfèrent.'}` : `${esc(first(g.heroes[g.bearer].name))} porte la lanterne et décide. Touche le choix que tu préfères : ton portrait s’y affichera pour tout le monde.`}</p><div class="opts">${opts.map(([k, n, d, off]) => `<button ${go(k)} ${off ? 'disabled' : ''}><b>${n}</b><span>${d}</span><span class="fans">${fans(s.wishes, k)}</span></button>`).join('')}</div>`}`, pickOne ? 'wide' : '');
 }
 function camp() {
   const g = G(), s = g.step, l = own().filter((i) => !s.ready[i]), h = l.includes(campPick?.h) ? campPick.h : l[0];
@@ -527,11 +572,12 @@ function climb() {
   panel('<b>Le seuil de l’étage</b>', `${lead('x-remontee', `<h2>${h}</h2><p class="tale">${t}</p>`)}<p>${way}</p>${mine ? '<button class="main big" data-do="climb">Remonter</button>' : `<p class="wait">${name} ouvre la marche.</p>`}`);
 }
 function end() {
-  const g = G(), e = g.ended, s = g.stats;
+  const g = G(), e = { graves: [], tombs: [], ...g.ended }, s = g.stats, R = inscribe(), page = reg.runs.findIndex((r) => r.id === (g.seed >>> 0).toString(36));
   panel('<b>Fin de l’expédition</b>', `<div class="lead finale">${pic(e.won ? 'x-victoire' : 'x-defaite', 'last')}<div><h2>${e.won ? (e.lost.length ? 'Certains sont remontés' : 'Vous êtes remontés') : 'Personne n’est remonté'}</h2>
     <p class="tale">${e.won ? e.depth > 2 ? 'Vous posez la lanterne sur la place. La braise d’en bas ne baisse pas. Au matin, on distingue les toits depuis le seuil des maisons, et personne n’a rien allumé.' : 'Dehors, une lumière rouge traîne au ras de l’horizon. On n’en avait plus vu depuis la chute du soleil.' : 'La lanterne est restée dans l’escalier. Au village, on attendra trois jours avant de rayer vos noms.'}</p></div></div>
     <dl class="tally"><div><dt>Vestiges</dt><dd>${e.treasure}</dd></div><div><dt>Braises rapportées</dt><dd>${e.won ? e.light : 0}</dd></div><div><dt>Étage atteint</dt><dd>${e.depth ?? 1}</dd></div><div><dt>Salles</dt><dd>${s.rooms}</dd></div><div><dt>Ennemis tués</dt><dd>${s.kills}</dd></div><div><dt>Cartes jouées</dt><dd>${s.cards}</dd></div><div><dt>Desseins subis</dt><dd>${s.schemes}</dd></div></dl>
-    ${e.lost.concat(s.deaths.map((d) => d.name)).length ? `<p>Restés en bas : ${[...new Set(e.lost.concat(s.deaths.map((d) => d.name)))].map(esc).join(', ')}.</p>` : ''}
+    ${page >= 0 ? `<section class="written"><p><b>${nth(reg.count - page)} expédition au Registre.</b> ${R.gained ? `Tu y gagnes ${plural(R.gained, 'vestige')}, et tu en as maintenant ${reg.vestiges}.` : ''}</p>${R.feats.length ? `<ul class="feats">${R.feats.map((k) => `<li class="on">${icon('candle')}<div><b>${FEATS[k].name}</b><span>${FEATS[k].text}</span></div></li>`).join('')}</ul>` : ''}${e.graves.map((d) => `<div class="stayed">${pic(`h-${d.cls}`)}<div><p><b>${esc(d.name)}</b>${d.player ? ` <small>${esc(d.player)}</small>` : ''}</p>${epitaph(d, esc)}</div></div>`).join('')}${e.graves.length ? '<p>Une autre expédition les retrouvera peut-être.</p>' : ''}<button class="quiet" data-do="registry">Ouvrir le Registre</button></section>` : ''}
+    ${!e.graves.length && e.lost.concat(s.deaths.map((d) => d.name)).length ? `<p>Restés en bas : ${[...new Set(e.lost.concat(s.deaths.map((d) => d.name)))].map(esc).join(', ')}.</p>` : ''}
     ${M.me === 0 ? '<button class="main big" data-do="again">Repartir avec le même groupe</button>' : '<p class="wait">L’hôte peut relancer une expédition.</p>'}<button class="quiet" data-do="leave">Quitter la table</button>`);
 }
 
@@ -542,7 +588,7 @@ function scene() {
   if (over.dataset.now === String(s.uid ??= Math.random())) return;
   over.dataset.now = s.uid;
   const next = '<button class="main" data-do="next">Continuer</button>';
-  if (s.kind === 'tale') { const v = s.votes ? `<ul class="said">${s.votes.map((k, i) => `<li><b>${esc(first(s.names[i]))}</b> ${esc(k)}</li>`).join('')}</ul>` : ''; over.innerHTML = `<div class="veil"><section class="sheet ${s.dark ? 'dark' : ''}" role="dialog">${s.dark ? '<p class="lab">Le donjon agit</p>' : ''}${lead(TALE_PIC[s.title], `<h2>${esc(s.title)}</h2><p class="tale">${esc(s.text)}</p>`)}${v}${next}</section></div>`; } else {
+  if (s.kind === 'tale') { const v = s.votes ? `<ul class="said">${s.votes.map((k, i) => `<li><b>${esc(first(s.names[i]))}</b> ${esc(k)}</li>`).join('')}</ul>` : ''; over.innerHTML = `<div class="veil"><section class="sheet ${s.dark ? 'dark' : ''}" role="dialog">${s.dark ? '<p class="lab">Le donjon agit</p>' : ''}${(s.cls ? shadeLead : lead)(s.cls ? `f-${s.cls}` : TALE_PIC[s.title], `<h2>${esc(s.title)}</h2><p class="tale">${esc(s.text)}</p>`)}${v}${next}</section></div>`; } else {
     const say = { need: 'Besoin', greed: 'Cupidité', pass: 'Ne pas prendre' };
     const who = s.winner === null ? 'Personne n’en veut. Le groupe en tire 1 vestige.' : `${esc(s.names[s.winner])} l’emporte${s.mode === 'greed' ? ' par Cupidité, et le donjon gagne 1 ombre' : ''}.`;
     over.innerHTML = `<div class="veil"><section class="sheet" role="dialog">${relicCard(s.relic)}${s.votes ? `<ul class="said">${s.votes.map((k, i) => `<li><b>${esc(first(s.names[i]))}</b> ${say[k]}</li>`).join('')}</ul>` : ''}<div class="dice"></div><p class="res" hidden>${who}</p>${next}</section></div>`;
@@ -567,7 +613,7 @@ function render() {
   document.documentElement.dataset.depth = M?.game && !M.game.ended ? M.game.depth : 1;
   if (!M) return home();
   if (!M.game) { scenes.length = 0; return lobby(); }
-  ({ map, combat, reward, loot, event, camp, climb, end }[G().phase])();
+  ({ map, combat, reward, loot, event, grave, camp, climb, end }[G().phase])();
   scene();
 }
 /** Le panneau d'effets s'ouvre à côté du cadre de son héros, ou dessous sur téléphone. */
@@ -638,13 +684,20 @@ addEventListener('keydown', () => { halt(); shut(); }, true);
 new MutationObserver(() => { if (dwell && !dwell.el.isConnected) halt(); if (detail && !detail.el.isConnected) shut(); }).observe(document.body, { childList: true, subtree: true });
 
 // --- Commandes -----------------------------------------------------------------------------------------------------------
-function openBook(html) { book.innerHTML = `<form method="dialog"><button class="x" aria-label="Fermer">✕</button></form>${html}`; book.showModal(); book.scrollTop = 0; }
-const deckHtml = (l) => `<div class="cards small">${l.map((c) => cardHtml(c, { tag: 'div' })).join('')}</div>`;
+function openBook(html) { book.innerHTML = `<form method="dialog"><button class="x" aria-label="Fermer">✕</button></form>${html}`; if (!book.open) book.showModal(); book.scrollTop = 0; }
+const deckHtml = (l, h) => `<div class="cards small">${l.map((c) => cardHtml(c, { tag: 'div', from: giftOf(h, c) })).join('')}</div>`;
+/** Qui a légué cette carte à ce héros ? */
+const giftOf = (h, ref) => h?.gifts?.find((g) => g.ref === ref.replace('+', ''))?.from ?? '';
 const DO = {
+  registry: () => { regDraft = ''; regAsked = null; openLedger(reg.runs.length ? tab : 'runs'); },
+  regCopy: async () => { const code = toCode(reg); try { await navigator.clipboard.writeText(code); toast('Code copié. Garde-le en lieu sûr.'); } catch { regDraft = code; openLedger('runs'); $('#regcode')?.select(); } },
+  regRead: () => { regDraft = $('#regcode').value.trim(); const r = fromCode(regDraft); if (!r) return toast('Ce code n’est pas lisible. Il doit commencer par VEPRE1 et être complet.', 'bad'); regAsked = { ...r, was: reg.count }; openLedger('runs'); },
+  regReplace: () => { const r = fromCode(regDraft); if (r) { keepReg(r); if (M && !M.game) bequeath(); } regDraft = ''; regAsked = null; openLedger('runs'); toast('Registre repris.'); if (!M) home(); else if (!M.game) lobby(); },
+  regCancel: () => { regDraft = ''; regAsked = null; openLedger('runs'); },
   rules: () => openBook(RULES.replace(/« | (?=[»:;!?])/g, (m) => m.replace(' ', '\u00a0'))),
   sound: () => openBook(`<h2>Le son</h2>${[['fx', 'Bruitages'], ['music', 'Musique']].map(([k, n]) => `<label class="vol">${n}<input type="range" min="0" max="1" step="0.05" value="${levels[k]}" data-vol="${k}"></label>`).join('')}`),
   scheme: () => { const g = G(), s = SCHEMES[g.scheme]; openBook(`${lead(`s-${g.scheme}`, `<h2>${s.name}</h2><p>${s.text}</p>`)}<p>Il se déclenche après la salle en cours, dès que le donjon possède ${s.cost} ombres. Il en a ${g.shadow}. Chaque braise que vous dépensez lui en donne une.</p>${g.next ? `<p>Ensuite : <b>${SCHEMES[g.next].name}</b>. ${SCHEMES[g.next].text}</p>` : ''}${g.curses.length ? `<h3>Déjà à l’œuvre</h3>${g.curses.map((c) => `<p><b>${SCHEMES[c].name}.</b> ${SCHEMES[c].text}</p>`).join('')}` : ''}`); },
-  menu: () => openBook(`<h2>Menu</h2>${M?.game ? `<h3>Dire aux autres</h3><div class="emotes">${EMOTES.map((e, i) => `<button data-emote="${i}">${esc(e)}</button>`).join('')}</div>` : ''}<h3>Le reste</h3><div class="row"><button data-do="rules">Les règles</button><button data-do="sound">Le son</button>${net.solitary || !M ? '' : '<button data-do="copy">Copier le lien</button>'}<button data-do="leave">Quitter la table</button></div><p>${M?.me === 0 ? 'Tu es l’hôte : la partie tourne dans cet onglet et s’enregistre à chaque action. Tu peux le fermer, puis choisir « Reprendre l’expédition » à l’accueil.' : 'Si tu perds la connexion, tu retrouveras ta place en revenant.'}</p>`),
+  menu: () => openBook(`<h2>Menu</h2>${M?.game ? `<h3>Dire aux autres</h3><div class="emotes">${EMOTES.map((e, i) => `<button data-emote="${i}">${esc(e)}</button>`).join('')}</div>` : ''}<h3>Le reste</h3><div class="row"><button data-do="rules">Les règles</button><button data-do="registry">Le Registre</button><button data-do="sound">Le son</button>${net.solitary || !M ? '' : '<button data-do="copy">Copier le lien</button>'}<button data-do="leave">Quitter la table</button></div><p>${M?.me === 0 ? 'Tu es l’hôte : la partie tourne dans cet onglet et s’enregistre à chaque action. Tu peux le fermer, puis choisir « Reprendre l’expédition » à l’accueil.' : 'Si tu perds la connexion, tu retrouveras ta place en revenant.'}</p>`),
   copy: async () => { const url = `${location.origin}${location.pathname}#${M.code}`; try { await navigator.clipboard.writeText(url); toast('Lien copié. Envoie-le à tes amis.'); } catch { openBook(`<h2>Le lien de la table</h2><p><code>${esc(url)}</code></p>`); } },
   start: () => net.send({ t: 'start' }),
   leave: () => {
@@ -688,8 +741,16 @@ document.addEventListener('click', (ev) => {
   if (d.lock) return net.send({ t: 'lock', cls: d.lock });
   if (d.free) return net.send({ t: 'free', cls: d.free });
   if (d.sign) return net.send({ t: 'sign', v: d.sign });
-  if (d.deck) return openBook(`<h2>${esc(HEROES[d.deck].name)}</h2><p>Son deck de départ.</p>${deckHtml([...new Set(starter(d.deck))])}<h3>À trouver en chemin</h3>${deckHtml(Object.values(CARDS).filter((c) => c.cls === d.deck && c.rar !== 'base').map((c) => c.id))}`);
+  if (d.deck) return openBook(`<h2>${esc(HEROES[d.deck].name)}</h2><p>Son deck de départ.</p>${deckHtml([...new Set(starter(d.deck))])}<h3>${PACKS[d.deck].name}</h3><p>${esc(PACKS[d.deck].text)} ${reg.packs.includes(d.deck) ? 'Ce paquetage est ouvert.' : 'Ce paquetage s’ouvre dans le Registre.'}</p>${deckHtml([...new Set(PACKS[d.deck].deck)])}<h3>À trouver en chemin</h3>${deckHtml(Object.values(CARDS).filter((c) => c.cls === d.deck && c.rar !== 'base').map((c) => c.id))}`);
   if (d.list) return showHero(+d.list);
+  if (d.tab) { sound('tap'); return openLedger(d.tab); }
+  if (d.tomb) { const t = reg.graves.find((x) => x.id === d.tomb); return t && openBook(spread(t.name, 'Les cartes que son Revenant peut jouer, et que d’autres peuvent reprendre.', t.deck, 'graves', KIT())); }
+  if (d.packSee) return openBook(spread(PACKS[d.packSee].name, `Le second deck de départ de ${first(HEROES[d.packSee].name)}. ${PACKS[d.packSee].text}`, packCards(d.packSee), 'packs', KIT()));
+  if (d.packBuy) { const r = unlock(reg, d.packBuy); if (!r) return; keepReg(r); sound('loot'); openLedger('packs'); toast(`« ${PACKS[d.packBuy].name} » est ouvert.`); if (M && !M.game) { net.send({ t: 'pack', cls: d.packBuy, v: true }); } return; }
+  if (d.kit) { sound('tap'); return net.send({ t: 'pack', cls: d.kit, v: !!d.v }); }
+  if (d.gcard) { gravePick = { ...gravePick, i: +d.gcard }; sound('tap'); return render(); }
+  if (d.graveTo) { const i = gravePick?.i; gravePick = null; return act({ t: 'grave', h: G().bearer, v: 'prendre', i, to: +d.graveTo }); }
+  if (d.grave) { sound('tap'); if (d.grave === 'prendre') { gravePick = { i: null }; return render(); } gravePick = null; if (d.grave === 'back') return render(); return act({ t: 'grave', h: G().bearer, v: d.grave }); }
   if (d.room) { roomPick = +d.room; sound('tap'); render(); if (!ours(G().bearer)) act({ t: 'wish', h: own()[0], room: +d.room }); return; } // sans la lanterne, toucher une porte donne son avis
   if (d.bearer) return act({ t: 'bearer', h: +d.bearer });
   if (d.take) return act({ t: 'take', h: +d.h, i: d.take === 'none' ? null : +d.take });
@@ -708,7 +769,7 @@ document.addEventListener('click', (ev) => {
     if (d.camp) return act({ t: d.camp, h: me });
   }
 });
-function showHero(i) { const h = G().heroes[i]; openBook(`<h2>${esc(h.name)}</h2><p><b>${HEROES[h.cls].power}.</b> ${esc(HEROES[h.cls].powerText)}</p>${h.relics.map((r) => `<p>${icon(RELIC_ICON[r])} <b>${RELICS[r].name}.</b> ${relicText(r, h.cls)}</p>`).join('')}${h.deck ? `<h3>${h.deck.length} cartes</h3>${deckHtml(h.deck)}` : `<p>${h.size} cartes dans son deck.</p>`}`); }
+function showHero(i) { const h = G().heroes[i]; openBook(`<h2>${esc(h.name)}</h2><p><b>${HEROES[h.cls].power}.</b> ${esc(HEROES[h.cls].powerText)}</p>${h.relics.map((r) => `<p>${icon(RELIC_ICON[r])} <b>${RELICS[r].name}.</b> ${relicText(r, h.cls)}</p>`).join('')}${h.deck ? `<h3>${h.deck.length} cartes</h3>${deckHtml(h.deck, h)}` : `<p>${h.size} cartes dans son deck.</p>`}`); }
 document.addEventListener('input', (ev) => { if (ev.target.dataset.vol) { setVolume(ev.target.dataset.vol, +ev.target.value); if (ev.target.dataset.vol === 'fx') sound('card'); } });
 // Caméra : glisser pour tourner, molette ou deux doigts pour zoomer. Un vrai glissement n'est jamais un clic.
 const touches = new Map(); let dragged = false;

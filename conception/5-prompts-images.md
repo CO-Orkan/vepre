@@ -859,3 +859,20 @@ Bottom right: A squat three-legged iron crucible full of molten metal, dripping 
 
 No text, no letters, no numbers, no captions, no card frames, no borders, no icons, no watermark.
 ```
+
+## H. Le Registre : planche 18 (Précédents)
+
+Fichier : `planche-18.png`. Joins la planche 1 ou 16 comme référence de style. L'encre est le vert-de-gris de l'étage 1.
+
+```text
+A 2x2 grid of four separate square illustrations, equal size, separated by plain black gutters, square image.
+
+Style: scratchboard illustration. Solid black board, image carved out with fine scratched lines, hand-made hatching that follows the form, like a 19th-century wood engraving in negative. Strict palette: near-black #0b0a0d background, bone #f1e7d0 lines where light falls, dim verdigris #58b09c lines in the shadows, bright copper orange #ff8b3d ONLY for flames and embers. No other colour, no grey wash, no soft gradients. Dark fantasy, an upside-down town buried deep under the ground. Bold readable silhouettes, one clear subject per image, still legible at 60 pixels.
+
+Top left: An extinguished lantern lying on its side on flagstones, next to the worn boots of someone sitting against a wall, the rest of the body lost in the dark.
+Top right: Seen from behind, a hooded adventurer standing up in a dark corridor, lower body fraying into verdigris threads of smoke, one hand reaching for a sword on the floor.
+Bottom left: One single ember glowing on a flat stone, three pairs of hands held around it, a closed travel bag and a folded blanket beside it.
+Bottom right: A huge open ledger on a wooden lectern, ruled pages filled with illegible scratches, a burnt-down candle and a quill beside it.
+
+No text, no letters, no numbers, no captions, no card frames, no borders, no icons, no watermark.
+```

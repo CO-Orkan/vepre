@@ -34,7 +34,18 @@ export const HEROES = {
     power: 'Âmes', powerText: 'Commence avec 1 Âme. Chaque ennemi qui meurt lui en donne 1, 5 au plus. Ses pouvoirs se paient en sang, ou en ombres pour le donjon.',
     deck: ['drain', 'drain', 'pacte', 'funeste', 'rituel', 'morts'] },
 };
-export const starter = (cls) => ['frapper', 'frapper', 'parer', 'parer', ...HEROES[cls].deck];
+/** Paquetages : un second deck de départ par héros, ouvert avec les vestiges. Il change la façon de jouer, pas la puissance. */
+export const PACKS = {
+  aldric: { name: 'Le bouclier brisé', text: 'Casse ses Plaques pour blesser tout ce qui l’entoure.', deck: ['lourde', 'eclats', 'tendu', 'provocation', 'onde', 'inebranlable'] },
+  nyra: { name: 'Les poches pleines', text: 'Deux pièges, de la poudre dans les yeux, puis le coup de grâce.', deck: ['sournoise', 'execution', 'poudre', 'piege', 'piege', 'ombre'] },
+  ezekiel: { name: 'Le livre roussi', text: 'Met le feu, puis déplace les ennemis à sa guise.', deck: ['feu', 'feu', 'eclair', 'tele', 'entrave', 'echo'] },
+  seraphine: { name: 'Les deux mains prises', text: 'Renforce les coups des autres, et frappe davantage.', deck: ['lumiere', 'sanctuaire', 'chatiment', 'chatiment', 'benediction', 'grace'] },
+  brom: { name: 'Le sang d’abord', text: 'Se blesse pour monter en Rage, puis frappe tout autour.', deck: ['brutale', 'moulinet', 'moulinet', 'saignee', 'fureur', 'dernier'] },
+  morrigan: { name: 'La trousse froide', text: 'Gèle, protège, et garde ses Réactifs pour les autres.', deck: ['cocktail', 'givre', 'elixir', 'potion', 'acide', 'distiller'] },
+  silas: { name: 'Collets et braises', text: 'Pose des collets, allume, et recule.', deck: ['precis', 'enflammee', 'enflammee', 'collet', 'marque', 'repli'] },
+  vesper: { name: 'La poupée de cire', text: 'Paie en sang pour tenir un ennemi à sa place.', deck: ['drain', 'funeste', 'poupee', 'sang', 'pacte', 'morts'] },
+};
+export const starter = (cls, pack = false) => ['frapper', 'frapper', 'parer', 'parer', ...(pack ? PACKS : HEROES)[cls].deck];
 
 // `aim` : règle de ciblage, affichée telle quelle au joueur.
 export const FOES = {
@@ -44,6 +55,8 @@ export const FOES = {
   arbaletrier: { name: 'Arbalétrier emmuré', hp: 7, mv: 2, dmg: 5, range: 5, cost: 2, aim: 'farlit', act: 'shoot', rule: 'Tire sur le héros éclairé le plus éloigné, à 5 cases et sans obstacle.' },
   portebraise: { name: 'Porte-braise', hp: 7, mv: 2, dmg: 0, range: 0, cost: 1, aim: 'none', act: 'run', rule: 'N’attaque pas. Court vers la sortie. L’abattre rapporte 1 braise.' },
   concierge: { name: 'La Concierge', hp: 30, mv: 2, dmg: 8, range: 1, cost: 0, aim: 'near', act: 'strike', boss: true, rule: 'Une manche sur deux, abat son trousseau sur les cases marquées. Ses portes laissent entrer des Rampants : un héros devant la porte la bloque.' },
+  // Le mort d'une autre expédition. Portée et dégâts viennent de la carte qu'il annonce.
+  revenant: { name: 'Revenant', hp: 20, mv: 3, dmg: 5, range: 1, cost: 0, aim: 'near', act: 'card', tough: true, rule: 'Joue une carte de son ancien deck à chaque manche, et l’annonce. Attaque le héros le plus proche. Le vaincre le libère, et vous rend ses cartes.' },
   // Étage 2, la Nef inverse
   choriste: { name: 'Choriste', hp: 8, mv: 2, dmg: 3, range: 3, cost: 3, aim: 'near', act: 'chant', rule: 'Tant qu’il vit, chaque autre ennemi fait +1 dégât. Crie sur le héros le plus proche, à 3 cases et sans obstacle.' },
   penitent: { name: 'Pénitent', hp: 13, mv: 3, dmg: 5, range: 1, cost: 3, aim: 'near', act: 'strike', rule: 'Attaque le héros le plus proche. Le frapper au contact coûte 2 points de vie à chaque coup.' },
@@ -103,6 +116,7 @@ export const ROOMS = {
   brasero: { name: 'Brasero', sign: 'odeur de cendre' },
   evenement: { name: 'Lieu étrange', sign: 'murmure' },
   coffre: { name: 'Réserve', sign: 'silence' },
+  precedent: { name: 'Une lanterne éteinte', sign: 'une voix connue' },
   bivouac: { name: 'Bivouac', sign: 'silence' },
   gardien: { name: 'Loge de la Concierge', sign: 'cliquetis de clés' },
 };

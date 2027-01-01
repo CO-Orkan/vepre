@@ -101,10 +101,10 @@ export function recruit(S, budget, { elite = false } = {}) {
   return out;
 }
 
-export const foeMax = (S, f) => (f.type === 'concierge' ? 41 * S.heroes.length - 21 : f.type === 'allumeur' ? 53 * S.heroes.length - 10 : FOES[f.type].voice ? 17 * S.heroes.length - 4 : Math.round(FOES[f.type].hp * (f.trait ? 1.5 : 1)));
+export const foeMax = (S, f) => (f.type === 'revenant' ? (16 + 2 * (S.depth ?? 1)) * S.heroes.length + 4 : f.type === 'concierge' ? 41 * S.heroes.length - 21 : f.type === 'allumeur' ? 53 * S.heroes.length - 10 : FOES[f.type].voice ? 17 * S.heroes.length - 4 : Math.round(FOES[f.type].hp * (f.trait ? 1.5 : 1)));
 function addFoe(S, f, c) {
   const C = S.combat, max = foeMax(S, f);
-  const u = { id: `f${C.nextId++}`, side: 'foe', type: f.type, trait: f.trait ?? null, c, hp: f.hp ?? max, max, guard: 0, fire: 0, rift: false, root: false, stun: false, weak: 0, late: false, lure: null, mark: 0, intent: null, seen: !!FOES[f.type].boss, fresh: true };
+  const u = { ...(f.soul ? { soul: f.soul, draw: [] } : {}), id: `f${C.nextId++}`, side: 'foe', type: f.type, trait: f.trait ?? null, c, hp: f.hp ?? max, max, guard: 0, fire: 0, rift: false, root: false, stun: false, weak: 0, late: false, lure: null, mark: 0, intent: null, seen: !!FOES[f.type].boss, fresh: true };
   C.units.push(u);
   return u;
 }
@@ -160,7 +160,7 @@ function startRound(S, ev) {
   for (const u of C.units) {
     if (u.side === 'foe') { if (u.type === 'forgeur') u.heat = u.sore || u.fresh ? 0 : Math.min(6, (u.heat ?? 0) + 2); Object.assign(u, { weak: 0, late: false, lure: null, stun: false, fresh: false, sore: false }); intend(S, u); continue; }
     if (u.out) continue;
-    Object.assign(u, { pa: PA, ready: false, keep: null, veil: false, passed: false, acted: 0, guard: 0, thorn: 0, firm: false, undying: false });
+    Object.assign(u, { pa: PA, root: !!u.snared, snared: false, ready: false, keep: null, veil: false, passed: false, acted: 0, guard: 0, thorn: 0, firm: false, undying: false });
     if (C.round > 1 && u.cls === 'ezekiel') charge(S, ev, u, 1);
     if (C.round > 1 && u.cls === 'brom') charge(S, ev, u, -1);
     if (!u.down && C.candles.some((k) => dist(C, k.c, u.c) <= 1)) { u.guard = 2; ev.push({ t: 'guard', id: u.id, n: 2 }); }
@@ -183,7 +183,26 @@ function intend(S, u) {
   let act = F.act;
   if (u.fed) act = 'flee';
   u.intent = { act, dmg: F.dmg };
+  if (act === 'card') {
+    if (!u.draw.length) u.draw = shuffle(S, u.soul.deck.filter((r) => !card(r).dead));
+    u.intent = { act, ...haunting(u.draw.pop() ?? 'frapper', S) };
+  }
 }
+/** Ce que devient une carte de héros entre les mains d'un Revenant : portée, dégâts, et un effet simple à lire. */
+export function haunting(ref, S) {
+  const k = card(ref), n = values(ref), far = k.to.kind === 'foe', might = 2 + (S.depth ?? 1);
+  const out = { ref, dmg: 0, range: far ? k.to.range : 1, guard: 0, heal: 0, fire: 0, mv: 3, zone: false, root: false };
+  if (far) out.dmg = Math.min(9, n.d ?? 3) + might;
+  else if (n.d && k.to.kind === 'none') { out.zone = true; out.dmg = Math.min(6, n.d) + might - 1; } else out.dmg = 1 + might;
+  if (n.g) out.guard = Math.min(6, n.g) + S.heroes.length;
+  if (n.h && ['ally', 'none'].includes(k.to.kind)) out.heal = Math.min(6, n.h) + S.heroes.length;
+  if (n.f) out.fire = 2;
+  if (/Entrav/.test(k.text) && far) out.root = true;
+  if (k.to.walk) out.mv = 6;
+  return out;
+}
+/** Règles d'un ennemi à cet instant : celles de son espèce, sauf si la carte d'un Revenant les change. */
+const rulesOf = (u) => (u.intent?.act === 'card' ? { ...FOES[u.type], range: u.intent.range, mv: u.intent.mv } : FOES[u.type]);
 /** Un ennemi vu une fois reste identifié, même s'il retourne dans le noir. */
 function reveal(S) { for (const f of foesOf(S.combat)) if (!f.seen && lit(S, f.c)) f.seen = true; }
 
@@ -279,6 +298,7 @@ export function threats(S) {
   if (tied.length) for (const u of foesOf(C)) { const p = plan(S, u); for (const b of tied) if (b.includes(p.hit)) { const o = unit(C, b.find((x) => x !== p.hit)); if (o && !o.down && !o.out) add(o, Math.ceil(p.dmg / 2)); } }
   for (const u of foesOf(C)) {
     if (u.intent?.act === 'slam') for (const h of standing(C)) if (C.slam.includes(h.c)) add(h, plan(S, u).dmg);
+    if (u.intent?.zone) { const p = plan(S, u), c = p.path.at(-1) ?? u.c; if (p.hit) for (const h of standing(C)) if (h.id !== p.hit && dist(C, h.c, c) <= 1) add(h, p.dmg); }
     if (u.intent?.act === 'song') for (const s of u.intent.songs) for (const h of standing(C)) if (s === 'grondement' ? C.slam.includes(h.c) : s === 'cri' && lit(S, h.c)) add(h, sung(S, u, s));
   }
   return out;
@@ -294,7 +314,8 @@ export function drawCards(S, u, n) {
 }
 
 // --- Dégâts ----------------------------------------------------------------------------
-function hurt(S, ev, u, n, src = null) {
+/** `why` : ce qui a blessé, quand ce n'est pas un ennemi. Écrit au Registre si le héros n'en revient pas. */
+function hurt(S, ev, u, n, src = null, why = null) {
   const C = S.combat;
   if (src && u.rift) { n += 2; u.rift = false; }
   if (src && u.mark) n += u.mark;
@@ -309,11 +330,13 @@ function hurt(S, ev, u, n, src = null) {
   u.hp = Math.max(u.undying ? 1 : 0, u.hp - n); if (n > 0) u.sore = true;
   ev.push({ t: 'hit', id: u.id, by: src?.id ?? null, n, blocked, plate, hp: u.hp });
   if (u.intent?.act === 'song' && src?.side === 'hero' && (u.intent.took += n) >= u.intent.need && u.hp > 0) { if (u.intent.songs.includes('grondement')) C.slam = []; C.cresc = C.rang = 0; u.intent = { act: 'hush', dmg: 0 }; ev.push({ t: 'hush', id: u.id }); }
-  if (u.side === 'hero' && src?.side === 'foe' && n > 0) for (const f of foesOf(C)) if (f.bind?.includes(u.id)) { const o = unit(C, f.bind.find((x) => x !== u.id)); if (o && !o.down && !o.out) { ev.push({ t: 'tied', id: u.id, to: o.id }); hurt(S, ev, o, Math.ceil(n / 2)); } }
+  if (u.side === 'hero' && src?.side === 'foe' && n > 0) for (const f of foesOf(C)) if (f.bind?.includes(u.id)) { const o = unit(C, f.bind.find((x) => x !== u.id)); if (o && !o.down && !o.out) { ev.push({ t: 'tied', id: u.id, to: o.id }); hurt(S, ev, o, Math.ceil(n / 2), null, 'une chaîne'); } }
   if (u.hp > 0) { if (n > 0 && u.cls === 'brom') charge(S, ev, u, 1); return false; }
   if (u.side === 'foe') { kill(S, ev, u); return true; }
   const H = S.heroes[u.h];
   if (relic(S, u, 'suaire') && !H.shroud) { H.shroud = true; u.hp = 1; if (fullOf(S, u, 'suaire')) u.guard += 6; ev.push({ t: 'note', id: u.id, text: 'Suaire' }); return false; }
+  if (S.ward) { const w = S.ward; S.ward = null; u.hp = 1; u.guard += 5; ev.push({ t: 'ward', id: u.id, name: w.name }); return false; }
+  H.by = src ? src.soul ? `le Revenant de ${src.soul.name.split(' ')[0]}` : FOES[src.type]?.name ?? null : why;
   fall(S, ev, u);
   return true;
 }
@@ -374,10 +397,10 @@ function tools(S, ev, me) {
       if (relic(S, me, 'dent') && f.hp === f.max) n += fullOf(S, me, 'dent') ? 3 : 1;
       if (fullOf(S, me, 'verre') && nightly(S, me)) n++;
       const sting = f.type === 'penitent' && dist(C, f.c, me.c) <= 1, dead = hurt(S, ev, f, n, me);
-      if (sting) hurt(S, ev, me, 2);
+      if (sting) hurt(S, ev, me, 2, null, 'Pénitent');
       return dead;
     },
-    bleed: (u, n) => hurt(S, ev, u, n + u.guard),
+    bleed: (u, n) => hurt(S, ev, u, n + u.guard, null, 'son propre sang'),
     guard(u, n) { if (u.down) return; if (!u.guarded && fullOf(S, u, 'gant')) n *= 2; u.guarded = true; u.guard += n; ev.push({ t: 'guard', id: u.id, n }); },
     heal(u, n) { if (u.down) return; const h = Math.min(n, u.max - u.hp); if (h > 0) { u.hp += h; ev.push({ t: 'heal', id: u.id, n: h, hp: u.hp }); } },
     plates(u, n) { u.plates = Math.min(5, u.plates + n); },
@@ -385,7 +408,7 @@ function tools(S, ev, me) {
     rift: (u) => { if (C.units.includes(u)) { u.rift = true; ev.push({ t: 'note', id: u.id, text: 'Faille' }); } },
     root: (u) => { if (C.units.includes(u)) { u.root = true; ev.push({ t: 'note', id: u.id, text: 'Entravé' }); } },
     weaken: (u, n) => { if (C.units.includes(u)) { u.weak += n; ev.push({ t: 'note', id: u.id, text: `−${n} dégâts` }); } },
-    stun(u) { if (!C.units.includes(u)) return; if (FOES[u.type].boss) return k.weaken(u, 3); u.stun = true; ev.push({ t: 'note', id: u.id, text: 'Étourdi' }); },
+    stun(u) { if (!C.units.includes(u)) return; if (FOES[u.type].boss || FOES[u.type].tough) return k.weaken(u, 3); u.stun = true; ev.push({ t: 'note', id: u.id, text: 'Étourdi' }); },
     draw: (u, n) => { if (!u.down) drawCards(S, u, n); },
     pa: (u, n) => { u.pa += n; },
     res: (u, n) => charge(S, ev, u, n),
@@ -578,13 +601,13 @@ function play(S, ev, me, a) {
   me.acted++;
   K.run(tools(S, ev, me), x);
   if (K.cls === 'ezekiel' && K.id !== 'echo') me.spell = { ref, to: a.to ?? null, cell: a.cell ?? null };
-  C.last = me.id;
+  C.last = me.id; S.heroes[me.h].last = ref;
   S.stats.cards++;
 }
 
 // --- Ennemis ---------------------------------------------------------------------------------------------
 function target(S, u) {
-  const C = S.combat, F = FOES[u.type], ranged = F.range > 1 && !F.boss;
+  const C = S.combat, F = rulesOf(u), ranged = F.range > 1 && !F.boss;
   let pool = standing(C).filter((h) => !h.veil && !(ranged && h.cls === 'nyra' && nightly(S, h)));
   if (C.black) pool = pool.filter((h) => dist(C, h.c, u.c) <= 1);
   if (!pool.length) return null;
@@ -605,7 +628,7 @@ function target(S, u) {
 }
 /** Ce qu'un ennemi ferait maintenant. Sans hasard : sert aussi à prévenir les joueurs. */
 export function plan(S, u) {
-  const C = S.combat, F = FOES[u.type], { dmg } = u.intent ?? {};
+  const C = S.combat, F = rulesOf(u), { dmg } = u.intent ?? {};
   let act = u.intent?.act ?? 'none';
   if (u.stun || ['none', 'rise', 'hush'].includes(act)) return { path: [], hit: null, dmg: 0 };
   const n = Math.max(0, dmg - u.weak + (u.trait === 'enrage' && u.hp <= u.max / 2 ? 2 : 0) + (dmg ? aura(C, u) : 0) + (u.heat ?? 0) + (u.type === 'allumeur' ? might(C) : 0));
@@ -649,11 +672,18 @@ export function foesTurn(S, ev) {
       const from = u.c; place(S, ev, u, p.path);
       if (u.type === 'coulee' && u.c !== from) scorch(C, [from, ...p.path.slice(0, p.path.indexOf(u.c) + 1)]);
       if (!C.units.includes(u)) { settle(S, ev); continue; } // un piège l'a tué en chemin
-      const F = FOES[u.type], t = p.hit && unit(C, p.hit), h = t && dist(C, u.c, t.c) <= F.range && (F.range === 1 || sees(C, u.c, t.c)) ? t : null; // ou l'a arrêté trop loin
+      if (u.intent.act === 'card') {
+        const I = u.intent;
+        ev.push({ t: 'haunt', id: u.id, card: I.ref });
+        if (I.guard) { u.guard += I.guard; ev.push({ t: 'guard', id: u.id, n: I.guard }); }
+        if (I.heal && u.hp < u.max) { const n = Math.min(I.heal, u.max - u.hp); u.hp += n; ev.push({ t: 'heal', id: u.id, n, hp: u.hp }); }
+      }
+      const F = rulesOf(u), t = p.hit && unit(C, p.hit), h = t && dist(C, u.c, t.c) <= F.range && (F.range === 1 || sees(C, u.c, t.c)) ? t : null; // ou l'a arrêté trop loin
       if (h) {
         ev.push({ t: 'strike', id: u.id, to: h.id, act: u.intent.act });
         const before = h.hp;
         hurt(S, ev, h, p.dmg, u);
+        if (u.intent.act === 'card') { const I = u.intent; if (I.zone) for (const o of standing(C)) if (o !== h && dist(C, o.c, u.c) <= 1) hurt(S, ev, o, p.dmg, u); if (!h.down) { if (I.fire) { h.fire += I.fire; ev.push({ t: 'burn', id: h.id }); } if (I.root) h.snared = true; } }
         if (u.intent.act === 'snuff') { if (spend(S, ev, 1)) { ev.push({ t: 'note', id: h.id, text: 'Braise volée' }); u.fed = true; } }
         if (u.intent.act === 'hook' && !h.down && !h.out && !h.firm) { // tiré vers le Bedeau, souvent hors de la lumière
           let best = [];
@@ -680,16 +710,16 @@ export function foesTurn(S, ev) {
     else if (!u && foesOf(C).length < Math.min(MAX_FOES, 2 + S.heroes.length)) ev.push({ t: 'spawn', id: addFoe(S, { type: 'rampant' }, d.c).id });
   }
   snuffPosts(S, ev);
-  for (const u of [...C.units]) if (!u.out && !u.down && !FOES[u.type]?.ash && C.burn?.some((k) => k.c === u.c)) { ev.push({ t: 'sear', id: u.id }); hurt(S, ev, u, BURN); }
+  for (const u of [...C.units]) if (!u.out && !u.down && !FOES[u.type]?.ash && C.burn?.some((k) => k.c === u.c)) { ev.push({ t: 'sear', id: u.id }); hurt(S, ev, u, BURN, null, 'les flammes'); }
   if (C.burn) C.burn = C.burn.filter((k) => k.left > 90 || --k.left > 0);
   for (const k of C.clouds) { for (const u of foesOf(C)) if (dist(C, u.c, k.c) <= 1) hurt(S, ev, u, k.n); k.left--; }
   C.clouds = C.clouds.filter((k) => k.left > 0);
   for (const u of [...C.units]) {
     if (u.out || u.down) continue;
-    if (u.fire > 0) { hurt(S, ev, u, u.fire); u.fire--; }
+    if (u.fire > 0) { hurt(S, ev, u, u.fire, null, 'les flammes'); u.fire--; }
     u.root = false;
   }
-  if (C.round >= C.limit) for (const u of standing(C)) { ev.push({ t: 'dark', id: u.id }); hurt(S, ev, u, 3 * (C.round - C.limit + 1)); }
+  if (C.round >= C.limit) for (const u of standing(C)) { ev.push({ t: 'dark', id: u.id }); hurt(S, ev, u, 3 * (C.round - C.limit + 1), null, 'l’obscurité'); }
   for (const u of heroesOf(C)) {
     const keep = u.keep !== null ? u.hand.splice(u.keep, 1) : [];
     u.disc.push(...u.hand); u.hand = keep;
@@ -705,7 +735,7 @@ function settle(S, ev) {
   const all = C.units.filter((u) => u.side === 'hero'), left = all.filter((u) => u.out && !S.heroes[u.h].dead), up = standing(C);
   if (!up.length) {
     if (!left.length) C.over = 'lost';
-    else { C.over = 'fled'; if (C.kind === 'ascent') for (const u of heroesOf(C)) { S.heroes[u.h].dead = true; ev.push({ t: 'death', id: u.id }); } }
+    else { C.over = 'fled'; if (C.kind === 'ascent') for (const u of heroesOf(C)) { S.heroes[u.h].dead = true; S.heroes[u.h].left = true; ev.push({ t: 'death', id: u.id }); } }
   } else if (C.kind !== 'ascent' && (C.kind === 'boss' ? !foesOf(C).some((u) => FOES[u.type].boss) : !foesOf(C).length)) C.over = 'won';
   if (C.over) ev.push({ t: 'over', how: C.over });
 }

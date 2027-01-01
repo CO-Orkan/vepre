@@ -4,7 +4,7 @@ Jeu de cartes coopératif dans un donjon sans lumière, pour 1 à 4 joueurs, dan
 
 Une personne ouvre une table, envoie le code ou le lien, et c'est parti : ni compte, ni installation, ni serveur de jeu. Seul, on dirige deux héros.
 
-**État : prototype.** Trois étages complets, 8 héros, 93 cartes, 15 ennemis, trois gardiens et la Remontée. La suite est dans [conception/](conception/).
+**État : prototype.** Trois étages complets, 8 héros, 93 cartes, 16 ennemis, trois gardiens, la Remontée, et un Registre qui garde vos morts d'une partie à l'autre. La suite est dans [conception/](conception/).
 
 ## Mettre en ligne
 
@@ -18,12 +18,13 @@ Sur GitHub : **Settings → Pages → Deploy from a branch**, branche `main`, do
 |---|---|
 | `npm test` | Règles, secrets, salon, reconnexion, 40 expéditions entières |
 | `node tools/sim.js 120 3` | Équilibrage : 120 expéditions à 3 héros (ajouter `distrait` pour un groupe qui n'anticipe pas) |
-| `node tools/e2e.mjs solo` | Une vraie partie par clics dans Edge (aussi : `solomobile`, `duo`, `quatre`) ; `npm start` lancé |
+| `node tools/e2e.mjs solo` | Une vraie partie par clics dans Edge (aussi : `solomobile`, `duo`, `quatre`, `registre`) ; `npm start` lancé |
 | `npm run stamp` | Versionne les fichiers, à lancer avant chaque publication |
 | `npm run vendor` | Régénère `docs/vendor/` |
 
 ## Limites connues
 
+- Le Registre vit dans le navigateur de chaque joueur. Vider ses données l'efface, sauf si on en a copié le code.
 - L'hôte porte la partie : s'il ferme son onglet, elle s'interrompt. Elle est sauvegardée à chaque action et reprend depuis son accueil.
 - Certains réseaux d'entreprise bloquent les connexions directes entre navigateurs.
 
