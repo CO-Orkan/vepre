@@ -1,6 +1,6 @@
 // Ce que chaque siège a le droit de savoir. Rien de caché ne quitte l'hôte.
 import { base } from './cards.js';
-import { foesOf, glasMax, lit, plan, radius, relayOn } from './combat.js';
+import { foesOf, lit, plan, radius, relayOn } from './combat.js';
 import { ROOMS } from './content.js';
 import { doorsOf } from './floor.js';
 
@@ -34,6 +34,6 @@ function combatView(S, C, mine) {
     const p = plan(S, u);
     return { ...pub, intent: { act: u.stun ? 'none' : intent.act, dmg: p.dmg, hit: p.hit ?? null, aim: p.hit ?? p.aim ?? null, path: p.path } };
   });
-  return { id: C.id, dim: C.dim, dimRound: C.dimRound, glow: C.glow, bright: C.bright, tocsin: C.tocsin, w: C.w, h: C.h, kind: C.kind, round: C.round, limit: C.limit, walls: C.walls, exit: C.exit, candles: C.candles, lantern: C.lantern, doors: C.doors, slam: C.slam, rage: !!C.rage, glas: C.glas, glasMax: glasMax(S), bell: C.bell,
+  return { id: C.id, dim: C.dim, glow: C.glow, bright: C.bright, w: C.w, h: C.h, kind: C.kind, round: C.round, limit: C.limit, walls: C.walls, exit: C.exit, candles: C.candles, traps: C.traps, clouds: C.clouds, lantern: C.lantern, doors: C.doors, slam: C.slam, rage: !!C.rage,
     radius: radius(S), black: C.black, lit: Array.from({ length: C.w * C.h }, (_, c) => lit(S, c)), passed: C.passed === C.round, reinforce: C.reinforce, last: C.last, units, left: foesOf(C).length };
 }

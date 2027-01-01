@@ -1,7 +1,7 @@
 // Moteur de combat. Aucune dépendance à l'affichage ni au réseau ; tout le hasard passe par S.rng.
 // S : l'expédition entière. S.combat (C) : le combat en cours, en données simples et sérialisables.
 import { card, values } from './cards.js';
-import { FOES, PLANS, BOSS_PLAN, TRAITS, RELICS } from './content.js';
+import { FOES, HEROES, PLANS, BOSS_PLAN, TRAITS, RELICS } from './content.js';
 
 export const fail = (msg) => { throw Object.assign(new Error(msg), { userFacing: true }); };
 export const HAND = 5, PA = 3, MAX_FOES = 7, NOISE = 7;
@@ -51,22 +51,22 @@ export function paths(C, from, steps, { through = () => false, climbs = false } 
   for (const c of [...seen.keys()]) if (c !== from && (unitAt(C, c) || C.walls.includes(c))) seen.delete(c);
   return seen;
 }
-/** Ligne de vue : aucun obstacle strictement entre les deux cases. */
-export function sees(C, a, b) {
+/** Cases traversées en allant de a à b, b compris. */
+function ray(C, a, b) {
   const ax = a % C.w, ay = Math.floor(a / C.w), bx = b % C.w, by = Math.floor(b / C.w);
-  const n = Math.max(Math.abs(ax - bx), Math.abs(ay - by)) * 4;
-  for (let i = 1; i < n; i++) {
-    const c = Math.round(ay + ((by - ay) * i) / n) * C.w + Math.round(ax + ((bx - ax) * i) / n);
-    if (c !== a && c !== b && C.walls.includes(c)) return false;
-  }
-  return true;
+  const n = Math.max(Math.abs(ax - bx), Math.abs(ay - by)) * 4, out = new Set([b]);
+  for (let i = 1; i < n; i++) out.add(Math.round(ay + ((by - ay) * i) / n) * C.w + Math.round(ax + ((bx - ax) * i) / n));
+  return out.delete(a), out;
 }
+
+/** Ligne de vue : aucun obstacle strictement entre les deux cases. */
+export const sees = (C, a, b) => [...ray(C, a, b)].every((c) => c === b || !C.walls.includes(c));
 
 // --- Lumière ----------------------------------------------------------------------
 export const lanternAt = (C) => (C.lantern.on ? unit(C, C.lantern.on).c : C.lantern.at);
 export function radius(S) {
   const C = S.combat, r = S.light >= 7 ? 3 : S.light >= 3 ? 2 : S.light >= 1 ? 1 : -1;
-  return r < 0 ? -1 : Math.max(0, r - C.dim - C.dimRound + C.glow);
+  return r < 0 ? -1 : Math.max(0, r - C.dim + C.glow);
 }
 export function lit(S, c) {
   const C = S.combat;
@@ -74,6 +74,10 @@ export function lit(S, c) {
   return C.bright || dist(C, c, lanternAt(C)) <= radius(S) || C.candles.some((k) => dist(C, c, k.c) <= k.r);
 }
 export const nightly = (S, u) => !lit(S, u.c);
+/** Position avantageuse de Nyra : elle est dans le noir, ou un allié touche déjà la cible. */
+export const sly = (S, me, f) => nightly(S, me) || standing(S.combat).some((u) => u !== me && dist(S.combat, u.c, f.c) <= 1);
+/** Ressource propre au héros (Mana, Rage, Réactifs, Âmes). */
+function charge(S, ev, u, n) { const r = HEROES[u.cls].res, was = u.res; if (!r) return; u.res = Math.max(0, Math.min(r.max, u.res + n)); if (u.res > was) ev.push({ t: 'note', id: u.id, text: `+${u.res - was} ${r.name}` }); }
 
 // --- Mise en place ------------------------------------------------------------------
 const relic = (S, u, id) => S.heroes[u.h].relics.includes(id);
@@ -97,10 +101,10 @@ export function recruit(S, budget, { elite = false } = {}) {
   return out;
 }
 
-export const foeMax = (S, f) => (f.type === 'concierge' ? 31 * S.heroes.length - 22 : Math.round(FOES[f.type].hp * (f.trait ? 1.5 : 1)));
+export const foeMax = (S, f) => (f.type === 'concierge' ? 41 * S.heroes.length - 21 : Math.round(FOES[f.type].hp * (f.trait ? 1.5 : 1)));
 function addFoe(S, f, c) {
   const C = S.combat, max = foeMax(S, f);
-  const u = { id: `f${C.nextId++}`, side: 'foe', type: f.type, trait: f.trait ?? null, c, hp: f.hp ?? max, max, guard: 0, fire: 0, rift: false, root: false, stun: false, weak: 0, late: false, lure: null, intent: null, seen: !!FOES[f.type].boss, fresh: true };
+  const u = { id: `f${C.nextId++}`, side: 'foe', type: f.type, trait: f.trait ?? null, c, hp: f.hp ?? max, max, guard: 0, fire: 0, rift: false, root: false, stun: false, weak: 0, late: false, lure: null, mark: 0, intent: null, seen: !!FOES[f.type].boss, fresh: true };
   C.units.push(u);
   return u;
 }
@@ -114,16 +118,16 @@ export function begin(S, ev, { kind, foes, plan = null, flip = false }) {
     return out;
   };
   const C = S.combat = {
-    id: (S.fights = (S.fights ?? 0) + 1), w, h, kind, round: 0, walls: at('#'), exit: at('E'), back: at('X'), units: [], candles: [], lantern: null,
-    dim: S.curses.courant ? 1 : 0, dimRound: 0, glow: 0, black: false, bright: false, tocsin: false, wall: null,
-    last: null, glas: 0, bell: false, slam: [], doors: kind === 'boss' ? at('D').map((c) => ({ c, state: 'shut' })) : [], reinforce: !!S.curses.renfort, limit: { ascent: 4, boss: 13 }[kind] ?? 9, nextId: 1, over: null,
+    id: (S.fights = (S.fights ?? 0) + 1), w, h, kind, round: 0, walls: at('#'), exit: at('E'), back: at('X'), units: [], candles: [], traps: [], clouds: [], lantern: null,
+    dim: S.curses.courant ? 1 : 0, glow: 0, black: false, bright: false, wall: null,
+    last: null, slam: [], doors: kind === 'boss' ? at('D').map((c) => ({ c, state: 'shut' })) : [], reinforce: !!S.curses.renfort, limit: { ascent: 4, boss: 13 }[kind] ?? 9, nextId: 1, over: null,
   };
   delete S.curses.courant; delete S.curses.renfort;
   // À la Remontée, la sortie est en face : on traverse la salle dans l'autre sens.
   if (kind === 'ascent') C.exit = [C.back[0], C.back[0] - 1, C.back[0] + 1].filter((c) => !C.walls.includes(c));
   const spots = at('h');
   S.heroes.forEach((H, i) => {
-    C.units.push({ id: `h${i}`, side: 'hero', h: i, cls: H.cls, c: spots[i], hp: H.hp, max: H.max, guard: 0, hold: false, plates: H.cls === 'tancrede' ? 3 : 0, rift: false, fire: 0, root: false,
+    C.units.push({ id: `h${i}`, side: 'hero', h: i, cls: H.cls, c: spots[i], hp: H.hp, max: H.max, guard: 0, plates: H.cls === 'aldric' ? 3 : 0, res: HEROES[H.cls].res?.start ?? 0, spell: null, thorn: 0, firm: false, undying: false, rift: false, fire: 0, root: false,
       pa: PA, hand: [], draw: shuffle(S, [...H.deck]), disc: [], used: [], ready: false, keep: null, down: false, out: false, veil: false, bonus: 0, passed: false, boosts: 0, relayed: 0, guarded: false, acted: 0 });
   });
   C.lantern = { on: `h${Math.min(S.bearer, S.heroes.length - 1)}` };
@@ -143,7 +147,7 @@ export function begin(S, ev, { kind, foes, plan = null, flip = false }) {
 function startRound(S, ev) {
   const C = S.combat;
   C.round++;
-  Object.assign(C, { dimRound: 0, glow: 0, black: false, tocsin: false, wall: null, slam: [] });
+  Object.assign(C, { glow: 0, black: false, wall: null, slam: [] });
   if (C.reinforce && C.round === 2) {
     C.reinforce = false;
     for (let i = 0; i < 2 && foesOf(C).length < MAX_FOES; i++) { const c = freeNear(C, C.back[0] ?? 3); if (c >= 0) ev.push({ t: 'spawn', id: addFoe(S, { type: 'rampant' }, c).id }); }
@@ -151,7 +155,10 @@ function startRound(S, ev) {
   for (const u of C.units) {
     if (u.side === 'foe') { Object.assign(u, { weak: 0, late: false, lure: null, stun: false, fresh: false }); intend(S, u); continue; }
     if (u.out) continue;
-    Object.assign(u, { pa: PA, ready: false, keep: null, veil: false, passed: false, acted: 0, guard: u.hold ? u.guard : 0, hold: false });
+    Object.assign(u, { pa: PA, ready: false, keep: null, veil: false, passed: false, acted: 0, guard: 0, thorn: 0, firm: false, undying: false });
+    if (C.round > 1 && u.cls === 'ezekiel') charge(S, ev, u, 1);
+    if (C.round > 1 && u.cls === 'brom') charge(S, ev, u, -1);
+    if (!u.down && C.candles.some((k) => dist(C, k.c, u.c) <= 1)) { u.guard = 2; ev.push({ t: 'guard', id: u.id, n: 2 }); }
     if (fullOf(S, u, 'diapason')) u.relayed = 0;
     drawCards(S, u, HAND - u.hand.length);
   }
@@ -198,16 +205,18 @@ export function drawCards(S, u, n) {
 function hurt(S, ev, u, n, src = null) {
   const C = S.combat;
   if (src && u.rift) { n += 2; u.rift = false; }
+  if (src && u.mark) n += u.mark;
   if (u.side === 'foe' && u.trait === 'cuirasse' && src) n = Math.max(1, n - 1);
-  if (u.side === 'hero' && src?.side === 'foe' && u.cls !== 'isaure' && !relic(S, u, 'verre') && nightly(S, u)) n++;
+  if (u.side === 'hero' && src?.side === 'foe' && u.cls !== 'nyra' && !relic(S, u, 'verre') && nightly(S, u)) n++;
+  if (src && u.firm) n = Math.ceil(n / 2);
   if (n <= 0) return false;
   const blocked = Math.min(u.guard, n);
   u.guard -= blocked; n -= blocked;
   let plate = false;
   if (n > 0 && u.plates > 0 && src) { u.plates--; n = Math.max(0, n - 3); plate = true; }
-  u.hp = Math.max(0, u.hp - n);
+  u.hp = Math.max(u.undying ? 1 : 0, u.hp - n);
   ev.push({ t: 'hit', id: u.id, by: src?.id ?? null, n, blocked, plate, hp: u.hp });
-  if (u.hp > 0) return false;
+  if (u.hp > 0) { if (n > 0 && u.cls === 'brom') charge(S, ev, u, 1); return false; }
   if (u.side === 'foe') { kill(S, ev, u); return true; }
   const H = S.heroes[u.h];
   if (relic(S, u, 'suaire') && !H.shroud) { H.shroud = true; u.hp = 1; if (fullOf(S, u, 'suaire')) u.guard += 6; ev.push({ t: 'note', id: u.id, text: 'Suaire' }); return false; }
@@ -220,6 +229,7 @@ function kill(S, ev, u) {
   S.stats.kills++;
   ev.push({ t: 'die', id: u.id, c: u.c });
   if (u.type === 'portebraise' || u.fed) gain(S, ev, 1);
+  for (const v of standing(C)) if (v.cls === 'vesper') charge(S, ev, v, 1);
 }
 function fall(S, ev, u) {
   const C = S.combat, H = S.heroes[u.h];
@@ -239,9 +249,11 @@ export function darken(S, ev, n) { S.shadow += n; ev.push({ t: 'shadow', n }); }
 /** Pose une unité sur une case : portes ouvertes et sorties comprises. */
 function place(S, ev, u, path, forced = false) {
   if (!path.length) return;
-  const C = S.combat;
+  const C = S.combat, i = u.side === 'foe' ? path.findIndex((c) => C.traps.some((t) => t.c === c) && !unitAt(C, c)) : -1;
+  if (i >= 0) path = path.slice(0, i + 1);
   u.c = path.at(-1);
   ev.push({ t: 'move', id: u.id, path, forced });
+  if (i >= 0) { const [t] = C.traps.splice(C.traps.findIndex((x) => x.c === u.c), 1); ev.push({ t: 'trap', c: u.c }); if (hurt(S, ev, u, t.d)) return; }
   const d = C.doors.find((k) => k.c === u.c);
   if (d && forced && u.side === 'foe' && u.type !== 'concierge' && (d.state === 'open' || C.rage)) { ev.push({ t: 'note', id: u.id, text: 'Avalé par la porte' }); kill(S, ev, u); }
 }
@@ -250,7 +262,7 @@ function place(S, ev, u, path, forced = false) {
 function tools(S, ev, me) {
   const C = S.combat;
   const k = {
-    C, lit: (c) => lit(S, c),
+    C, fail, unit: (id) => unit(C, id), targets: (ref) => targets(S, me, ref), ends: (ref, u) => destinations(S, ref, u), sly: (f) => sly(S, me, f), lit: (c) => lit(S, c),
     near: (a, b) => dist(C, a.c, b.c) <= 1,
     allies: (r) => standing(C).filter((u) => u !== me && dist(C, u.c, me.c) <= r),
     around: (c, r, side) => C.units.filter((u) => !u.out && u.side === side && dist(C, u.c, c) <= r),
@@ -258,6 +270,7 @@ function tools(S, ev, me) {
     attack(f, n) {
       if (!C.units.includes(f)) return false;
       if (me.bonus) { n += me.bonus; me.bonus = 0; }
+      if (me.cls === 'brom') n += me.res;
       if (relic(S, me, 'dent') && f.hp === f.max) n += fullOf(S, me, 'dent') ? 3 : 1;
       if (fullOf(S, me, 'verre') && nightly(S, me)) n++;
       return hurt(S, ev, f, n, me);
@@ -273,7 +286,17 @@ function tools(S, ev, me) {
     stun(u) { if (!C.units.includes(u)) return; if (FOES[u.type].boss) return k.weaken(u, 3); u.stun = true; ev.push({ t: 'note', id: u.id, text: 'Étourdi' }); },
     draw: (u, n) => { if (!u.down) drawCards(S, u, n); },
     pa: (u, n) => { u.pa += n; },
-    toll: (n) => toll(S, ev, n),
+    res: (u, n) => charge(S, ev, u, n),
+    mark: (u, n) => { if (C.units.includes(u)) { u.mark = Math.max(u.mark, n); u.seen = true; ev.push({ t: 'note', id: u.id, text: 'Marqué' }); } },
+    /** Les ennemis sur la ligne qui va du lanceur à la cible, cible comprise. */
+    line: (f) => { const on = ray(C, me.c, f.c); return foesOf(C).filter((u) => on.has(u.c)); },
+    trap(c, d) { C.traps = C.traps.filter((t) => t.c !== c); C.traps.push({ c, d }); },
+    cloud(c, n, left) { C.clouds.push({ c, n, left }); },
+    free: (c) => neighbours(C, c).filter((n) => !C.walls.includes(n) && !unitAt(C, n)),
+    fallen: () => heroesOf(C).filter((u) => u.down).sort((a, b) => dist(C, a.c, me.c) - dist(C, b.c, me.c)),
+    raise(u, hp) { u.down = false; u.hp = Math.min(hp, u.max); ev.push({ t: 'lift', id: u.id, hp: u.hp }); },
+    cleanse(u) { u.fire = 0; const i = u.hand.indexOf('blessure'); if (i >= 0) u.used.push(...u.hand.splice(i, 1)); },
+    steal(n) { const s = Math.min(n, S.shadow); S.shadow -= s; if (s) ev.push({ t: 'note', id: me.id, text: `−${s} ombres` }); return s; },
     ember: (n) => gain(S, ev, n),
     shadow: (n) => darken(S, ev, n),
     walk(u, c, ghost) { const p = paths(C, u.c, 6, { through: ghost ? () => true : (o) => o.side === 'hero' }).get(c); if (p) place(S, ev, u, p); },
@@ -297,18 +320,9 @@ function tools(S, ev, me) {
       place(S, ev, u, best ?? [], true);
     },
     rush(u, f, n) { const p = [...paths(C, u.c, n, { through: (o) => o.side === 'hero' })].filter(([c]) => dist(C, c, f.c) === 1).sort((a, b) => a[1].length - b[1].length)[0]; if (p) place(S, ev, u, p[1]); },
-    candle(c, r) { if (C.candles.length >= 3) C.candles.shift(); C.candles.push({ c, r }); ev.push({ t: 'candle', c }); },
-    snuff(c, r) { const i = C.candles.map((x, j) => [dist(C, x.c, c), j]).filter(([d]) => d <= r).sort((a, b) => a[0] - b[0])[0]; if (!i) return false; C.candles.splice(i[1], 1); return true; },
-    blast(c, n) { C.candles = C.candles.filter((x) => x.c !== c); ev.push({ t: 'blast', c }); for (const u of C.units.filter((o) => !o.out && !o.down && dist(C, o.c, c) <= 1)) (u.side === 'foe' ? k.attack(u, n) : hurt(S, ev, u, n)); },
+    candle(c, r) { C.candles = C.candles.filter((x) => x.c !== c); if (C.candles.length >= 3) C.candles.shift(); C.candles.push({ c, r }); ev.push({ t: 'candle', c }); },
   };
   return k;
-}
-export const glasMax = (S) => 2 + 2 * S.heroes.length;
-function toll(S, ev, n) {
-  const C = S.combat;
-  if (!heroesOf(C).some((u) => u.cls === 'maelle') || C.bell) return;
-  C.glas += n;
-  if (C.glas >= glasMax(S)) { C.glas = 0; C.bell = true; ev.push({ t: 'bell' }); }
 }
 
 // --- Visées valides ----------------------------------------------------------------------------
@@ -321,14 +335,13 @@ export function targets(S, me, ref) {
       if (d <= 1) return true;
       if (d > to.range) return false;
       if (to.dark) return lit(S, f.c) && [...paths(C, me.c, to.range, { through: (o) => o.side === 'hero' }).keys()].some((c) => dist(C, c, f.c) === 1);
-      return lit(S, f.c) && sees(C, me.c, f.c);
+      return (lit(S, f.c) || me.cls === 'silas') && sees(C, me.c, f.c);
     }).map((f) => f.id);
     case 'ally': return standing(C).filter((u) => (u !== me || to.self) && dist(C, u.c, me.c) <= to.range).map((u) => u.id);
     case 'cell': {
       if (to.walk) return me.root || me.down ? [] : [...paths(C, me.c, to.range, { through: to.ghost ? () => true : (o) => o.side === 'hero' }).keys()];
-      return Array.from({ length: C.w * C.h }, (_, c) => c).filter((c) => dist(C, c, me.c) <= to.range && !C.walls.includes(c) && !C.candles.some((k) => k.c === c));
+      return Array.from({ length: C.w * C.h }, (_, c) => c).filter((c) => dist(C, c, me.c) <= to.range && !C.walls.includes(c) && !C.candles.some((k) => k.c === c) && !(to.free && (unitAt(C, c) || C.traps.some((t) => t.c === c))));
     }
-    case 'candle': return C.candles.map((k) => k.c);
     default: return null;
   }
 }
@@ -337,21 +350,24 @@ export const destinations = (S, ref, u) => [...paths(S.combat, u.c, FOES[u.type]
 export const steps = (S, me) => (me.root || me.down ? [] : [...paths(S.combat, me.c, 2, { through: (o) => o.side === 'hero' }).keys()].filter((c) => c !== me.c));
 export function relayOn(S, me) {
   const C = S.combat;
-  return C.tocsin || (C.last !== null && C.last !== me.id) || (relic(S, me, 'diapason') && me.relayed === 0);
+  return (C.last !== null && C.last !== me.id) || (relic(S, me, 'diapason') && me.relayed === 0);
 }
-export const freeBoosts = (S, me) => (relic(S, me, 'meche') ? (fullOf(S, me, 'meche') ? 2 : 1) : 0) - me.boosts;
+export const freeBoosts = (S, me) => Math.max(0, (relic(S, me, 'meche') ? (fullOf(S, me, 'meche') ? 2 : 1) : 0) - me.boosts);
+const mana = (me) => me.cls === 'ezekiel' && me.res >= 2;
+/** Ce que coûterait un embrasement : 'gratuit', 'mana' ou 'braise'. */
+export const boostCost = (S, me) => (freeBoosts(S, me) > 0 ? 'gratuit' : mana(me) ? 'mana' : 'braise');
 export function canPlay(S, me, ref, boost = false) {
   const k = card(ref);
   if (k.dead) return 'Cette carte ne se joue pas.';
   if (me.down ? me.acted > 0 : k.cost > me.pa) return me.down ? 'À terre, tu ne joues qu’une carte par manche.' : 'Pas assez de points d’action.';
-  const why = k.need?.({ C: S.combat }, me);
+  const why = k.need?.({ C: S.combat }, me, values(ref));
   if (why) return why;
   if (boost) {
     if (!k.boost) return 'Cette carte ne s’embrase pas.';
-    if (me.cls === 'isaure') return 'Isaure n’embrase jamais.';
+    if (me.cls === 'nyra') return 'Nyra n’embrase jamais.';
     if (me.down) return 'À terre, on n’embrase pas.';
-    if (nightly(S, me)) return 'Il faut être dans la lumière pour embraser.';
-    if (S.light < 1 && freeBoosts(S, me) <= 0) return 'La lanterne est vide.';
+    if (nightly(S, me) && !mana(me)) return 'Il faut être dans la lumière pour embraser.';
+    if (S.light < 1 && boostCost(S, me) === 'braise') return 'La lanterne est vide.';
   }
   return null;
 }
@@ -370,6 +386,7 @@ export function act(S, ev, me, a) {
       const p = paths(C, me.c, 2, { through: (o) => o.side === 'hero' }).get(a.cell);
       if (!p?.length) fail('Case hors d’atteinte.');
       discard(me, a.i);
+      if (me.cls === 'morrigan') charge(S, ev, me, 1);
       place(S, ev, me, p);
       break;
     }
@@ -393,13 +410,6 @@ export function act(S, ev, me, a) {
       spend(S, ev, 1);
       u.down = false; u.hp = Math.min(8, u.max);
       ev.push({ t: 'lift', id: u.id, hp: u.hp });
-      break;
-    }
-    case 'bell': {
-      const f = unit(C, a.foe);
-      if (me.cls !== 'maelle' || me.down || !C.bell) fail('La cloche n’est pas prête.');
-      if (f?.side !== 'foe') fail('Choisis un ennemi.');
-      C.bell = false; tools(S, ev, me).stun(f);
       break;
     }
     case 'exit': {
@@ -427,7 +437,7 @@ function play(S, ev, me, a) {
   if (ref === undefined) fail('Carte absente.');
   const K = card(ref), why = canPlay(S, me, ref, a.boost);
   if (why) fail(why);
-  const x = { me, b: !!a.boost, v: values(ref), night: nightly(S, me), relay: relayOn(S, me) };
+  const x = { me, b: !!a.boost, v: values(ref), relay: relayOn(S, me), dose: !!K.dose && me.res > 0 };
   const list = targets(S, me, ref);
   if (list) {
     if (!list.includes(a.to)) fail('Cible hors d’atteinte.');
@@ -437,20 +447,21 @@ function play(S, ev, me, a) {
   if (!me.down) me.pa -= K.cost;
   me.hand.splice(a.i, 1);
   (K.once ? me.used : me.disc).push(ref);
-  if (x.b) { if (freeBoosts(S, me) <= 0) spend(S, ev, 1); me.boosts++; }
+  if (x.b) { const c = boostCost(S, me); if (c === 'mana') me.res -= 2; else if (c === 'braise') spend(S, ev, 1); else me.boosts++; }
+  if (x.dose) me.res--;
   ev.push({ t: 'play', id: me.id, card: ref, boost: x.b, relay: x.relay && !!K.relay, to: a.to ?? null });
-  if (x.relay && K.relay && !C.tocsin && (C.last === null || C.last === me.id)) me.relayed++;
+  if (x.relay && K.relay && (C.last === null || C.last === me.id)) me.relayed++;
   me.acted++;
   K.run(tools(S, ev, me), x);
+  if (K.cls === 'ezekiel' && K.id !== 'echo') me.spell = { ref, to: a.to ?? null, cell: a.cell ?? null };
   C.last = me.id;
   S.stats.cards++;
-  if (me.cls !== 'maelle') toll(S, ev, 1);
 }
 
 // --- Ennemis ---------------------------------------------------------------------------------------------
 function target(S, u) {
   const C = S.combat, F = FOES[u.type], ranged = F.range > 1;
-  let pool = standing(C).filter((h) => !h.veil && !(ranged && h.cls === 'isaure' && nightly(S, h)));
+  let pool = standing(C).filter((h) => !h.veil && !(ranged && h.cls === 'nyra' && nightly(S, h)));
   if (C.black) pool = pool.filter((h) => dist(C, h.c, u.c) <= 1);
   if (!pool.length) return null;
   const near = (l) => l.slice().sort((a, b) => dist(C, a.c, u.c) - dist(C, b.c, u.c) || a.hp - b.hp || a.h - b.h)[0];
@@ -503,13 +514,15 @@ export function foesTurn(S, ev) {
       for (const h of standing(C)) if (C.slam.includes(h.c)) hurt(S, ev, h, p.dmg, u);
     } else {
       place(S, ev, u, p.path);
-      const h = p.hit && unit(C, p.hit);
+      if (!C.units.includes(u)) { settle(S, ev); continue; } // un piège l'a tué en chemin
+      const F = FOES[u.type], t = p.hit && unit(C, p.hit), h = t && dist(C, u.c, t.c) <= F.range && (F.range === 1 || sees(C, u.c, t.c)) ? t : null; // ou l'a arrêté trop loin
       if (h) {
         ev.push({ t: 'strike', id: u.id, to: h.id, act: u.intent.act });
         const before = h.hp;
         hurt(S, ev, h, p.dmg, u);
         if (u.intent.act === 'snuff') { if (spend(S, ev, 1)) { ev.push({ t: 'note', id: h.id, text: 'Braise volée' }); u.fed = true; } }
         if (u.trait === 'avide' && h.hp < before) darken(S, ev, 1);
+        if (h.thorn && !h.down && dist(C, u.c, h.c) <= 1 && hurt(S, ev, u, h.thorn, h)) { settle(S, ev); continue; }
       }
       if ((u.intent.act === 'run' && C.exit.includes(u.c)) || (u.intent.act === 'flee' && !lit(S, u.c))) { C.units.splice(C.units.indexOf(u), 1); ev.push({ t: 'gone', id: u.id }); }
     }
@@ -523,6 +536,8 @@ export function foesTurn(S, ev) {
     if (u?.side === 'hero') { d.state = 'shut'; ev.push({ t: 'note', id: u.id, text: 'Porte bloquée' }); }
     else if (!u && foesOf(C).length < Math.min(MAX_FOES, 2 + S.heroes.length)) ev.push({ t: 'spawn', id: addFoe(S, { type: 'rampant' }, d.c).id });
   }
+  for (const k of C.clouds) { for (const u of foesOf(C)) if (dist(C, u.c, k.c) <= 1) hurt(S, ev, u, k.n); k.left--; }
+  C.clouds = C.clouds.filter((k) => k.left > 0);
   for (const u of [...C.units]) {
     if (u.out || u.down) continue;
     if (u.fire > 0) { hurt(S, ev, u, u.fire); u.fire--; }

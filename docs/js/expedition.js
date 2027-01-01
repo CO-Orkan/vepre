@@ -9,10 +9,10 @@ const newHero = (seat, cls, name = HEROES[cls].name) => ({ seat, cls, name, hp: 
 
 /** party : [{ seat, cls, grudge }]. */
 export function createExpedition(party, seed) {
-  const S = { v: 1, seed, rng: seed | 0, heroes: party.map((p) => ({ ...newHero(p.seat, p.cls), grudge: p.grudge ?? 0 })), bearer: 0, light: LIGHT, shadow: 0, scheme: null, next: null, curses: {},
+  const S = { v: 2, seed, rng: seed | 0, heroes: party.map((p) => ({ ...newHero(p.seat, p.cls), grudge: p.grudge ?? 0 })), bearer: 0, light: LIGHT, shadow: 0, scheme: null, next: null, curses: {},
     floor: null, combat: null, phase: 'map', step: null, todo: [], treasure: 0, pool: [], ended: null, solo: new Set(party.map((p) => p.seat)).size === 1,
     stats: { kills: 0, falls: 0, spent: 0, cards: 0, rooms: 0, schemes: 0, deaths: [] } };
-  S.bearer = Math.max(0, S.heroes.findIndex((h) => h.cls !== 'isaure'));
+  S.bearer = Math.max(0, S.heroes.findIndex((h) => h.cls !== 'nyra'));
   S.floor = makeFloor(S);
   S.pool = shuffle(S, Object.keys(RELICS));
   S.events = shuffle(S, Object.keys(EVENTS));

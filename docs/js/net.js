@@ -2,11 +2,11 @@
 // Le courtier public PeerJS ne sert qu'à la mise en relation à partir de l'ID.
 import { Room } from './room.js';
 
-const PREFIX = 'vepre-v1-';
-const HOST_KEY = (code) => `vp-host-${code}`;
-const SEAT_KEY = (code) => `vp-seat-${code}`;
+const PREFIX = 'vepre-v2-';
+const HOST_KEY = (code) => `vp2-host-${code}`;
+const SEAT_KEY = (code) => `vp2-seat-${code}`;
 const HOST_TTL = 30 * 24 * 3600_000; // une expédition se reprend un autre soir
-export const savedGame = () => { const s = local.get('vp-last'); const h = s && local.get(HOST_KEY(s.code)); return h?.room.game && h.room.game.phase !== 'end' && Date.now() - h.at < HOST_TTL ? { code: s.code, solo: h.solo, heroes: h.room.game.heroes.map((x) => x.name) } : null; };
+export const savedGame = () => { const s = local.get('vp2-last'); const h = s && local.get(HOST_KEY(s.code)); return h?.room.game && h.room.game.phase !== 'end' && Date.now() - h.at < HOST_TTL ? { code: s.code, solo: h.solo, heroes: h.room.game.heroes.map((x) => x.name) } : null; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const store = (area) => ({
@@ -60,7 +60,7 @@ export class Net {
   #makeRoom(saved) {
     return new Room({ saved, onChange: (r) => { if (this.room === r) this.#save(); } });
   }
-  #save() { local.set(HOST_KEY(this.room.code), { at: Date.now(), solo: !this.peer, room: this.room.toJSON() }); local.set('vp-last', { code: this.room.code }); }
+  #save() { local.set(HOST_KEY(this.room.code), { at: Date.now(), solo: !this.peer, room: this.room.toJSON() }); local.set('vp2-last', { code: this.room.code }); }
 
   #host(room, peer, seat) {
     this.room = room;

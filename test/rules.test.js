@@ -21,7 +21,7 @@ const give = (S, h, ...refs) => { unit(S.combat, `h${h}`).hand = refs; };
 
 test('contenu : decks, textes et plans cohérents', () => {
   for (const cls in HEROES) { assert.equal(starter(cls).length, 10); for (const c of starter(cls)) assert.ok(CARDS[c], c); assert.equal(Object.values(CARDS).filter((c) => c.cls === cls).length, 10); }
-  for (const c of Object.values(CARDS)) for (const ref of [c.id, `${c.id}+`]) for (const s of [c.text, c.boost, c.relay, c.night]) assert.doesNotMatch(fill(ref, s) ?? '', /undefined|\{/, ref);
+  for (const c of Object.values(CARDS)) for (const ref of [c.id, `${c.id}+`]) for (const s of [c.text, c.boost, c.relay, c.sly, c.dose]) assert.doesNotMatch(fill(ref, s) ?? '', /undefined|\{/, ref);
   for (const p of [...PLANS, BOSS_PLAN]) { assert.ok(p.every((r) => r.length === 7)); assert.equal([...p.join('')].filter((k) => k === 'h').length, 4); }
 });
 
@@ -37,7 +37,7 @@ test('étages : reliés, un de chaque salle utile, bivouac obligatoire avant le 
 });
 
 test('une braise dépensée passe au donjon', () => {
-  let S = createExpedition(team('tancrede', 'maelle'), 3);
+  let S = createExpedition(team('aldric', 'seraphine'), 3);
   const sum = S.light + S.shadow, seat = S.heroes[S.bearer].seat;
   S = perform(S, seat, { t: 'peek', room: viewFor(S, seat).floor.rooms.find((r) => r.open).c }).state;
   assert.equal(S.light, 9); assert.equal(S.light + S.shadow, sum);
@@ -45,7 +45,7 @@ test('une braise dépensée passe au donjon', () => {
 });
 
 test('une action refusée ne change rien', () => {
-  const S = arena(['tancrede', 'maelle'], ['rampant']), before = JSON.stringify(S);
+  const S = arena(['aldric', 'seraphine'], ['rampant']), before = JSON.stringify(S);
   assert.throws(() => perform(S, 0, { t: 'card', h: 1, i: 0 }), /pas le tien/);
   assert.throws(() => perform(S, 0, { t: 'card', h: 0, i: 99 }));
   assert.throws(() => perform(S, 0, { t: 'step', h: 0, i: 0, cell: 0 }));
@@ -53,8 +53,8 @@ test('une action refusée ne change rien', () => {
 });
 
 test('lumière : le rayon suit les braises, embraser exige d’être éclairé', () => {
-  const S = arena(['tancrede', 'maelle'], ['rampant'], { at: { h0: 52, h1: 45, f1: 38 } });
-  S.combat.lantern = { on: 'h0' };
+  const S = arena(['aldric', 'seraphine'], ['rampant'], { at: { h0: 52, h1: 45, f1: 38 } });
+  S.combat.lantern = { on: 'h0' }; unit(S.combat, 'f1').hp = 6;
   for (const [n, r] of [[10, 3], [7, 3], [6, 2], [3, 2], [2, 1], [0, -1]]) { S.light = n; assert.equal(radius(S), r); }
   give(S, 1, 'frapper');
   assert.throws(() => perform(S, 1, { t: 'card', h: 1, i: 0, to: 'f1', boost: true }), /lumière/);
@@ -63,30 +63,101 @@ test('lumière : le rayon suit les braises, embraser exige d’être éclairé',
   assert.equal(T.light, 4 + 0); assert.equal(T.shadow, S.shadow + 1); assert.equal(foesOf(T.combat ?? { units: [] }).length, 0);
 });
 
-test('Isaure : Nuit, aucun embrasement, invisible aux tirs', () => {
-  const S = arena(['isaure', 'tancrede'], ['veilleur', 'arbaletrier'], { at: { h0: 0, h1: 48, f1: 1, f2: 4 } });
+test('Nyra : sournoise dans le noir ou si un allié touche la cible, jamais d’embrasement', () => {
+  const S = arena(['nyra', 'aldric'], ['veilleur', 'arbaletrier'], { at: { h0: 0, h1: 48, f1: 1, f2: 4 } });
   S.combat.lantern = { on: 'h1' };
-  give(S, 0, 'sourde', 'sourde');
-  assert.throws(() => perform(S, 0, { t: 'card', h: 0, i: 0, to: 'f1', boost: true }));
-  const T = perform(S, 0, { t: 'card', h: 0, i: 0, to: 'f1' }).state;
-  assert.equal(unit(T.combat, 'f1').hp, 3);
+  give(S, 0, 'sournoise');
+  const hit = (at, lantern) => { const s = structuredClone(S); unit(s.combat, 'h1').c = at; s.combat.lantern = lantern; const before = unit(s.combat, 'f1').hp; return before - unit(perform(s, 0, { t: 'card', h: 0, i: 0, to: 'f1' }).state.combat, 'f1').hp; };
+  const F = structuredClone(S); give(F, 0, 'frapper'); F.combat.lantern = { on: 'h0' };
+  assert.throws(() => perform(F, 0, { t: 'card', h: 0, i: 0, to: 'f1', boost: true }), /Nyra/);
+  assert.equal(hit(48, { on: 'h1' }), 6); // dans le noir
+  assert.equal(hit(48, { on: 'h0' }), 3); // éclairée et seule
+  assert.equal(hit(2, { on: 'h0' }), 6); // éclairée, mais un allié touche la cible
   assert.notEqual(plan(S, unit(S.combat, 'f2')).hit, 'h0');
 });
 
-test('Relais : actif seulement après un autre héros', () => {
-  const S = arena(['maelle', 'tancrede'], ['concierge'], { at: { h0: 30, h1: 37, f1: 31 } });
-  give(S, 0, 'battant', 'battant'); give(S, 1, 'parer');
-  const hp = unit(S.combat, 'f1').hp;
-  let T = perform(S, 0, { t: 'card', h: 0, i: 0, to: 'f1' }).state;
-  assert.equal(unit(T.combat, 'f1').hp, hp - 3);
-  T = perform(T, 1, { t: 'card', h: 1, i: 0 }).state;
-  T = perform(T, 0, { t: 'card', h: 0, i: 0, to: 'f1' }).state;
-  assert.equal(unit(T.combat, 'f1').hp, hp - 9);
-  assert.equal(T.combat.glas, 1);
+test('pièges : arrêtent et blessent, en marchant comme en étant poussé', () => {
+  const S = arena(['aldric', 'nyra'], ['veilleur', 'concierge'], { at: { h0: 24, h1: 48, f1: 3, f2: 6 } });
+  S.combat.traps = [{ c: 10, d: 5 }]; S.combat.last = 'h0';
+  assert.equal(plan(S, unit(S.combat, 'f1')).hit, 'h0');
+  let T = perform(S, 0, { t: 'ready', h: 0 }).state; T = perform(T, 1, { t: 'ready', h: 1 }).state;
+  assert.equal(unit(T.combat, 'f1').c, 10); assert.equal(unit(T.combat, 'f1').hp, 8); assert.equal(unit(T.combat, 'h0').hp, 26); assert.equal(T.combat.traps.length, 0);
+  const P = arena(['aldric', 'nyra'], ['veilleur', 'concierge'], { at: { h0: 24, h1: 48, f1: 17, f2: 6 } });
+  P.combat.traps = [{ c: 10, d: 99 }]; give(P, 0, 'onde');
+  const Q = perform(P, 0, { t: 'card', h: 0, i: 0 }).state;
+  assert.equal(unit(Q.combat, 'f1'), undefined); assert.equal(Q.stats.kills, 1);
 });
 
-test('Plaque et Rempart protègent', () => {
-  const S = arena(['tancrede', 'maelle'], ['veilleur'], { at: { h0: 30, h1: 31, f1: 24 } });
+test('Ezekiel : embrase au mana dans le noir, et l’écho répète à moitié', () => {
+  const S = arena(['ezekiel', 'aldric'], ['concierge'], { at: { h0: 0, h1: 48, f1: 1 } });
+  S.combat.lantern = { on: 'h1' }; give(S, 0, 'eclair', 'echo', 'eclair');
+  const hp = unit(S.combat, 'f1').hp; assert.throws(() => perform(S, 0, { t: 'card', h: 0, i: 1 }), /sort/);
+  let T = perform(S, 0, { t: 'card', h: 0, i: 0, to: 'f1', boost: true }).state;
+  assert.equal(unit(T.combat, 'f1').hp, hp - 6); assert.equal(T.light, S.light); assert.equal(unit(T.combat, 'h0').res, 1);
+  T = perform(T, 0, { t: 'card', h: 0, i: 0 }).state;
+  assert.equal(unit(T.combat, 'f1').hp, hp - 8);
+  assert.throws(() => perform(T, 0, { t: 'card', h: 0, i: 0, to: 'f1', boost: true }), /lumière/);
+});
+
+test('Seraphine : ses cierges protègent, Dernier espoir relève sans braise', () => {
+  const S = arena(['seraphine', 'aldric'], ['veilleur'], { at: { h0: 47, h1: 48, f1: 0 } });
+  give(S, 0, 'lumiere', 'espoir'); Object.assign(unit(S.combat, 'h1'), { down: true, hp: 0 });
+  let T = perform(S, 0, { t: 'card', h: 0, i: 1 }).state;
+  assert.equal(unit(T.combat, 'h1').hp, 8); assert.equal(T.light, S.light);
+  T = perform(T, 0, { t: 'card', h: 0, i: 0, to: 'h1' }).state; assert.equal(T.combat.candles.length, 1);
+  unit(T.combat, 'f1').stun = true;
+  T = perform(T, 0, { t: 'ready', h: 0 }).state; T = perform(T, 1, { t: 'ready', h: 1 }).state;
+  assert.equal(unit(T.combat, 'h0').guard, 2);
+});
+
+test('Brom : la Rage monte avec les coups, il riposte et refuse de tomber', () => {
+  const S = arena(['brom', 'aldric'], ['veilleur', 'concierge'], { at: { h0: 30, h1: 48, f1: 23, f2: 0 } });
+  Object.assign(unit(S.combat, 'h0'), { hp: 3, thorn: 4, undying: true }); S.combat.last = 'h0';
+  let T = perform(S, 0, { t: 'ready', h: 0 }).state; const { state, events } = perform(T, 1, { t: 'ready', h: 1 });
+  const b = unit(state.combat, 'h0'); assert.equal(b.hp, 1); assert.equal(b.down, false); assert.equal(unit(state.combat, 'f1').hp, 9);
+  assert.ok(events.some((e) => e.text === '+1 Rage')); assert.equal(b.undying, false); assert.equal(b.thorn, 0);
+  b.res = 2; give(state, 0, 'frapper'); T = perform(state, 0, { t: 'card', h: 0, i: 0, to: 'f1' }).state;
+  assert.equal(unit(T.combat, 'f1').hp, 9 - 5);
+});
+
+test('Morrigan : sacrifier une carte donne un Réactif, une fiole le dépense, le nuage ronge', () => {
+  const S = arena(['morrigan', 'aldric'], ['concierge'], { at: { h0: 47, h1: 48, f1: 33 } });
+  S.combat.lantern = { on: 'h0' }; give(S, 0, 'parer', 'acide', 'nuage', 'transmutation');
+  let T = perform(S, 0, { t: 'step', h: 0, i: 0, cell: 46 }).state; assert.equal(unit(T.combat, 'h0').res, 2);
+  const hp = unit(T.combat, 'f1').hp;
+  T = perform(T, 0, { t: 'card', h: 0, i: 0, to: 'f1' }).state; assert.equal(unit(T.combat, 'f1').hp, hp - 5); assert.equal(unit(T.combat, 'h0').res, 1);
+  assert.throws(() => perform(T, 0, { t: 'card', h: 0, i: 1 }), /Réactifs/);
+  T = perform(T, 0, { t: 'card', h: 0, i: 0, to: 39 }).state; assert.deepEqual(T.combat.clouds, [{ c: 39, n: 3, left: 3 }]);
+});
+
+test('Silas vise dans le noir, et sa marque sert à tout le monde', () => {
+  const S = arena(['silas', 'aldric'], ['concierge'], { at: { h0: 30, h1: 10, f1: 9 } });
+  S.light = 0; give(S, 0, 'marque', 'precis'); give(S, 1, 'frapper');
+  assert.equal(lit(S, 9), false); const hp = unit(S.combat, 'f1').hp;
+  let T = perform(S, 0, { t: 'card', h: 0, i: 0, to: 'f1' }).state;
+  T = perform(T, 1, { t: 'card', h: 1, i: 0, to: 'f1' }).state; assert.equal(unit(T.combat, 'f1').hp, hp - 4);
+  T = perform(T, 0, { t: 'card', h: 0, i: 0, to: 'f1' }).state; assert.equal(unit(T.combat, 'f1').hp, hp - 10);
+});
+
+test('Vesper : les morts lui donnent des Âmes, ses rituels nourrissent le donjon', () => {
+  const S = arena(['vesper', 'aldric'], ['rampant', 'concierge'], { at: { h0: 30, h1: 48, f1: 31, f2: 23 } });
+  S.combat.lantern = { on: 'h0' }; unit(S.combat, 'f1').hp = 1; give(S, 0, 'rituel', 'morts');
+  let T = perform(S, 0, { t: 'card', h: 0, i: 0 }).state;
+  assert.equal(unit(T.combat, 'h0').res, 2); assert.equal(T.shadow, S.shadow + 2);
+  const hp = unit(T.combat, 'f2').hp; T = perform(T, 0, { t: 'card', h: 0, i: 0, to: 'f2' }).state;
+  assert.equal(unit(T.combat, 'f2').hp, hp - 8); assert.equal(unit(T.combat, 'h0').res, 0);
+});
+
+test('Relais : actif seulement après un autre héros', () => {
+  const S = arena(['silas', 'aldric'], ['concierge'], { at: { h0: 30, h1: 37, f1: 31 } });
+  give(S, 0, 'marque', 'marque'); give(S, 1, 'parer');
+  let T = perform(S, 0, { t: 'card', h: 0, i: 0, to: 'f1' }).state; assert.equal(unit(T.combat, 'h0').hand.length, 1);
+  T = perform(T, 1, { t: 'card', h: 1, i: 0 }).state;
+  T = perform(T, 0, { t: 'card', h: 0, i: 0, to: 'f1' }).state; assert.equal(unit(T.combat, 'h0').hand.length, 1);
+});
+
+test('Plaque et Rempart absolu protègent', () => {
+  const S = arena(['aldric', 'seraphine'], ['veilleur'], { at: { h0: 30, h1: 31, f1: 24 } });
   S.combat.last = 'h1'; S.combat.wall = 'h0'; S.combat.lantern = { on: 'h0' };
   assert.equal(plan(S, unit(S.combat, 'f1')).hit, 'h0');
   let T = perform(S, 0, { t: 'ready', h: 0 }).state; T = perform(T, 1, { t: 'ready', h: 1 }).state;
@@ -94,7 +165,7 @@ test('Plaque et Rempart protègent', () => {
 });
 
 test('chute : Blessure, une carte à terre, puis relevé contre une braise', () => {
-  const S = arena(['tancrede', 'maelle'], ['veilleur'], { at: { h0: 30, h1: 31, f1: 24 } });
+  const S = arena(['aldric', 'seraphine'], ['veilleur'], { at: { h0: 30, h1: 31, f1: 24 } });
   Object.assign(unit(S.combat, 'h1'), { hp: 1 }); S.combat.last = 'h1'; S.combat.lantern = { on: 'h1' };
   let T = perform(S, 0, { t: 'ready', h: 0 }).state; T = perform(T, 1, { t: 'ready', h: 1 }).state;
   const m = unit(T.combat, 'h1');
@@ -108,19 +179,19 @@ test('chute : Blessure, une carte à terre, puis relevé contre une braise', () 
 });
 
 test('quatrième chute : mort, et un rescapé prend la relève', () => {
-  const S = arena(['tancrede', 'maelle'], ['veilleur'], { at: { h0: 30, h1: 31, f1: 24 } });
-  S.heroes[1].wounds = 3; S.heroes[1].deck.push('tocsin'); Object.assign(unit(S.combat, 'h1'), { hp: 1 }); S.combat.last = 'h1';
+  const S = arena(['aldric', 'seraphine'], ['veilleur'], { at: { h0: 30, h1: 31, f1: 24 } });
+  S.heroes[1].wounds = 3; S.heroes[1].deck.push('pascal'); Object.assign(unit(S.combat, 'h1'), { hp: 1 }); S.combat.last = 'h1';
   let T = perform(S, 0, { t: 'ready', h: 0 }).state; T = perform(T, 1, { t: 'ready', h: 1 }).state;
   assert.ok(T.heroes[1].dead);
   T.floor.at = T.floor.rooms.find((r) => r.type === 'combat').c;
   unit(T.combat, 'f1').hp = 1; unit(T.combat, 'h0').c = 31; give(T, 0, 'frapper');
   T = perform(T, 0, { t: 'card', h: 0, i: 0, to: 'f1' }).state;
-  assert.equal(T.heroes[1].dead, false); assert.notEqual(T.heroes[1].cls, 'maelle'); assert.equal(T.stats.deaths.length, 1);
+  assert.equal(T.heroes[1].dead, false); assert.notEqual(T.heroes[1].cls, 'seraphine'); assert.equal(T.stats.deaths.length, 1);
 });
 
 test('butin : Besoin passe avant Cupidité, la Rancune compense', () => {
-  const S = createExpedition(team('tancrede', 'maelle', 'isaure'), 5);
-  S.phase = 'loot'; S.step = { relic: 'dent', votes: [null, null, null] };
+  const S = createExpedition(team('aldric', 'seraphine', 'vesper'), 5);
+  S.phase = 'loot'; S.step = { relic: 'suaire', votes: [null, null, null] };
   assert.throws(() => perform(S, 1, { t: 'loot', h: 1, v: 'need' }), /affinité/);
   let T = perform(S, 1, { t: 'loot', h: 1, v: 'greed' }).state;
   assert.equal(viewFor(T, 0).step.votes[1], 'secret');
@@ -131,7 +202,7 @@ test('butin : Besoin passe avant Cupidité, la Rancune compense', () => {
 });
 
 test('secret : mains, pioche, salles et intentions cachées ne fuitent pas', () => {
-  const S = arena(['isaure', 'tancrede'], ['veilleur', 'rampant'], { at: { h0: 0, h1: 48, f1: 3, f2: 47 } });
+  const S = arena(['nyra', 'aldric'], ['veilleur', 'rampant'], { at: { h0: 0, h1: 48, f1: 3, f2: 47 } });
   S.combat.lantern = { on: 'h1' }; for (const f of foesOf(S.combat)) f.seen = false;
   const v = viewFor(S, 1), txt = JSON.stringify(v);
   assert.equal(v.combat.units[0].hand, null); assert.equal(v.combat.units[0].held, 5); assert.ok(v.combat.units[1].hand);
@@ -142,7 +213,7 @@ test('secret : mains, pioche, salles et intentions cachées ne fuitent pas', () 
 });
 
 test('fuite : les ennemis restent dans la salle', () => {
-  let S = createExpedition(team('tancrede', 'maelle'), 11);
+  let S = createExpedition(team('aldric', 'seraphine'), 11);
   const r = S.floor.rooms.find((k) => k.type === 'combat'), seat = S.heroes[S.bearer].seat;
   for (const k of S.floor.rooms) if (k !== r) k.done = true;
   S = perform(S, seat, { t: 'go', room: r.c }).state;
@@ -171,6 +242,6 @@ test('parties entières : 40 expéditions, mêmes graines, mêmes fins, état to
     }
     return JSON.stringify(S);
   };
-  const sets = [['tancrede', 'maelle'], ['isaure', 'anselme'], ['maelle', 'isaure', 'anselme'], Object.keys(HEROES)];
-  for (let i = 0; i < 40; i++) { const r = run(i, sets[i % 4]); if (i < 4) assert.equal(r, run(i, sets[i % 4])); }
+  const sets = [['aldric', 'nyra'], ['ezekiel', 'seraphine'], ['brom', 'morrigan', 'silas', 'vesper'], ['vesper', 'nyra', 'morrigan'], ['silas', 'ezekiel', 'brom']];
+  for (let i = 0; i < 40; i++) { const r = run(i, sets[i % 5]); if (i < 5) assert.equal(r, run(i, sets[i % 5])); }
 });

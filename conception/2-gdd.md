@@ -156,94 +156,184 @@ On ajuste le **nombre et le rang** des ennemis plutôt que leurs points de vie, 
 
 ## 5. Personnages
 
-Six pour la première version. Quatre fonctions existent : encaisser, frapper, contrôler, soutenir. **Chaque héros en couvre deux**, et chaque fonction est couverte par trois héros : personne n'est indispensable.
+Huit héros, d'après le casting du 1er janvier 2027. Il remplace celui du premier prototype. Quatre fonctions existent : encaisser, frapper, contrôler, soutenir. **Chaque héros en couvre deux**, frappe avec son deck de départ et a une façon de survivre : personne n'est indispensable.
 
-| Héros | Vie | Encaisser | Frapper | Contrôler | Soutenir |
-|---|---|---|---|---|---|
-| Tancrède Houx, le Chevalier fêlé | 26 | ● | | ● | |
-| Maëlle Corvin, la Sonneuse | 20 | | | ● | ● |
-| Isaure Vane, l'Éteinte | 18 | ● | ● | | |
-| Anselme Poix, le Cirier | 20 | | ● | | ● |
-| Odile Marrow, la Fossoyeuse | 22 | ● | | | ● |
-| Basile Trotte-Cendre, le Contrebandier | 20 | | ● | ● | |
+**Ce qui les sépare : leur rapport à la lumière.** Nyra attaque depuis le noir, Ezekiel embrase sans braise, Silas vise sans voir, Seraphine pose ses propres lumières, Morrigan rallume la lanterne, Vesper nourrit le donjon, Aldric et Brom tiennent la zone éclairée.
 
-Chaque deck de départ compte 10 cartes : 4 communes et 6 propres au héros.
+Chaque deck de départ compte 10 cartes : *Frapper* ×2, *Parer* ×2 et 6 cartes propres au héros. Cinq autres cartes propres se trouvent en chemin. Les chiffres sont ceux du jeu au moment où ce document est écrit.
 
-**Communes :** *Frapper* ×2 (1 PA, 3 dégâts au contact ; embrasé : 6). *Parer* ×2 (1 PA, 4 Garde ; embrasé : aussi à un allié voisin).
+### Aldric, le Rempart (26 vie ; encaisser, contrôler)
+Il s'excuse avant de frapper. Son armure de faïence a déjà cassé onze fois, lui jamais. Dernier survivant d'une garde d'honneur, il porte une armure de faïence que les potiers de la surface ont recollée pièce par pièce.
 
-### Tancrède Houx, le Chevalier fêlé
-Unique survivant d'une garde d'honneur, il s'excuse avant de frapper. Armure de faïence, recollée à l'or.
-**Plaques :** commence chaque combat avec 3 Plaques. Chacune annule 3 dégâts, puis se brise.
+**Plaques :** Commence chaque combat avec 3 Plaques. Chacune annule 3 dégâts, puis se brise.
 
-| Carte | PA | Effet |
-|---|---|---|
-| Bouclier offert ×2 | 1 | 5 Garde à un allié à 2 cases ; embrasé : à Tancrède aussi |
-| Coup d'épaule ×2 | 1 | 2 dégâts, repousse de 2 ; +3 dégâts contre un obstacle |
-| Éclats | 1 | Brise une Plaque : 6 dégâts à tous les ennemis voisins |
-| Rempart | 2 | 4 Garde ; les attaques contre ses voisins le visent, pour cette manche |
+| Carte | PA | Rareté | Effet |
+|---|---|---|---|
+| Provocation | 0 | départ | 3 Garde. Les ennemis à 3 cases te visent cette manche. |
+| Rempart absolu | 2 | départ | 6 Garde. Cette manche, les attaques contre tes voisins te visent. |
+| Frappe lourde ×2 | 1 | départ | 5 dégâts. Embrasé : 9 dégâts. |
+| Onde de choc | 1 | départ | Repousse de 2 les ennemis voisins. 2 dégâts, +3 contre un obstacle. |
+| Défense inébranlable | 1 | départ | 3 Garde. Cette manche, tu subis moitié moins de dégâts. |
+| Bouclier tendu | 1 | commune | 6 Garde à un allié à 2 cases. Relais : à toi aussi. |
+| Éclats | 1 | commune | Brise une Plaque : 6 dégâts à tous les ennemis voisins. |
+| Contrecoup | 1 | rare | Dégâts égaux à ta Garde, +1. |
+| Reforger | 1 | rare | Regagne 1 Plaque, +1 par allié voisin. |
+| Serment | 2 | épique | 6 Garde à tous les héros, où qu’ils soient. |
 
-### Maëlle Corvin, la Sonneuse
-Sourde d'une oreille, autoritaire, ponctuelle. Porte sur le dos la dernière cloche de la surface.
-**Glas :** chaque carte jouée par un *allié* avance le Glas de 1. Au seuil (2 + 2 par héros), la cloche étourdit un ennemi au choix, puis le Glas repart de 0.
+**Spécialisations :** Ligne de défense, ou éperonnage : Onde de choc et Contrecoup font de sa Garde une arme.
 
-| Carte | PA | Effet |
-|---|---|---|
-| Tintement ×2 | 1 | Attire ou repousse un ennemi de 2 cases, portée 4 |
-| Coup de battant ×2 | 1 | 3 dégâts ; Relais : 6 |
-| Contretemps | 1 | Un ennemi éclairé agit en dernier et perd 2 dégâts |
-| Volée | 2 | 2 dégâts aux ennemis à 3 cases ; avance le Glas de 2 |
+### Nyra, l'Ombre (20 vie ; frapper, contrôler)
+Voix basse, humour noir. La lumière lui fait mal aux yeux, elle ne dit pas depuis quand. Elle est déjà descendue, une fois. Elle est remontée seule et n'a pas dit ce qu'étaient devenus les autres.
 
-### Isaure Vane, l'Éteinte
-Brûlée par une braise lors d'une expédition dont elle ne parle pas. Voix basse, humour noir. La lumière lui fait mal aux yeux.
-**Nuit :** ne peut pas embraser. Dans le noir, elle ne subit pas le malus, ne peut pas être visée à distance, et ses cartes déclenchent leur ligne Nuit.
+**Sournois :** Ses lignes Sournois s’activent depuis le noir, ou contre un ennemi qu’un allié touche. Le noir ne la gêne pas et la cache des tireurs. Elle n’embrase jamais.
 
-| Carte | PA | Effet |
-|---|---|---|
-| Lame sourde ×2 | 1 | 3 dégâts ; Nuit : 6 |
-| Pas d'ombre ×2 | 0 | Se déplace de 3 à travers les ennemis ; Nuit : Faille à un voisin |
-| Moucher | 1 | 5 Garde ; éteint un cierge ou réduit la lanterne d'une case pour la manche |
-| Exécution | 2 | 6 dégâts ; Nuit : si la cible meurt, +1 PA et pioche 1 carte |
+| Carte | PA | Rareté | Effet |
+|---|---|---|---|
+| Attaque sournoise ×2 | 1 | départ | 3 dégâts. Sournois : 6 dégâts. |
+| Pas de l'ombre | 0 | départ | Déplace-toi de 3 à travers les ennemis. 0 Garde. Sournois : Faille à un ennemi voisin. |
+| Voile de fumée | 1 | départ | Aucun ennemi ne peut te viser cette manche. 4 Garde. |
+| Piège improvisé | 1 | départ | Piège une case libre à 3 cases : 6 dégâts au premier ennemi qui y passe, et il s’arrête net. |
+| Lames dansantes | 1 | départ | Frappe 3 fois : 1 dégât par coup. Sournois : 2 par coup. |
+| Exécution | 2 | commune | 8 dégâts. Si la cible meurt, +1 PA et pioche 1. |
+| Poudre aux yeux | 1 | commune | 2 dégâts. La cible perd 3 dégâts cette manche. |
+| Voleuse de feu | 1 | rare | 4 dégâts. Si la cible meurt, +1 braise. |
+| Nid de lames | 2 | épique | Piège toutes les cases libres autour de toi : 5 dégâts chacune. |
+| Éclipse | 2 | légendaire | Tout est noir cette manche. Les ennemis n’attaquent que leurs voisins. 0 Garde à tous. |
 
-### Anselme Poix, le Cirier
-Moine jovial qui a perdu la foi mais gardé les bougies. Sa barbe est pleine de cire.
-**Cierges :** jusqu'à 3 sur le plateau. Chacun éclaire à 1 case.
+**Spécialisations :** Assassin dans le noir, ou poseuse de pièges qui laisse les alliés pousser les ennemis dessus.
 
-| Carte | PA | Effet |
-|---|---|---|
-| Planter un cierge ×2 | 1 | Pose un cierge à 3 cases ; embrasé : il éclaire à 2 cases |
-| Cire brûlante ×2 | 1 | 2 dégâts et Feu 2, portée 3 |
-| Tout brûler | 1 | Un cierge explose : 5 dégâts à 1 case autour, alliés compris |
-| Veillée | 2 | Chaque héros éclairé gagne 3 Garde et 1 point de vie |
+### Ezekiel, l'Arcaniste (20 vie ; frapper, contrôler)
+Il corrige la grammaire des malédictions. Il a toujours raison, et c’est bien le problème. Chassé de son académie pour avoir démontré que le soleil pouvait tomber. Il est tombé.
 
-### Odile Marrow, la Fossoyeuse
-Elle a enterré onze expéditions et connaît tous les noms. Patiente, maternelle, inquiétante.
-**Dépouilles :** chaque ennemi tué en laisse une sur sa case.
+**Mana :** Commence avec 3 Mana, en gagne 1 par manche, 5 au plus. Il embrase ses cartes avec 2 Mana au lieu d’une braise, même dans le noir.
 
-| Carte | PA | Effet |
-|---|---|---|
-| Coup de pelle ×2 | 1 | 3 dégâts ; Relais : Entravé |
-| Retourner la terre ×2 | 1 | 3 Garde ; ou, avec une Dépouille à 2 cases, 5 Garde ou 3 points de vie à un allié |
-| Mise en bière | 2 | 5 dégâts ; si la cible meurt, 2 Dépouilles |
-| Réveil | 1 | Une Dépouille devient un squelette allié (4 points de vie, 2 dégâts) |
+| Carte | PA | Rareté | Effet |
+|---|---|---|---|
+| Éclair foudroyant ×2 | 1 | départ | 3 dégâts à une cible à 4 cases et à tous les ennemis sur la ligne. Embrasé : 6 dégâts. |
+| Déflagration arcanique | 2 | départ | 4 dégâts à une cible à 4 cases et à ses voisins ennemis. Embrasé : 7 dégâts. |
+| Entrave mystique | 1 | départ | Entrave un ennemi à 4 cases. Il perd 2 dégâts cette manche. Embrasé : et Faille. |
+| Bouclier arcanique | 1 | départ | 4 Garde à un héros à 3 cases. Embrasé : 8 Garde. |
+| Écho arcanique | 0 | départ | Rejoue ton dernier sort à moitié de sa force. Pioche 0. |
+| Boule de feu | 1 | commune | 2 dégâts et Feu 3, portée 3. Embrasé : Feu aussi à ses voisins. |
+| Télékinésie | 1 | commune | Déplace de 3 cases un ennemi à 4 cases. 2 dégâts. Embrasé : et Entravé. |
+| Canalisation | 0 | commune | +2 Mana. Pioche 1 carte. |
+| Stase | 2 | rare | Étourdit un ennemi à 3 cases. 0 dégât. |
+| Tempête arcanique | 3 | épique | 5 dégâts à tous les ennemis éclairés. Embrasé : 8 dégâts. |
 
-### Basile Trotte-Cendre, le Contrebandier
-Il vend des braises volées et jure que non. Manteau à mille poches, toujours quelque chose pour vous.
-**Sous le manteau :** une fois par manche, donne une carte de sa main à un allié à 2 cases. Elle coûte 1 PA de moins.
+**Spécialisations :** Mana économisé pour de gros sorts, ou contrôle avec Télékinésie et Entrave.
 
-| Carte | PA | Effet |
-|---|---|---|
-| Couteau lancé ×2 | 1 | 3 dégâts, portée 3 |
-| Fiole ×2 | 0 | À 2 cases : 4 Garde à un allié, ou Feu 2 à un ennemi |
-| Piège à loup | 1 | Piège une case à 2 cases : 4 dégâts et Entravé |
-| Marché noir | 1 | Échange jusqu'à 2 cartes avec un allié, puis chacun en pioche 1 |
+### Seraphine, la Dévote (21 vie ; soutenir, frapper)
+Dernière de son ordre. Elle prie encore, mais sur le ton qu’on prend pour réclamer une dette. Dernière d'un ordre qui veillait le soleil la nuit. Ses sœurs se sont endormies, pas elle.
+
+**Cierges :** Ses cierges, 3 au plus, éclairent le plateau. Au début de chaque manche, chaque héros à 1 case d’un cierge gagne 2 Garde.
+
+| Carte | PA | Rareté | Effet |
+|---|---|---|---|
+| Châtiment sacré ×2 | 1 | départ | 3 dégâts, portée 3. Embrasé : 6 dégâts. |
+| Lumière protectrice | 1 | départ | 4 Garde à un héros à 3 cases, et un cierge à ses pieds. Embrasé : le cierge éclaire à 2 cases. |
+| Grâce salvatrice | 1 | départ | Rend 5 points de vie à un héros à 3 cases et retire une Blessure de sa main. Une fois par combat. |
+| Bénédiction | 1 | départ | Un allié à 3 cases gagne 2 Garde, et +4 à sa prochaine attaque. Relais : il pioche 1 carte. |
+| Dernier espoir | 2 | départ | Relève l’allié à terre le plus proche avec 8 points de vie, sans braise. Si tous sont debout : 3 Garde à chacun. Une fois par combat. |
+| Sanctuaire | 1 | commune | Pose à 3 cases un cierge qui éclaire à 2 cases. 3 dégâts aux ennemis voisins du cierge. |
+| Veillée | 2 | commune | Chaque héros éclairé gagne 5 Garde et 1 point de vie. |
+| Procession | 1 | rare | Chaque cierge inflige 4 dégâts aux ennemis à 1 case. |
+| Absolution | 2 | épique | Rend 5 points de vie à chaque héros éclairé. Une fois par combat. |
+| Cierge pascal | 3 | légendaire | Tout le plateau est éclairé pour le combat. 3 dégâts à tous les ennemis. |
+
+**Spécialisations :** Cierges partout et Procession, ou soutien pur avec Veillée et Absolution.
+
+### Brom, le Briseur (25 vie ; frapper, encaisser)
+Il rit trop fort et partage tout, surtout les ennuis. Il ne compte pas ses blessures : il les nomme. Mineur, il a creusé une partie de ces galeries sans savoir pour qui. Il vient se faire payer.
+
+**Rage :** Chaque fois qu’il perd de la vie, il gagne 1 Rage, 3 au plus. Chaque Rage donne +1 dégât à ses attaques. Il en perd 1 par manche.
+
+| Carte | PA | Rareté | Effet |
+|---|---|---|---|
+| Charge brutale ×2 | 1 | départ | Fonce sur un ennemi à 4 cases : 3 dégâts. Embrasé : 6 dégâts. |
+| Fureur sanguinaire | 1 | départ | 3 dégâts, +1 par tranche de 4 points de vie qui te manquent. |
+| Fracas | 2 | départ | 6 dégâts, et Faille. Brise le trait Cuirassé. Embrasé : 11 dégâts. |
+| Contre-attaque | 1 | départ | 4 Garde. Cette manche, qui te frappe au contact subit 4 dégâts. |
+| Dernier rempart | 1 | départ | Cette manche, tu ne descends pas sous 1 point de vie. +1 Rage. Une fois par combat. |
+| Saignée | 0 | commune | Perds 3 points de vie, ce qui attise ta Rage. +1 PA et pioche 1. |
+| Hurlement | 1 | commune | Les ennemis à 3 cases perdent 2 dégâts cette manche. +1 Rage. Relais : pioche 1 carte. |
+| Moulinet | 1 | commune | 3 dégâts à tous les ennemis voisins. Embrasé : 5 dégâts. |
+| Festin | 1 | rare | 5 dégâts. Si la cible meurt, regagne 3 points de vie. |
+| Avalanche | 2 | épique | Frappe 3 fois : 3 dégâts par coup. Ta Rage compte à chaque coup. |
+
+**Spécialisations :** Rester blessé pour frapper fort, ou encaisser et riposter.
+
+### Morrigan, l'Alchimiste (20 vie ; soutenir, contrôler)
+Elle goûte tout, note tout, et ne dit ce que c’était qu’après. Elle a soigné le village de tout, sauf du noir. Elle cherche l'ingrédient qui manque.
+
+**Réactifs :** Commence avec 1 Réactif. Chaque carte qu’elle sacrifie pour marcher en donne 1, 3 au plus. Ses fioles en dépensent 1 pour activer leur ligne Dosé.
+
+| Carte | PA | Rareté | Effet |
+|---|---|---|---|
+| Cocktail instable ×2 | 1 | départ | 3 dégâts à 3 cases, et aux ennemis voisins de la cible. Dosé : 4 dégâts et Feu 1. |
+| Potion revigorante | 1 | départ | Un allié à 3 cases gagne 1 PA et pioche 1. Dosé : et 4 Garde à vous deux. |
+| Nuage toxique | 1 | départ | Un nuage à 3 cases, pour 3 manches : 2 dégâts par manche aux ennemis à 1 case. Dosé : 3 dégâts. |
+| Acide corrosif | 1 | départ | 2 dégâts à 3 cases et Faille. La cible perd 2 dégâts cette manche. Dosé : 5 dégâts. |
+| Transmutation | 0 | départ | Change 2 Réactifs en 1 braise, et pioche 1. Une fois par combat. |
+| Distiller | 0 | commune | +1 Réactif. Pioche 1 carte. Relais : et 3 Garde. |
+| Flacon de givre | 1 | commune | 3 dégâts à 3 cases, et Entravé. Dosé : ses voisins aussi sont Entravés et perdent 2 dégâts. |
+| Élixir de pierre | 1 | commune | 5 Garde à un héros à 3 cases. Dosé : 9 Garde. |
+| Panacée | 1 | rare | Rend 5 points de vie à un héros à 3 cases. Une fois par combat. Dosé : 9 points de vie. |
+| Grand Œuvre | 2 | épique | 6 dégâts à 4 cases, et à tous les ennemis à 2 cases de la cible. Dosé : 9 dégâts. |
+
+**Spécialisations :** Poison et explosions, ou intendance : PA, cartes et braises pour le groupe.
+
+### Silas, le Traqueur (19 vie ; frapper, soutenir)
+Il parle aux bêtes, rarement aux gens. Il connaît le pas de chacun de vous. Il suit la même bête depuis dix ans. Ses traces descendent ici.
+
+**Pisteur :** Vise à distance même ce qui est dans le noir, là où les autres doivent éclairer leur cible.
+
+| Carte | PA | Rareté | Effet |
+|---|---|---|---|
+| Marque du prédateur | 0 | départ | Marque un ennemi à 5 cases : il subit +1 dégât par attaque, jusqu’à sa mort. Relais : pioche 1 carte. |
+| Tir perforant | 1 | départ | 3 dégâts à une cible à 5 cases et à tous les ennemis sur la ligne. Embrasé : 6 dégâts. |
+| Flèche immobilisante | 1 | départ | 2 dégâts à 5 cases, et Entravé. Embrasé : et Faille. |
+| Tir précis ×2 | 1 | départ | 2 dégâts à 5 cases ; 5 si la cible est Marquée, Entravée, en Feu ou a une Faille. |
+| Instinct du chasseur | 0 | départ | Identifie tous les ennemis, même dans le noir. 2 Garde, pioche 1. |
+| Repli | 0 | commune | Déplace-toi de 3 et gagne 2 Garde. |
+| Flèche enflammée | 1 | commune | 2 dégâts et Feu 3, portée 5. |
+| Collet | 1 | commune | Piège une case libre à 4 cases : 5 dégâts au premier ennemi qui y passe, et il s’arrête net. Relais : pioche 1 carte. |
+| Pluie de flèches | 2 | rare | 3 dégâts à tous les ennemis à 4 cases, éclairés ou non. |
+| Mise à mort | 2 | épique | 6 dégâts à 5 cases ; 12 si la cible est Marquée. |
+
+**Spécialisations :** Chasse à la Marque avec Mise à mort, ou zone de pièges et tir dans le noir.
+
+### Vesper, l'Occultiste (20 vie ; frapper, contrôler)
+Elle porte le nom de la prière du soir. Le donjon aussi la connaît, et il est poli avec elle. Elle a promis quelque chose au donjon avant la chute du soleil. Elle dit que c'était une façon de parler.
+
+**Âmes :** Commence avec 1 Âme. Chaque ennemi qui meurt lui en donne 1, 5 au plus. Ses pouvoirs se paient en sang, ou en ombres pour le donjon.
+
+| Carte | PA | Rareté | Effet |
+|---|---|---|---|
+| Pacte interdit | 0 | départ | Perds 2 points de vie : ta prochaine attaque fait +5. Pioche 1. |
+| Marque funeste | 1 | départ | 2 dégâts à 4 cases. La cible subit ensuite +2 dégâts par attaque, jusqu’à sa mort. |
+| Drain vital ×2 | 1 | départ | 3 dégâts à 3 cases. Regagne 1 point de vie. Embrasé : 6 dégâts. |
+| Rituel interdit | 2 | départ | 4 dégâts à tous les ennemis à 4 cases. Le donjon gagne 2 ombres. |
+| Écho des morts | 1 | départ | Dépense toutes tes Âmes : 2 dégâts à 4 cases, +3 par Âme. |
+| Poupée de cire | 1 | commune | Un ennemi à 4 cases perd 4 dégâts cette manche et agit en dernier. Relais : pioche 1 carte. |
+| Sang noir | 0 | commune | Perds 3 points de vie. +1 PA et pioche 2. |
+| Larcin d'ombre | 1 | rare | Vole 2 ombres au donjon. Chacune devient une Âme. Une fois par combat. |
+| Possession | 2 | rare | Un ennemi à 4 cases frappe ses voisins ennemis : ses propres dégâts, +3. Puis il perd 3 dégâts. |
+| Les Vêpres | 3 | légendaire | Marque tous les ennemis (+2 dégâts par attaque), puis 5 dégâts à chacun. Le donjon gagne 3 ombres. |
+
+**Spécialisations :** Ruée d'Âmes et de sang, ou malédictions qui renforcent tout le groupe.
 
 ### Quelques synergies
-- **Anselme et Isaure** s'opposent en apparence. Mais un cierge qu'elle mouche au bon moment la plonge dans le noir au milieu des ennemis.
-- **Maëlle et Basile** : il donne ses cartes, les alliés en jouent plus, le Glas avance plus vite.
-- **Tancrède et Anselme** : l'un repousse l'ennemi vers le cierge que l'autre fait sauter.
-- **Odile** profite de quiconque tue, et **Isaure** tue souvent.
+- **Aldric et Nyra** : son Onde de choc pousse les ennemis dans ses pièges, et sa présence au contact rend chaque attaque de Nyra sournoise.
+- **Silas et Brom** : la Marque s'ajoute à chaque coup, et Brom frappe trois fois avec Avalanche.
+- **Ezekiel et Morrigan** : Télékinésie regroupe les ennemis dans le nuage ou sous le cocktail.
+- **Seraphine et Aldric** : un cierge au pied de la ligne de défense la renforce à chaque manche.
+- **Vesper et Morrigan** s'opposent et se complètent : l'une nourrit le donjon, l'autre refait des braises.
 
-Plus tard : la Cartographe, qui manipule les portes et les Desseins, et le Bourreau, qui utilise ses propres Blessures.
+### Relations
+- Brom appelle Aldric « la vaisselle ». Aldric trouve cela affectueux.
+- Ezekiel et Seraphine ont la même théorie sur la chute du soleil, et refusent de l'admettre.
+- Silas sait que Nyra est déjà venue : il a reconnu son pas dans la poussière.
+- Morrigan goûte les fioles de Vesper. Elle a arrêté.
 
 ### Choisir son héros
 Dans le salon, chacun affiche le héros qu'il **convoite**. Seul sur un héros, on le verrouille aussitôt. À plusieurs, le **pierre-feuille-ciseaux** se lance : 8 secondes pour choisir en secret, puis révélation simultanée. Sans choix, le jeu tire au hasard. À trois ou quatre, si exactement deux signes sortent, les perdants sont éliminés ; sinon on rejoue. Chaque perdant reçoit 1 point de Rancune.
@@ -260,12 +350,14 @@ Dans le salon, chacun affiche le héros qu'il **convoite**. Seul sur un héros, 
 |---|---|---|---|---|
 | Main tendue | Toutes | Commune | 0 | Attire un allié de 2 cases ; Relais : il pioche 1 carte |
 | Second souffle | Toutes | Rare | 1 | Reprends une carte de ta défausse |
-| Kintsugi | Tancrède | Rare | 1 | Regagne 1 Plaque par allié voisin |
-| Tocsin | Maëlle | Épique | 2 | Jusqu'à la fin de la manche, tous les Relais sont actifs |
-| Éclipse | Isaure | Légendaire | 2 | Plateau entier dans le noir pour la manche ; les ennemis ne visent plus que leur voisin |
-| Cierge pascal | Anselme | Légendaire | 3 | Pose un cierge qui éclaire tout le plateau ; une fois par combat |
-| Onze noms | Odile | Épique | 1 | Regarde la défausse d'un allié et joue une de ses cartes |
-| Double fond | Basile | Rare | 0 | Mets une carte de côté pour un combat suivant |
+| Serment | Aldric | Épique | 2 | 6 Garde à tous les héros, où qu’ils soient. |
+| Éclipse | Nyra | Légendaire | 2 | Tout est noir cette manche. Les ennemis n’attaquent que leurs voisins. 0 Garde à tous. |
+| Tempête arcanique | Ezekiel | Épique | 3 | 5 dégâts à tous les ennemis éclairés. Embrasé : 8 dégâts. |
+| Cierge pascal | Seraphine | Légendaire | 3 | Tout le plateau est éclairé pour le combat. 3 dégâts à tous les ennemis. |
+| Avalanche | Brom | Épique | 2 | Frappe 3 fois : 3 dégâts par coup. Ta Rage compte à chaque coup. |
+| Grand Œuvre | Morrigan | Épique | 2 | 6 dégâts à 4 cases, et à tous les ennemis à 2 cases de la cible. Dosé : 9 dégâts. |
+| Mise à mort | Silas | Épique | 2 | 6 dégâts à 5 cases ; 12 si la cible est Marquée. |
+| Les Vêpres | Vesper | Légendaire | 3 | Marque tous les ennemis (+2 dégâts par attaque), puis 5 dégâts à chacun. Le donjon gagne 3 ombres. |
 | Dette de sang | Toutes | Maudite | 0 | 9 dégâts ; le donjon gagne 2 ombres |
 | Lanterne creuse | Toutes | Maudite | 0 | +2 PA ; la lanterne éclaire une case de moins pour le combat |
 
@@ -286,10 +378,10 @@ Environ 5 objets par expédition passent par là, pour que chaque jet reste un m
 
 | Relique | Affinité | Base | Complet |
 |---|---|---|---|
-| Gant de faïence | Tancrède, Odile | +3 vie | La première Garde de chaque combat est doublée |
-| Diapason d'os | Maëlle | Ton premier Relais du combat est actif d'office | À chaque manche |
-| Verre fumé | Isaure, Basile | Pas de dégât supplémentaire dans le noir | Et +1 dégât dans le noir |
-| Mèche tressée | Anselme | Ton premier embrasement du combat est gratuit | Et il touche une cible de plus |
+| Gant de faïence | Aldric, Brom | +3 vie | La première Garde de chaque combat est doublée |
+| Diapason d'os | Silas, Seraphine | Ton premier Relais du combat est actif d'office | À chaque manche |
+| Verre fumé | Nyra, Vesper | Pas de dégât supplémentaire dans le noir | Et +1 dégât dans le noir |
+| Mèche tressée | Ezekiel, Seraphine | Ton premier embrasement du combat est gratuit | Et il touche une cible de plus |
 | Clé sans dents | Aucune | Un signe de porte est toujours exact | |
 | Bouche de pierre | Aucune | Affiche aussi le Dessein suivant | |
 

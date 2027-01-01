@@ -14,7 +14,7 @@ L'ordre suit le risque : d'abord savoir si le combat et la lumière sont amusant
 | **5. Expédition complète** | Étages 2 et 3, butin, événements, mort et rescapés, Remontée | Trois étages terminés en moins de 2 heures ; le choix de remonter fait débat |
 | **6. Solidité** | Parties longues chez l'hôte : reprise un autre soir, réseaux difficiles, absents | Une expédition de 2 heures survit à une coupure de l'hôte |
 | **7. Mémoire** | Registre, Précédents, déblocages, Ténèbres | Retrouver un ancien héros fait réagir la table |
-| **8. Finition** | 6 héros, toutes les cartes, musique, équilibrage, accessibilité | Aucun héros au-dessus ou en dessous des autres de plus de 5 points de victoire en simulation |
+| **8. Finition** | 8 héros, toutes les cartes, musique, équilibrage, accessibilité | Aucun héros au-dessus ou en dessous des autres de plus de 5 points de victoire en simulation |
 
 ## Où on en est
 
@@ -24,8 +24,8 @@ L'ordre suit le risque : d'abord savoir si le combat et la lumière sont amusant
 
 Le strict nécessaire pour juger l'idée centrale :
 
-- **4 héros :** Tancrède, Maëlle, Isaure, Anselme. Les deux derniers mettent la lumière à l'épreuve dans les deux sens.
-- **6 cartes à trouver par héros**, plus 10 communes.
+- **4 héros :** remplacés le même jour par le casting définitif de **8 héros** : Aldric, Nyra, Ezekiel, Seraphine, Brom, Morrigan, Silas, Vesper.
+- **5 cartes à trouver par héros**, plus les communes.
 - **Les 5 ennemis de l'étage 1** et la Concierge.
 - **Étage généré** : combats, brasero, coffre, bivouac, deux événements.
 - **Braises, ombre et 5 Desseins.**

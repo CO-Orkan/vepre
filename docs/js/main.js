@@ -2,7 +2,7 @@
 import { Net, local, savedGame } from './net.js';
 import { Stage } from './scene.js';
 import { EMOTES, SIGNS } from './room.js';
-import { canPlay, destinations, dist, freeBoosts, steps, targets, unit } from './combat.js';
+import { canPlay, destinations, dist, boostCost, steps, targets, unit } from './combat.js';
 import { CARDS, card, fill } from './cards.js';
 import { EVENTS, FOES, HEROES, RELICS, ROOMS, SCHEMES, TRAITS, starter } from './content.js';
 import { icon, RELIC_ICON, ROOM_ICON } from './icons.js';
@@ -61,7 +61,7 @@ async function show(m) {
   render();
 }
 async function animate(e, C) {
-  const names = { spend: 'spend', ember: 'ember', die: 'die', fall: 'fall', death: 'lost', foes: 'foes', slam: 'slam', blast: 'blast', bell: 'bell', guard: 'guard', heal: 'heal', scheme: 'scheme', enter: 'door', round: 'round' };
+  const names = { spend: 'spend', ember: 'ember', die: 'die', fall: 'fall', death: 'lost', foes: 'foes', slam: 'slam', trap: 'trap', guard: 'guard', heal: 'heal', scheme: 'scheme', enter: 'door', round: 'round' };
   if (names[e.t]) sound(names[e.t]);
   if (e.t === 'play') { sound(e.boost ? 'boost' : 'card'); if (!ours(Number(e.id.slice(1)))) float(e.id, `${card(e.card).name}${e.boost ? ', embrasé' : ''}`, 'word'); else if (e.relay) float(e.id, 'Relais !', 'word'); }
   if (e.t === 'move') sound('step');
@@ -71,7 +71,6 @@ async function animate(e, C) {
   if (e.t === 'note') float(e.id, e.text, 'word');
   if (e.t === 'dark') float(e.id, 'L’obscurité mord', 'dmg');
   if (e.t === 'spawn') sound('door');
-  if (e.t === 'bell') toast('Le Glas est plein : Maëlle peut sonner la cloche.');
   if (e.t === 'phase') toast(e.text, 'bad');
   if (e.t === 'scheme') scenes.push({ kind: 'tale', dark: true, title: SCHEMES[e.id].name, text: `Le donjon dépense ${SCHEMES[e.id].cost} ombres. ${SCHEMES[e.id].text}` });
   if (e.t === 'fall') toast(`${first(nameOf(e.id))} est à terre.`, 'bad');
@@ -89,7 +88,7 @@ function ping(by, cell) { if (stage.mode !== 'board') return; const p = stage.pr
 
 // --- Cartes ---------------------------------------------------------------------------------
 const RAR = { base: 'de départ', commune: 'commune', rare: 'rare', epique: 'épique', legendaire: 'légendaire', maudite: 'maudite', wound: 'blessure' };
-function cardText(ref) { const K = card(ref), line = (k, n) => (K[k] ? `<span class="l ${k}"><b>${n}</b> ${esc(fill(ref, K[k]))}</span>` : ''); return `<span class="t">${esc(fill(ref, K.text))}</span>${line('relay', 'Relais :')}${line('night', 'Nuit :')}${line('boost', 'Embrasé :')}`; }
+function cardText(ref) { const K = card(ref), line = (k, n) => (K[k] ? `<span class="l ${k}"><b>${n}</b> ${esc(fill(ref, K[k]))}</span>` : ''); return `<span class="t">${esc(fill(ref, K.text))}</span>${line('relay', 'Relais :')}${line('sly', 'Sournois :')}${line('dose', 'Dosé :')}${line('boost', 'Embrasé :')}`; }
 function cardHtml(ref, { tag = 'button', attrs = '', cls = '' } = {}) {
   const K = card(ref);
   return `<${tag} class="card ${K.rar} ${cls}" ${attrs} ${tag === 'button' ? 'type="button"' : ''}><span class="cost">${K.dead ? '✕' : K.cost}</span><span class="n">${esc(K.name)}${ref.endsWith('+') ? '<em>+</em>' : ''}</span>${icon(K.art, 'art')}<span class="d">${cardText(ref)}</span>${['base', 'wound'].includes(K.rar) ? '' : `<span class="rar">${RAR[K.rar]}</span>`}</${tag}>`;
@@ -192,7 +191,6 @@ function table(C) {
   const near = (f) => C.units.filter((o) => o.side === 'hero' && o !== u && !o.out && dist(C, o.c, u.c) <= 1 && f(o));
   const does = [];
   if (!u.out && !u.ready) {
-    if (C.bell && u.cls === 'maelle' && !u.down) does.push(`<button class="glow ${sel?.mode === 'bell' ? 'on' : ''}" data-do="bell">${icon('bell')}Sonner la cloche</button>`);
     if (!u.down) {
       for (const o of near((x) => x.down)) does.push(`<button class="glow" data-lift="${o.id}">Relever ${first(nameOf(o.id))} <small>${g1(S.light)}</small></button>`);
       if (C.lantern.on === u.id && !C.passed) for (const o of near((x) => !x.down)) does.push(`<button data-pass="${o.id}">${icon('lantern')}Donner à ${first(nameOf(o.id))}</button>`);
@@ -204,16 +202,16 @@ function table(C) {
   const why = K && canPlay(S, u, u.hand[sel.i], sel.mode === 'boost');
   const modes = K && !u.ready ? `<div class="modes" role="group" aria-label="Que faire de cette carte ?">
       <button data-mode="play" class="${sel.mode === 'play' ? 'on' : ''}" ${canPlay(S, u, u.hand[sel.i]) ? 'disabled' : ''}>Jouer</button>
-      ${K.boost && u.cls !== 'isaure' ? `<button data-mode="boost" class="fire ${sel.mode === 'boost' ? 'on' : ''}" ${canPlay(S, u, u.hand[sel.i], true) ? 'disabled' : ''} title="${esc(canPlay(S, u, u.hand[sel.i], true) ?? '')}">Embraser <small>${freeBoosts(S, u) > 0 ? 'gratuit' : '1 braise'}</small></button>` : ''}
+      ${K.boost && u.cls !== 'nyra' ? `<button data-mode="boost" class="fire ${sel.mode === 'boost' ? 'on' : ''}" ${canPlay(S, u, u.hand[sel.i], true) ? 'disabled' : ''} title="${esc(canPlay(S, u, u.hand[sel.i], true) ?? '')}">Embraser <small>${{ gratuit: 'gratuit', mana: '2 Mana', braise: '1 braise' }[boostCost(S, u)]}</small></button>` : ''}
       <button data-mode="step" class="${sel.mode === 'step' ? 'on' : ''}" ${steps(S, u).length ? '' : 'disabled'}>Marcher <small>sacrifie</small></button>
       <button data-do="keep" class="${keep[cur] === sel.i ? 'on' : ''}">Garder</button>
       ${K.to.kind === 'none' && ['play', 'boost'].includes(sel.mode) && !why ? '<button class="main" data-do="confirm">Confirmer</button>' : ''}</div>` : '';
-  const ask = !K || u.ready ? '' : why ? why : sel.mode === 'step' ? 'Choisis une case, à 2 pas au plus.' : sel.to ? 'Où l’envoyer ?' : { foe: targets(S, u, u.hand[sel.i])?.length ? 'Choisis un ennemi.' : 'Aucun ennemi à portée. Approche, ou éclaire-le.', ally: 'Choisis un allié.', cell: 'Choisis une case.', candle: 'Choisis un cierge.', none: '' }[K.to.kind];
-  const glas = C.units.some((x) => x.cls === 'maelle' && !x.out) ? `<span class="glas" title="Chaque carte jouée par un allié de Maëlle avance le Glas">${icon('bell')}${C.bell ? 'prêt' : `${C.glas}/${C.glasMax}`}</span>` : '';
+  const ask = !K || u.ready ? '' : why ? why : sel.mode === 'step' ? 'Choisis une case, à 2 pas au plus.' : sel.to ? 'Où l’envoyer ?' : { foe: targets(S, u, u.hand[sel.i])?.length ? 'Choisis un ennemi.' : u.cls === 'silas' ? 'Aucun ennemi à portée.' : 'Aucun ennemi à portée. Approche, ou éclaire-le.', ally: 'Choisis un allié.', cell: 'Choisis une case.', none: '' }[K.to.kind];
+  const r = HEROES[u.cls].res, res = r ? `<span class="res" title="${esc(HEROES[u.cls].powerText)}">${icon(r.icon)}${u.res}/${r.max} <small>${r.name}</small></span>` : '';
   const state = u.out ? 'Sorti. Les autres arrivent.' : u.ready ? `Prêt. ${C.units.filter((x) => x.side === 'hero' && !x.out && !x.ready).map((x) => first(nameOf(x.id))).join(', ') || 'Les ennemis'} ${C.units.filter((x) => x.side === 'hero' && !x.out && !x.ready).length > 1 ? 'jouent' : 'joue'} encore.` : '';
-  return `${does.length ? `<div class="does">${does.join('')}</div>` : ''}<div class="order"><div class="line">${state || ask || tip}</div>${modes}</div><div class="detail">${K ? cardText(u.hand[sel.i]) : ''}</div>
+  return `${does.length ? `<div class="does">${does.join('')}</div>` : ''}<div class="order"><div class="line">${state || ask || tip}</div>${modes}</div><div class="detail">${K ? cardText(u.hand[sel.i]) : ''}${K?.id === 'echo' && u.spell ? `<span class="l"><b>Dernier sort :</b> ${esc(card(u.spell.ref).name)}</span>` : ''}</div>
     <div class="hand ${u.ready || u.out ? 'off' : ''}" style="--n:${u.hand.length}">${u.hand.map((r, i) => cardHtml(r, { attrs: `data-card="${i}" aria-pressed="${sel?.i === i}"`, cls: `${sel?.i === i ? 'sel' : ''} ${canPlay(S, u, r) ? 'no' : ''} ${keep[cur] === i ? 'kept' : ''}` })).join('')}</div>
-    <div class="foot">${team}<span class="pa" title="Points d’action">${u.down ? 'À terre : 1 carte par manche' : `${Array.from({ length: Math.max(3, u.pa) }, (_, i) => `<i class="${i < u.pa ? 'on' : ''}"></i>`).join('')} ${u.pa} PA`}</span>${u.plates ? `<span class="pl">${icon('shard')}${u.plates}</span>` : ''}${glas}<button class="quiet" data-do="piles">Pioche ${u.drawn}</button><span class="grow"></span>
+    <div class="foot">${team}<span class="pa" title="Points d’action">${u.down ? 'À terre : 1 carte par manche' : `${Array.from({ length: Math.max(3, u.pa) }, (_, i) => `<i class="${i < u.pa ? 'on' : ''}"></i>`).join('')} ${u.pa} PA`}</span>${u.plates ? `<span class="pl">${icon('shard')}${u.plates}</span>` : ''}${res}<button class="quiet" data-do="piles">Pioche ${u.drawn}</button><span class="grow"></span>
     ${u.out ? '' : u.ready ? '<button data-do="unready">Je reprends</button>' : '<button class="main" data-do="ready">Finir ma manche</button>'}</div>`;
 }
 const g1 = (light) => (light > 0 ? '1 PA, 1 braise' : '2 PA');
@@ -233,7 +231,7 @@ function tagsFor(C) {
   for (const t of [...tags.querySelectorAll('[data-tag]')]) t.remove();
   tags.insertAdjacentHTML('beforeend', C.units.filter((u) => !u.out).map((u) => {
     if (u.hidden) return `<div class="tag foe lurk" data-tag="${u.id}"><span class="it">?</span></div>`;
-    const st = [u.guard && `<span class="s g">${icon('shield')}${u.guard}</span>`, u.fire && `<span class="s f">Feu ${u.fire}</span>`, u.rift && '<span class="s">Faille</span>', u.root && '<span class="s">Entravé</span>', u.plates && `<span class="s">${icon('shard')}${u.plates}</span>`, u.bonus && `<span class="s">+${u.bonus}</span>`, u.veil && '<span class="s">Caché</span>'].filter(Boolean).join('');
+    const st = [u.guard && `<span class="s g">${icon('shield')}${u.guard}</span>`, u.fire && `<span class="s f">Feu ${u.fire}</span>`, u.rift && '<span class="s">Faille</span>', u.root && '<span class="s">Entravé</span>', u.plates && `<span class="s">${icon('shard')}${u.plates}</span>`, u.bonus && `<span class="s">+${u.bonus}</span>`, u.mark && `<span class="s">Marqué +${u.mark}</span>`, u.veil && '<span class="s">Caché</span>', u.firm && '<span class="s">Inébranlable</span>', u.thorn && `<span class="s">Riposte ${u.thorn}</span>`, u.undying && '<span class="s">Tient bon</span>'].filter(Boolean).join('');
     const it = u.intent, tgt = it?.aim ? first(nameOf(it.aim)) : '';
     const why = u.side === 'hero' ? (hits[u.id] ? `<span class="in" title="Dégâts annoncés">−${hits[u.id]}</span>` : '') : it ? (it.act === 'none' ? '<span class="it">étourdi</span>' : `<span class="it ${it.hit || it.act === 'slam' ? 'hot' : ''}">${icon(ACTS[it.act])}${it.dmg || ''}${it.hit ? ` ${esc(tgt)}` : it.aim ? ` → ${esc(tgt)}` : ''}</span>`) : '<span class="it">?</span>';
     return `<div class="tag ${u.side} ${u.id === `h${cur}` ? 'me' : ''} ${u.dark ? 'dark' : ''} ${u.down ? 'down' : ''}" data-tag="${u.id}" data-max="${u.max}">${why}<span class="bar"><i style="width:${(100 * u.hp) / u.max}%"></i><b>${u.hp}</b></span>${st ? `<span class="sts">${st}</span>` : ''}</div>`;
@@ -251,7 +249,6 @@ stage.onFrame = () => {
 function choices() {
   const C = G()?.combat, u = C && ours(cur) && unit(C, `h${cur}`);
   if (!u || !sel || u.ready) return null;
-  if (sel.mode === 'bell') return { units: C.units.filter((x) => x.side === 'foe').map((x) => x.id) };
   const ref = u.hand[sel.i], S = sim();
   if (ref === undefined) return null;
   if (sel.mode === 'step') return { cells: steps(S, u) };
@@ -278,7 +275,7 @@ function clickBoard(x, y) {
   const at = (c) => C.units.find((u) => u.c === c && !u.out), c = choices();
   // Une petite figurine peut se cacher derrière une grande : on retient la première cible valide sous le doigt.
   const under = [...p.units.map((id) => unit(C, id)), at(p.cell)].filter(Boolean), u = (c?.units && under.find((x) => c.units.includes(x.id))) || under[0];
-  if (c?.units) { if (u && c.units.includes(u.id)) { if (sel.mode === 'bell') { act({ t: 'bell', h: cur, foe: u.id }); sel = null; return render(); } const ref = unit(C, `h${cur}`).hand[sel.i]; if (card(ref).to.then) { sel.to = u.id; return render(); } return useCard({ to: u.id }); } } else if (c?.cells) {
+  if (c?.units) { if (u && c.units.includes(u.id)) { const ref = unit(C, `h${cur}`).hand[sel.i]; if (card(ref).to.then) { sel.to = u.id; return render(); } return useCard({ to: u.id }); } } else if (c?.cells) {
     const cell = c.cells.includes(p.cell) ? p.cell : u && c.cells.includes(u.c) ? u.c : null;
     if (cell !== null) { if (sel.mode === 'step') { act({ t: 'step', h: cur, i: sel.i, cell }); dropCard(); return; } return useCard(sel.to ? { to: sel.to, cell } : { to: cell }); }
   }
@@ -419,7 +416,6 @@ const DO = {
   ready: () => { act({ t: 'ready', h: cur, keep: keep[cur] ?? null }); sel = null; }, unready: () => act({ t: 'ready', h: cur, v: false }),
   keep: () => { if (keep[cur] === sel.i) delete keep[cur]; else keep[cur] = sel.i; render(); },
   confirm: () => useCard({}), grab: () => act({ t: 'grab', h: cur }), exit: () => { act({ t: 'exit', h: cur }); sel = null; },
-  bell: () => { sel = sel?.mode === 'bell' ? null : { i: -1, mode: 'bell' }; render(); },
   piles: () => { const u = unit(G().combat, `h${cur}`); openBook(`<h2>Pioche</h2><p>Triée : l’ordre reste secret.</p>${deckHtml(u.draw)}<h2>Défausse</h2>${u.disc.length ? deckHtml(u.disc) : '<p>Vide.</p>'}`); },
 };
 function pickCard(i) {

@@ -1,7 +1,7 @@
 // La scène : le plateau, les figurines, la lanterne, et la mise en mouvement des événements.
 import * as THREE from '../vendor/three.js';
 import { BONE, DANGER, EMBER, Plate, VERDIGRIS, marker, scratch, shared } from './ink.js';
-import { figure, lantern, slab, taper } from './sculpt.js';
+import { figure, lantern, slab, prop } from './sculpt.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -18,7 +18,7 @@ export class Stage {
     this.plate = new Plate(this.renderer);
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(28, 1, 0.5, 80);
-    this.units = new Map(); this.candles = new Map(); this.marks = []; this.tweens = new Set();
+    this.units = new Map(); this.props = new Map(); this.marks = []; this.tweens = new Set();
     this.lampMesh = new THREE.Mesh(lantern(), scratch());
     this.scene.add(this.lampMesh);
     this.lamp = new THREE.Vector3(0, 1.1, 0);
@@ -52,11 +52,11 @@ export class Stage {
   }
   #clear() {
     for (const u of this.units.values()) this.scene.remove(u.mesh);
-    for (const m of this.candles.values()) this.scene.remove(m);
-    this.units.clear(); this.candles.clear(); this.mark({});
+    for (const m of this.props.values()) this.scene.remove(m);
+    this.units.clear(); this.props.clear(); this.mark({});
   }
   /** Accueil et exploration : les héros autour de la lanterne posée au sol. */
-  home(team = ['tancrede', 'maelle', 'isaure', 'anselme'], power = 1) {
+  home(team = ['brom', 'seraphine', 'vesper', 'nyra'], power = 1) {
     const key = `home:${team.join()}`;
     this.power = power;
     if (this.key === key) return;
@@ -108,9 +108,10 @@ export class Stage {
     }
     C.lit.forEach((v, c) => { this.maskTo[c] = v ? 1 : 0; });
     if (now) this.mask.fill(0);
-    const want = new Set(C.candles.map((x) => x.c));
-    for (const [c, m] of this.candles) if (!want.has(c)) { this.scene.remove(m); this.candles.delete(c); }
-    for (const c of want) if (!this.candles.has(c)) { const m = new THREE.Mesh(taper(), scratch()); m.position.copy(this.at(c)).add(new THREE.Vector3(0.3, 0, 0.3)); this.scene.add(m); this.candles.set(c, m); }
+    // Objets posés : cierges dans un coin de la case, pièges au sol, nuages au-dessus.
+    const want = new Map([[C.candles, 'taper', 0.3], [C.traps, 'jaws', 0], [C.clouds, 'fumes', 0]].flatMap(([l, kind, off]) => l.map((x) => [`${kind}${x.c}`, { kind, c: x.c, off }])));
+    for (const [id, m] of this.props) if (!want.has(id)) { this.scene.remove(m); this.props.delete(id); }
+    for (const [id, { kind, c, off }] of want) if (!this.props.has(id)) { const m = new THREE.Mesh(prop(kind), scratch()); m.position.copy(this.at(c)).add(new THREE.Vector3(off, 0, off)); this.scene.add(m); this.props.set(id, m); }
     this.lampOn = C.lantern.on; this.lampAt = C.lantern.at;
     this.lampMesh.material.uniforms.uShade.value = 0;
   }
@@ -205,9 +206,9 @@ export class Stage {
       case 'fall': if (k) { k.down = true; return this.#tween(380, (t) => { k.mesh.rotation.x = -smooth(t) * Math.PI / 2.15; k.mesh.position.y = smooth(t) * 0.16; }); } return;
       case 'lift': if (k) { k.down = false; return this.#tween(300, (t) => { k.mesh.rotation.x = -(1 - smooth(t)) * Math.PI / 2.15; k.mesh.position.y = (1 - t) * 0.16; }); } return;
       case 'spawn': { const u = C?.units.find((x) => x.id === e.id); if (!u) return; const n = this.#unit(u), g = n.mesh.material.uniforms; return this.#tween(320, (t) => { g.uFade.value = 1 - t; }); }
-      case 'blast': { this.shake = 0.45; const m = this.candles.get(e.c); if (m) { this.scene.remove(m); this.candles.delete(e.c); } this.flicker = 1.9; return wait(160); }
+      case 'trap': { this.shake = 0.3; const id = `jaws${e.c}`, m = this.props.get(id); if (m) { this.scene.remove(m); this.props.delete(id); } return wait(160 * this.pace); }
       case 'spend': this.flicker = 0.45; return;
-      case 'ember': case 'bell': this.flicker = 1.6; return;
+      case 'ember': this.flicker = 1.6; return;
       case 'leave': if (k) { await this.#tween(260, (t) => { f.uFade.value = t; }); this.scene.remove(k.mesh); this.units.delete(e.id); } return;
       case 'foes': return wait(180 * this.pace);
     }

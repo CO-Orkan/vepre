@@ -50,15 +50,25 @@ Ensuite : `npm test`, puis `npm run sim` pour vérifier l'équilibre.
 
 ## Mesures du prototype
 
-Deux profils d'automate encadrent un groupe humain : l'un calcule parfaitement la réponse des ennemis, l'autre ne l'anticipe pas. 120 expéditions par ligne.
+Deux profils d'automate encadrent un groupe humain : l'un calcule parfaitement la réponse des ennemis, l'autre ne l'anticipe pas. 560 expéditions par ligne pour le distrait ; 280, 168 et 84 pour le parfait.
 
-| Héros | Victoires, distrait | Victoires, parfait | Manches par combat |
+| Héros | Victoires, distrait | Victoires, parfait | Manches par combat normal |
 |---|---|---|---|
-| 2 | 58 % | 88 % | 2,8 à 4,3 |
-| 3 | 67 % | 89 % | 3,1 à 5,0 |
-| 4 | 63 % | 97 % | 3,4 à 5,3 |
+| 2 | 58 % | 91 % | 2,5 à 3,6 |
+| 3 | 49 % | 90 % | 2,9 à 4,1 |
+| 4 | 58 % | 90 % | 3,1 à 4,4 |
 
-Avec 120 parties, un écart de moins de 9 points environ n'est pas significatif. À surveiller : à deux, les équipes avec Maëlle gagnent moins (48 % en distrait, contre 55 à 68 % pour les autres héros).
+Victoires par héros, automate distrait, à 2, 3 et 4 :
+
+| Aldric | Nyra | Ezekiel | Seraphine | Brom | Morrigan | Silas | Vesper |
+|---|---|---|---|---|---|---|---|
+| 60, 40, 50 | 51, 46, 61 | 55, 48, 55 | 54, 53, 63 | 66, 43, 50 | 60, 58, 66 | 53, 50, 59 | 61, 52, 61 |
+
+Chaque chiffre a une marge d'environ 6 à 8 points. À surveiller : Aldric et Brom sont sous la moyenne à trois et à quatre avec l'automate distrait, mais pas avec le parfait (87 à 92 %). Cet automate n'accorde aucune valeur à la Garde, ce qui les défavorise. Seules de vraies parties trancheront.
+
+## Ajouter un héros
+
+Une entrée dans `HEROES` (avec `res` s'il a une ressource propre), dix cartes dans `CARDS`, une figurine dans `sculpt.js`. Son pouvoir se branche dans `combat.js`.
 
 ## Écarts avec le document de conception
 
@@ -69,7 +79,7 @@ Avec 120 parties, un écart de moins de 9 points environ n'est pas significatif.
 | Phase 2 de la Concierge | Un ennemi poussé dans n'importe quelle porte disparaît | Plus lisible |
 | Portes de la Concierge à deux héros | Une manche sur deux | Trop dur sinon |
 | Dégâts et vie des ennemis | Plus de dégâts, moins de vie | Combats plus courts et plus tendus |
-| Rescapé | Un héros libre au hasard, ou un inconnu de la même classe à quatre | Seulement quatre héros pour l'instant |
+| Rescapé | Un héros libre au hasard, pas encore celui d'une ancienne expédition | Le Registre arrive au jalon 7 |
 | Joueur lent | Pas de sablier | À décider après de vraies parties |
 | Héros à terre à la Remontée | On le relève, on ne le porte pas | Une règle de moins |
 | Passages secrets, marchand, version alternative des decks | Absents | Jalon 5 |

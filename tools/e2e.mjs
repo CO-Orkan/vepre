@@ -49,7 +49,7 @@ async function fight(p) {
     const m = botMove(S, M.me, true);
     if (!m) return null;
     const pos = (c) => (typeof c === 'string' ? stage.project(c, stage.height(c) * 0.55) : stage.project(c, 0));
-    return { m, to: m.to !== undefined ? pos(m.to) : m.foe ? pos(m.foe) : null, cell: m.cell !== undefined ? pos(m.cell) : null };
+    return { m, to: m.to !== undefined ? pos(m.to) : null, cell: m.cell !== undefined ? pos(m.cell) : null };
   });
   if (!a) return false;
   const { m } = a, tap = async (q) => p.locator(q).first().click({ timeout: 4000 }), at = async (q) => { await p.mouse.click(q.x, q.y); };
@@ -63,15 +63,15 @@ async function fight(p) {
       if (m.boost) await tap('[data-mode=boost]');
       if (a.to) { await at(a.to); if (a.cell) await at(await p.evaluate((c) => window.vepre.stage.project(c, 0), m.cell)); } else await tap('[data-do=confirm]');
     }
-  } else if (m.t === 'bell') { await tap('[data-do=bell]'); await at(a.to); } else if (m.t === 'lift') await tap(`[data-lift="${m.to}"]`); else if (m.t === 'grab') await tap('[data-do=grab]'); else if (m.t === 'exit') await tap('[data-do=exit]');
-  const ok = await p.waitForFunction((x) => { const g = window.vepre.state.game; return !g?.combat || JSON.stringify(g.combat) !== x; }, before, { timeout: 2500 }).catch(() => null);
+  } else if (m.t === 'lift') await tap(`[data-lift="${m.to}"]`); else if (m.t === 'grab') await tap('[data-do=grab]'); else if (m.t === 'exit') await tap('[data-do=exit]');
+  const ok = await p.waitForFunction((x) => { const g = window.vepre.state.game; return window.vepre.busy || !g?.combat || JSON.stringify(g.combat) !== x; }, before, { timeout: 2500 }).catch(() => null);
   if (!ok) { misses++; if (misses < 4) { say('geste sans effet', JSON.stringify(m)); await shot(p, `rate-${misses}`); } await p.keyboard.press('Escape'); if (misses % 3 === 0) await tap('[data-do=ready]').catch(() => {}); }
   return true;
 }
 let misses = 0;
 async function until(ps, done, ms) { const t = Date.now(); while (Date.now() - t < ms) { if (await done()) return true; let any = false; for (const [p, l] of ps) any = (await play(p, l)) || any; if (!any) await ps[0][0].waitForTimeout(40); } return false; }
-const solo = async (p, l) => {
-  await p.click('[value=solo]'); await p.click('[data-lock=tancrede]'); await p.click('[data-lock=anselme]'); await p.waitForTimeout(500); await shot(p, `${l}-salon`);
+const solo = async (p, l, duo = ['ezekiel', 'morrigan']) => {
+  await p.click('[value=solo]'); for (const h of duo) await p.click(`[data-lock=${h}]`); await p.waitForTimeout(500); await shot(p, `${l}-salon`);
   await p.click('[data-do=start]'); await p.waitForSelector('.map'); let fights = 0;
   const end = await until([[p, l]], async () => (await state(p)).phase === 'end', 75000);
   const s = await state(p); check(end || s.phase, `expédition jouée par clics jusqu'à : ${s.kind ?? s.phase}, ${misses} gestes sans effet`); check(misses < 6, 'les clics tombent juste');
@@ -79,12 +79,12 @@ const solo = async (p, l) => {
 };
 const scenarios = {
   solo: async () => { const p = await player('Ana'); await shot(p, 'solo-accueil'); await solo(p, 'solo'); },
-  solomobile: async () => { const p = await player('Ana', { width: 390, height: 844 }, true); await shot(p, 'tel-accueil'); await solo(p, 'tel'); },
+  solomobile: async () => { const p = await player('Ana', { width: 390, height: 844 }, true); await shot(p, 'tel-accueil'); await solo(p, 'tel', ['vesper', 'silas']); },
   async quatre() {
     const size = { width: 1000, height: 700 }, a = await player('Ana', size); await a.click('[value=create]'); const code = (await a.locator('.code b').textContent({ timeout: 25000 })).trim();
     const rest = await Promise.all([['Bastien', size], ['Cleo', { width: 390, height: 844 }, true], ['Dan', size]].map(async (o) => { const p = await player(...o); await p.fill('[name=code]', code); await p.click('[value=join]'); await p.waitForSelector('.crew'); return p; }));
     const all = [a, ...rest]; await a.waitForSelector('.crew li:nth-child(4)', { timeout: 30000 });
-    for (const [i, h] of ['tancrede', 'maelle', 'isaure', 'anselme'].entries()) { await all[i].click(`[data-lock=${h}]`); await all[i].waitForSelector('.hero.mine'); } await shot(a, 'quatre-salon');
+    for (const [i, h] of ['aldric', 'seraphine', 'nyra', 'brom'].entries()) { await all[i].click(`[data-lock=${h}]`); await all[i].waitForSelector('.hero.mine'); } await shot(a, 'quatre-salon');
     await a.click('[data-do=start]:not([disabled])'); const ps = all.map((p, i) => [p, `quatre-${i}`]);
     const ok = await until(ps, async () => { const s = await state(a); return s.kind && s.round >= 3; }, 60000); check(ok, 'quatre joueurs atteignent la 3e manche d’un combat'); check(misses < 4, `${misses} gestes sans effet`);
     await a.waitForTimeout(500); const views = await Promise.all(all.map((p) => p.evaluate(() => JSON.stringify(window.vepre.state.game.combat?.units.map((u) => [u.id, u.c, u.hp]))))); check(new Set(views).size === 1, 'même plateau chez les quatre'); await shot(a, 'quatre-fin'); await shot(rest[1], 'quatre-tel');
@@ -92,13 +92,13 @@ const scenarios = {
   async duo() {
     const a = await player('Ana'); await a.click('[value=create]'); const code = (await a.locator('.code b').textContent({ timeout: 25000 })).trim();
     const c = await player('Bastien', { width: 390, height: 844 }, true); await c.fill('[name=code]', code.toLowerCase()); await c.click('[value=join]'); await a.waitForSelector('.crew li:nth-child(2)', { timeout: 30000 });
-    await c.click('[data-want=isaure]'); await a.waitForSelector('.hero .who:has-text("Bastien")'); await a.click('[data-lock=isaure]'); await a.waitForSelector('.signs'); await shot(a, 'duo-duel');
+    await c.click('[data-want=nyra]'); await a.waitForSelector('.hero .who:has-text("Bastien")'); await a.click('[data-lock=nyra]'); await a.waitForSelector('.signs'); await shot(a, 'duo-duel');
     await a.click('[data-sign=pierre]'); await c.click('[data-sign=ciseaux]'); await a.waitForSelector('.duel .win'); await shot(c, 'duo-duel-fin'); await a.waitForSelector('.duel', { state: 'detached' });
-    check((await a.locator('.hero.mine h3').textContent()) === 'Isaure Vane', 'le duel donne Isaure à Ana'); await c.click('[data-lock=maelle]'); await a.click('[data-do=start]:not([disabled])'); await c.waitForSelector('.map'); check(true, 'les deux joueurs sont partis');
+    check((await a.locator('.hero.mine h3').textContent()) === 'Nyra', 'le duel donne Nyra à Ana'); await c.click('[data-lock=seraphine]'); await a.click('[data-do=start]:not([disabled])'); await c.waitForSelector('.map'); check(true, 'les deux joueurs sont partis');
     await until([[a, 'duo'], [c, 'duo-tel']], async () => (await state(a)).phase === 'combat' && (await state(a)).round >= 2, 30000);
     for (const [p, who] of [[c, 'invité'], [a, 'hôte']]) {
-      await a.waitForFunction(() => !window.vepre.busy); const hand = () => p.evaluate(() => JSON.stringify([window.vepre.state?.game?.combat?.round, window.vepre.state?.game?.heroes.map((h) => h.hp), window.vepre.state?.game?.combat?.units.find((u) => u.hand)?.hand])); const was = await hand();
-      await p.reload(); if (who === 'hôte') { /* l'hôte retrouve sa table par son lien */ } await p.fill('[name=name]', who === 'hôte' ? 'Ana' : 'Bastien'); await p.click('[value=join]'); await p.waitForFunction(() => window.vepre.state?.game && !window.vepre.busy, null, { timeout: 45000 }); check((await hand()) === was, `${who} rechargé : même partie, même main`);
+      for (const q of [a, c]) await q.waitForFunction(() => !window.vepre.busy); await a.waitForTimeout(300); for (const q of [a, c]) await q.waitForFunction(() => !window.vepre.busy); const hand = () => p.evaluate(() => JSON.stringify([window.vepre.state?.game?.combat?.round, window.vepre.state?.game?.heroes.map((h) => h.hp), window.vepre.state?.game?.combat?.units.find((u) => u.hand)?.hand])); const was = await hand();
+      await p.reload(); if (who === 'hôte') { /* l'hôte retrouve sa table par son lien */ } await p.fill('[name=name]', who === 'hôte' ? 'Ana' : 'Bastien'); await p.click('[value=join]'); await p.waitForFunction(() => window.vepre.state?.game && !window.vepre.busy, null, { timeout: 45000 }); const now = await hand(), host = await a.evaluate(() => JSON.stringify(window.vepre.state?.game?.heroes.map((h) => h.hp))); check(now === was, `${who} rechargé : même partie, même main`); if (now !== was) say('avant', was, 'après', now, 'chez l’hôte', host);
       await a.waitForFunction(() => window.vepre.state?.seats.every((s) => s.online), null, { timeout: 45000 });
     }
     const r0 = (await state(a)); await until([[a, 'duo'], [c, 'duo-tel']], async () => { const s = await state(a); return s.phase !== 'combat' || s.round > r0.round; }, 25000); const s = await state(a); check(s.phase !== 'combat' || s.round > r0.round, 'la partie continue après les deux rechargements');

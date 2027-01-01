@@ -19,8 +19,8 @@ test('pierre-feuille-ciseaux : deux signes éliminent, un ou trois font rejouer'
 
 test('duel : secret, rejoué à égalité, le perdant gagne une Rancune', async () => {
   const { room, conns: [a, b] } = table(['Ana', 'Bob']);
-  room.handle(b, { t: 'want', cls: 'isaure' });
-  room.handle(a, { t: 'lock', cls: 'isaure' });
+  room.handle(b, { t: 'want', cls: 'nyra' });
+  room.handle(a, { t: 'lock', cls: 'nyra' });
   assert.ok(a.state.duel);
   room.handle(a, { t: 'sign', v: 'pierre' });
   assert.equal(b.state.duel.mine, null); assert.equal(b.state.duel.shown, null); assert.deepEqual(b.state.duel.chosen, [0]);
@@ -30,31 +30,31 @@ test('duel : secret, rejoué à égalité, le perdant gagne une Rancune', async 
   room.handle(a, { t: 'sign', v: 'pierre' }); room.handle(b, { t: 'sign', v: 'feuille' });
   assert.equal(a.state.duel.winner, 1);
   await wait(12);
-  assert.equal(a.state.duel, null); assert.deepEqual(a.state.seats[1].locks, ['isaure']); assert.equal(a.state.seats[0].grudge, 1);
-  room.handle(a, { t: 'lock', cls: 'isaure' });
+  assert.equal(a.state.duel, null); assert.deepEqual(a.state.seats[1].locks, ['nyra']); assert.equal(a.state.seats[0].grudge, 1);
+  room.handle(a, { t: 'lock', cls: 'nyra' });
   assert.match(a.error, /part déjà/);
   room.close();
 });
 
 test('duel : un joueur qui ne répond pas joue au hasard', async () => {
   const { room, conns: [a, b] } = table(['Ana', 'Bob']);
-  room.handle(b, { t: 'want', cls: 'maelle' }); room.handle(a, { t: 'lock', cls: 'maelle' });
+  room.handle(b, { t: 'want', cls: 'seraphine' }); room.handle(a, { t: 'lock', cls: 'seraphine' });
   for (let i = 0; i < 60 && room.duel; i++) await wait(15);
-  assert.equal(room.duel, null); assert.equal(room.seats.filter((s) => s.locks[0] === 'maelle').length, 1);
+  assert.equal(room.duel, null); assert.equal(room.seats.filter((s) => s.locks[0] === 'seraphine').length, 1);
   room.close();
 });
 
 test('départ : règles du salon, seul avec deux héros', () => {
   const { room, conns: [a] } = table(['Ana']);
-  room.handle(a, { t: 'lock', cls: 'tancrede' }); room.handle(a, { t: 'start' });
+  room.handle(a, { t: 'lock', cls: 'aldric' }); room.handle(a, { t: 'start' });
   assert.match(a.error, /deux héros/);
-  room.handle(a, { t: 'lock', cls: 'anselme' }); room.handle(a, { t: 'start' });
+  room.handle(a, { t: 'lock', cls: 'morrigan' }); room.handle(a, { t: 'start' });
   assert.equal(a.state.game.heroes.length, 2); assert.equal(a.state.game.solo, true);
 });
 
 test('reconnexion, reprise par l’automate, sauvegarde de l’hôte', async () => {
   const { room, conns: [a, b] } = table(['Ana', 'Bob']);
-  room.handle(a, { t: 'lock', cls: 'tancrede' }); room.handle(b, { t: 'lock', cls: 'maelle' }); room.handle(b, { t: 'start' });
+  room.handle(a, { t: 'lock', cls: 'aldric' }); room.handle(b, { t: 'lock', cls: 'seraphine' }); room.handle(b, { t: 'start' });
   assert.match(b.error, /hôte/);
   room.handle(a, { t: 'start' });
   room.disconnect(b);

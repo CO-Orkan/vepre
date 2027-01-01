@@ -15,13 +15,14 @@ function score(S, careless) {
   if (C.over === 'won') v += 60;
   v += S.light * 2.6 - S.shadow * 0.4;
   const foes = foesOf(C), climb = C.kind === 'ascent';
-  for (const f of foes) { const F = FOES[f.type]; v -= climb ? 0.3 * f.hp : (f.hp * (F.boss ? 1.4 : 1) + 4 + F.dmg + (f.fed ? 3 : 0)) * (0.9 + C.round * 0.15); v += Math.min(f.fire, 4) * 0.8 + (f.rift ? 1 : 0); }
+  for (const f of foes) { const F = FOES[f.type]; v -= climb ? 0.3 * f.hp : (f.hp * (F.boss ? 1.4 : 1) + 4 + F.dmg + (f.fed ? 3 : 0)) * (0.9 + C.round * 0.15); v += Math.min(f.fire, 4) * 0.8 + (f.rift ? 1 : 0) + f.mark * 1.5 + Math.min(f.hp, C.clouds.reduce((s, k) => s + (dist(C, k.c, f.c) <= 1 ? k.n * k.left : 0), 0)) * 0.6; }
+  v += Math.min(4, C.traps.length) * 2.5;
   for (const u of C.units) {
     if (u.side !== 'hero') continue;
     if (S.heroes[u.h].dead) { v -= 90; continue; }
     if (u.out) { v += 30 + u.hp * 0.5; continue; }
     if (u.down) { v -= 32; continue; }
-    v += Math.min(u.hp, 10) * 1.5 + Math.max(0, u.hp - 10) * 0.9 + u.plates;
+    v += Math.min(u.hp, 10) * 1.5 + Math.max(0, u.hp - 10) * 0.9 + u.plates + u.res * 0.7 + Math.min(u.bonus, 8) * 0.5;
     if (climb) v -= 5 * Math.min(...C.exit.map((c) => dist(C, c, u.c)));
     else if (foes.length) v -= 0.5 * Math.min(...foes.map((f) => dist(C, f.c, u.c)));
   }
@@ -49,7 +50,6 @@ function options(S, me) {
     for (const cell of steps(S, me)) out.push({ t: 'step', i, cell });
   }
   if (!me.down) {
-    if (C.bell && me.cls === 'maelle') for (const f of foesOf(C)) out.push({ t: 'bell', foe: f.id });
     if (!C.lantern.on && me.pa > 0 && dist(C, C.lantern.at, me.c) <= 1) out.push({ t: 'grab' });
     for (const u of C.units) if (u.down && !u.out && dist(C, u.c, me.c) <= 1 && me.pa >= (S.light ? 1 : 2)) out.push({ t: 'lift', to: u.id });
     if (C.kind === 'ascent' && C.exit.includes(me.c)) out.push({ t: 'exit' });
