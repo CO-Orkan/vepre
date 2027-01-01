@@ -26,6 +26,10 @@ test('contenu : decks, textes et plans cohérents', () => {
   for (const p of [...PLANS, BOSS_PLAN]) { assert.ok(p.every((r) => r.length === 7)); assert.equal([...p.join('')].filter((k) => k === 'h').length, 4); }
 });
 
+test('Séraphine part avec au moins trois cartes qui posent un cierge', () => {
+  assert.ok(starter('seraphine').filter((c) => ['lumiere', 'sanctuaire', 'benediction', 'procession'].includes(c) && /cierge/i.test(CARDS[c].text)).length >= 3);
+});
+
 test('étages : reliés, un de chaque salle utile, bivouac obligatoire avant le gardien', () => {
   for (let seed = 0; seed < 400; seed++) {
     const f = makeFloor({ rng: seed }), by = (t) => f.rooms.filter((r) => r.type === t);

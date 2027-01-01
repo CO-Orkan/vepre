@@ -79,6 +79,20 @@ export class Fx {
   sigil(p, name, color, s = 1) { const path = new Path2D(shape(name)); return this.#add(720, (g, t) => { const k = (0.55 + 0.45 * out(Math.min(1, t * 3))) * 2.9 * s; g.translate(p.x, p.y - 26 * out(t)); g.scale(k, k); g.translate(-12, -12); g.globalAlpha = t < 0.6 ? 1 : (1 - t) / 0.4; g.shadowColor = color; g.shadowBlur = 18; for (const [w, c] of [[4, '#0b0a0d'], [1.5, color]]) { g.strokeStyle = c; g.lineWidth = w; g.stroke(path); } }); }
   motes(p, color, n = 14, s = 1) { const b = Array.from({ length: n }, () => ({ x: R(-30, 30) * s, y: R(-10, 30) * s, d: R(0, 0.4), r: R(1.5, 3.6) })); return this.#add(900, (g, t) => { g.fillStyle = color; g.shadowColor = color; g.shadowBlur = 9; for (const k of b) { const q = (t - k.d) / 0.6; if (q <= 0 || q >= 1) continue; g.globalAlpha = Math.sin(q * Math.PI); g.beginPath(); g.arc(p.x + k.x + Math.sin(q * 5 + k.x) * 5, p.y + k.y - 75 * s * q, k.r, 0, TAU); g.fill(); } }); }
 
+  // --- Attaques des ennemis
+  /** Un tireur ajuste : le trait se tend et tremble avant de partir. */
+  aim(a, b) { return this.#add(260, (g, t) => { const q = out(Math.min(1, t * 1.6)); g.strokeStyle = BLOOD; g.globalAlpha = 0.35 + 0.5 * Math.abs(Math.sin(t * 16)); g.lineWidth = 1.6; g.setLineDash([9, 7]); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(a.x + (b.x - a.x) * q, a.y + (b.y - a.y) * q); g.stroke(); g.setLineDash([]); g.globalAlpha = t; g.lineWidth = 2; g.beginPath(); g.arc(b.x, b.y, 34 - 20 * t, 0, TAU); g.stroke(); }); }
+  /** Coup de masse : une entaille verticale, l'onde et la poussière. */
+  crush(p, foot, s = 1) { this.slash({ x: p.x, y: p.y - 10 * s }, BLOOD, 1.3 * s, 1.5); this.wave(foot, BONE, 120 * s, 420); this.sparks(foot, '#a99c80', 16, { s: 0.9 * s, up: 150, wide: Math.PI, from: -Math.PI / 2 }); }
+  /** Le trousseau de la Concierge s'abat : la clé tombe, puis frappe le sol. */
+  async keyfall(p, s = 1, delay = 0) {
+    const path = new Path2D(shape('key'));
+    await this.#add(230, (g, t) => { const q = t * t, k = (5.2 - 1.6 * q) * s; g.translate(p.x, p.y - 210 * s * (1 - q)); g.rotate(0.9 - 0.2 * q); g.scale(k, k); g.translate(-20, -20); g.globalAlpha = Math.min(1, t * 3); g.shadowColor = BLOOD; g.shadowBlur = 16; for (const [w, c] of [[4.4, '#0b0a0d'], [1.8, BONE]]) { g.strokeStyle = c; g.lineWidth = w; g.stroke(path); } }, delay);
+    this.wave(p, BLOOD, 95 * s, 420); this.sparks(p, BONE, 12, { s: 0.9 * s, up: 130, wide: Math.PI, from: -Math.PI / 2 });
+  }
+  /** Ce qui vit dans le noir ouvre les yeux. */
+  eyes(p, s = 1) { return this.#add(520, (g, t) => { const o = Math.sin(t * Math.PI); g.fillStyle = BLOOD; g.shadowColor = BLOOD; g.shadowBlur = 16; for (const d of [-1, 1]) { g.beginPath(); g.ellipse(p.x + d * 11 * s, p.y - 26 * s, 6.5 * s, 4 * s * o + 0.2, d * 0.25, 0, TAU); g.fill(); } }); }
+
   /** Ce qui part du lanceur. `a`, `b` : torse du lanceur et de la cible ; `near` : au contact. */
   async cast(K, { a, b, foot, near, s, boost }) {
     const st = styleOf(K), c = boost ? FIRE : COLOR[st];
@@ -97,7 +111,7 @@ export class Fx {
   }
   /** Ce que fait un coup en arrivant. */
   impact(st, p, n, s = 1) {
-    if (st === 'claw') this.claws(p, s); else if (st === 'fire') this.flames({ x: p.x, y: p.y + 18 * s }, 14, s); else if (st === 'dark' || st === 'shadow') this.smoke(p, COLOR[st], 0.7 * s); else if (st === 'brew') this.wave({ x: p.x, y: p.y + 30 * s }, COLOR.brew, 70 * s, 360);
-    this.sparks(p, st === 'claw' ? BLOOD : COLOR[st] ?? BONE, Math.min(26, 7 + n * 2), { s: s * Math.min(1.5, 0.75 + n * 0.06), up: 60 });
+    if (st === 'claw') this.claws(p, s); else if (st === 'bite') this.smoke(p, BLOOD, 0.6 * s); else if (st === 'crush') this.wave({ x: p.x, y: p.y + 30 * s }, BLOOD, 80 * s, 320); else if (st === 'fire') this.flames({ x: p.x, y: p.y + 18 * s }, 14, s); else if (st === 'dark' || st === 'shadow') this.smoke(p, COLOR[st], 0.7 * s); else if (st === 'brew') this.wave({ x: p.x, y: p.y + 30 * s }, COLOR.brew, 70 * s, 360);
+    this.sparks(p, ['claw', 'crush', 'bite', 'quarrel'].includes(st) ? BLOOD : COLOR[st] ?? BONE, Math.min(26, 7 + n * 2), { s: s * Math.min(1.5, 0.75 + n * 0.06), up: 60 });
   }
 }

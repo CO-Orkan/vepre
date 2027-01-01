@@ -86,20 +86,44 @@ async function throwCard(e, K) {
   }
   await Promise.race([fx.cast(K, { a: caster, b: e.to === null ? null : b, foot: stage.project(e.id, 0), near, s, boost: e.boost }), wait(900)]);
 }
+/** Chaque ennemi frappe à sa façon. Rend la main au moment où le coup porte. */
+const FOE_STYLE = { rampant: 'claw', veilleur: 'crush', mouchette: 'bite', arbaletrier: 'quarrel', concierge: 'crush' };
+let foeStyle = 'claw', trapped = null, thief = null; // style de l'attaque en cours ; unité prise dans un piège
+const unitOf = (id, C) => (C && unit(C, id)) ?? (G()?.combat && unit(G().combat, id));
+async function foeStrike(e, C) {
+  const type = unitOf(e.id, C)?.type, a = chest(e.id), b = chest(e.to), s = scaleOf(e.to), blow = { ...e, type };
+  fx.pace = stage.pace; foeStyle = FOE_STYLE[type] ?? 'claw';
+  fx.eyes({ x: a.x, y: a.y - 8 * s }, s);
+  if (e.act === 'shoot') { await fx.aim(a, b); sound('arrow'); stage.play(blow, C); await fx.arrow(a, b, '#ffa3b1'); return; }
+  if (type === 'rampant' || type === 'mouchette') sound('leap'); else if (type) sound('heave');
+  if (e.act === 'snuff') thief = e.id;
+  await stage.play(blow, C);
+  if (type === 'veilleur') fx.crush(b, stage.project(e.to, 0), s);
+  if (type === 'concierge') { fx.sigil({ x: b.x, y: b.y - 20 * s }, 'key', '#ff6079', 1.3 * s); fx.slash(b, '#ff6079', 1.5 * s, 0.5); fx.slash(b, '#f1e7d0', 1.2 * s, 0.8, 60); }
+}
 /** Les braises dépensées volent de la lanterne à la réserve du donjon. */
 function feed(n) {
   const a = middle($('.lamp .pic')), b = middle($('.dread .drops'));
+  // Volée par une Mouchette : la braise passe d'abord par elle.
+  if (a && b && thief && stage.units.has(thief)) { const m = chest(thief); thief = null; fx.orb(a, m, '#ff8b3d', { arc: 60, r: 8, ms: 380 }).then(() => fx.orb(m, b, '#ff8b3d', { arc: -40, r: 6, ms: 480 })).then(() => fx.sparks(b, '#a5efdb', 9, { s: 0.5 })); return; }
   if (a && b) for (let i = 0; i < Math.min(n, 4); i++) setTimeout(() => fx.orb(a, b, '#ff8b3d', { arc: -40, r: 7, ms: 620 }).then(() => fx.sparks(b, '#a5efdb', 9, { s: 0.5 })), i * 110);
 }
+/** Dégâts sans auteur : piège, feu qui couve, nuage, ou sang versé par le héros lui-même. */
+function blameless(e, C) { if (trapped !== null) { trapped = null; return 'steel'; } const u = G()?.combat && unit(G().combat, e.id); return u?.fire || unitOf(e.id, C)?.fire ? 'fire' : e.id[0] === 'h' ? 'dark' : 'brew'; }
 async function animate(e, C) {
-  const names = { spend: 'spend', ember: 'ember', die: 'die', fall: 'fall', death: 'lost', foes: 'foes', slam: 'slam', trap: 'trap', guard: 'guard', heal: 'heal', scheme: 'scheme', enter: 'door', round: 'round' };
+  const names = { spend: 'spend', ember: 'ember', die: 'die', fall: 'fall', death: 'lost', foes: 'foes', trap: 'trap', guard: 'guard', heal: 'heal', scheme: 'scheme', enter: 'door', round: 'round' };
   if (names[e.t]) sound(names[e.t]);
   if (e.t === 'play') { sound(e.boost ? 'boost' : 'card'); if (fx.calm.matches && !ours(Number(e.id.slice(1)))) float(e.id, `${card(e.card).name}${e.boost ? ', embrasé' : ''}`, 'word'); else if (e.relay) float(e.id, 'Relais !', 'word'); }
   if (e.t === 'play' && stage.mode === 'board') await throwCard(e, card(e.card));
   if (e.t === 'spend') feed(e.n);
+  if (e.t === 'foes') { foeStyle = 'claw'; if (!fx.calm.matches) { const d = document.createElement('div'); d.className = 'omen'; d.innerHTML = '<span>Le donjon frappe</span>'; document.body.append(d); setTimeout(() => d.remove(), 950); } }
+  if (e.t === 'round' || e.t === 'play') { foeStyle = 'claw'; thief = null; }
+  if (e.t === 'trap') trapped = e.c;
+  if (e.t === 'strike' && stage.mode === 'board') return foeStrike(e, C);
+  if (e.t === 'slam' && stage.mode === 'board') { foeStyle = 'crush'; fx.pace = stage.pace; setTimeout(() => sound('slam'), fx.calm.matches ? 0 : 210 * stage.pace); const s = scaleOf(e.id), cells = e.cells.filter((c) => !G()?.combat?.walls.includes(c)); await Promise.race([Promise.all(cells.map((c, i) => fx.keyfall(stage.project(c, 0), 0.75 * s, i * 28))), wait(900)]); }
   if (e.id && stage.mode === 'board' && stage.units.has(e.id)) {
     const s = scaleOf(e.id), p = chest(e.id);
-    if (e.t === 'hit') { if (e.n) fx.impact(!e.by ? 'fire' : e.by[0] === 'h' ? style : 'claw', p, e.n, s); else fx.sigil(p, 'shield', '#f1e7d0', s); if (e.plate) fx.sparks(p, '#fffaf0', 18, { s, up: 90 }); }
+    if (e.t === 'hit') { if (e.n) fx.impact(!e.by ? blameless(e, C) : e.by[0] === 'h' ? style : foeStyle, p, e.n, s); else fx.sigil(p, 'shield', '#f1e7d0', s); if (e.plate) fx.sparks(p, '#fffaf0', 18, { s, up: 90 }); }
     if (e.t === 'guard') fx.sigil(p, 'shield', '#a5efdb', s);
     if (e.t === 'heal' || e.t === 'lift') fx.motes(p, '#c9f5e9', 18, s);
     if (e.t === 'burn') fx.flames(stage.project(e.id, 0.1), 12, s);
@@ -112,6 +136,7 @@ async function animate(e, C) {
   if (e.t === 'note') float(e.id, e.text, 'word');
   if (e.t === 'dark') float(e.id, 'L’obscurité mord', 'dmg');
   if (e.t === 'spawn') sound('door');
+  if (e.t === 'dark' && stage.mode === 'board') fx.smoke(chest(e.id), '#ff6079', scaleOf(e.id));
   if (e.t === 'phase') toast(e.text, 'bad');
   if (e.t === 'scheme') scenes.push({ kind: 'tale', dark: true, title: SCHEMES[e.id].name, text: `Le donjon dépense ${SCHEMES[e.id].cost} ombres. ${SCHEMES[e.id].text}` });
   if (e.t === 'fall') toast(`${first(nameOf(e.id))} est à terre.`, 'bad');
@@ -638,5 +663,5 @@ addEventListener('keydown', (ev) => {
   else if (ev.key === 'Escape') { if (sel) sel = null; else fxOpen = null; render(); } else if (sel && ev.key === 'm') $('[data-mode=step]:not([disabled])')?.click(); else if (sel && ev.key === 'e') $('[data-mode=boost]:not([disabled])')?.click();
 });
 for (const c of Object.keys(HEROES)) new Image().src = `art/h-${c}.webp`; // prêts avant le premier écran de jeu
-window.vepre = { stage, get state() { return M; }, get busy() { return busy || queue.length > 0; } }; // pour les essais automatiques
+window.vepre = { stage, demo: (e) => animate(e, G().combat), get state() { return M; }, get busy() { return busy || queue.length > 0; } }; // pour les essais automatiques
 home();

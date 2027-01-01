@@ -229,16 +229,18 @@ Dernière de son ordre. Elle prie encore, mais sur le ton qu’on prend pour ré
 
 | Carte | PA | Rareté | Effet |
 |---|---|---|---|
-| Châtiment sacré ×2 | 1 | départ | 3 dégâts, portée 3. Embrasé : 6 dégâts. |
-| Lumière protectrice | 1 | départ | 4 Garde à un héros à 3 cases, et un cierge à ses pieds. Embrasé : le cierge éclaire à 2 cases. |
+| Châtiment sacré | 1 | départ | 3 dégâts, portée 3. Embrasé : 6 dégâts. |
+| Lumière protectrice ×2 | 1 | départ | 4 Garde à un héros à 3 cases, et un cierge à ses pieds. Embrasé : le cierge éclaire à 2 cases. |
 | Grâce salvatrice | 1 | départ | Rend 5 points de vie à un héros à 3 cases et retire une Blessure de sa main. Une fois par combat. |
-| Bénédiction | 1 | départ | Un allié à 3 cases gagne 2 Garde, et +4 à sa prochaine attaque. Relais : il pioche 1 carte. |
+| Bénédiction | 1 | commune | Un allié à 3 cases gagne 2 Garde, et +4 à sa prochaine attaque. Relais : il pioche 1 carte. |
 | Dernier espoir | 2 | départ | Relève l’allié à terre le plus proche avec 8 points de vie, sans braise. Si tous sont debout : 3 Garde à chacun. Une fois par combat. |
-| Sanctuaire | 1 | commune | Pose à 3 cases un cierge qui éclaire à 2 cases. 3 dégâts aux ennemis voisins du cierge. |
+| Sanctuaire | 1 | départ | Pose à 3 cases un cierge qui éclaire à 2 cases. 3 dégâts aux ennemis voisins du cierge. |
 | Veillée | 2 | commune | Chaque héros éclairé gagne 5 Garde et 1 point de vie. |
 | Procession | 1 | rare | Chaque cierge inflige 4 dégâts aux ennemis à 1 case. |
 | Absolution | 2 | épique | Rend 5 points de vie à chaque héros éclairé. Une fois par combat. |
 | Cierge pascal | 3 | légendaire | Tout le plateau est éclairé pour le combat. 3 dégâts à tous les ennemis. |
+
+Trois cartes de départ posent un cierge (*Lumière protectrice* ×2, *Sanctuaire*) : elle en pioche au moins une dans sa première main neuf fois sur dix.
 
 **Spécialisations :** Cierges partout et Procession, ou soutien pur avec Veillée et Absolution.
 

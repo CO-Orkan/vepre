@@ -260,9 +260,19 @@ export class Stage {
       case 'strike': {
         const o = this.units.get(e.to);
         if (!k || !o) return;
-        const a = k.mesh.position.clone(), d = o.mesh.position.clone().sub(a); k.turn = Math.atan2(d.x, d.z); d.normalize().multiplyScalar(e.act === 'shoot' ? -0.18 : 0.42);
-        await this.#tween(230, (t) => k.mesh.position.copy(a).addScaledVector(d, t < 0.6 ? -0.35 * smooth(t / 0.6) : -0.35 + 1.35 * ((t - 0.6) / 0.4)));
-        this.#tween(200, (t) => k.mesh.position.copy(a).addScaledVector(d, 1 - smooth(t)));
+        const a = k.mesh.position.clone(), d = o.mesh.position.clone().sub(a), P = k.mesh.position, side = new THREE.Vector3(-d.z, 0, d.x).normalize(), far = d.length(); k.turn = Math.atan2(d.x, d.z); d.normalize();
+        const at = (f, y = 0, w = 0) => { P.copy(a).addScaledVector(d, f).addScaledVector(side, w); P.y = a.y + y; }, back = (ms, f) => this.#tween(ms, (t) => at(f * (1 - smooth(t))));
+        if (e.act === 'shoot') { await this.#tween(70, (t) => at(-0.24 * t)); back(260, -0.24); return; } // recul de l'arbalète
+        if (e.type === 'rampant') { // se ramasse, bondit, retombe chez lui
+          const reach = Math.max(0.3, far - 0.45);
+          await this.#tween(130, (t) => at(-0.22 * smooth(t))); await this.#tween(210, (t) => at(-0.22 + (reach + 0.22) * t, Math.sin(t * Math.PI) * 0.75));
+          this.#tween(260, (t) => at(reach * (1 - t), Math.sin(t * Math.PI) * 0.35)); return;
+        }
+        if (e.type === 'veilleur' || e.type === 'concierge') { // lent à lever, lourd à tomber
+          await this.#tween(290, (t) => at(-0.2 * smooth(t), 0.3 * smooth(t))); await this.#tween(95, (t) => at(-0.2 + 0.72 * t, 0.3 * (1 - t))); this.shake = 0.4; back(320, 0.52); return;
+        }
+        if (e.type === 'mouchette') { await this.#tween(240, (t) => at(0.6 * t, 0.12 * Math.abs(Math.sin(t * 9)), 0.24 * Math.sin(t * Math.PI * 3) * (1 - t))); back(170, 0.6); return; }
+        await this.#tween(230, (t) => at(t < 0.6 ? -0.15 * smooth(t / 0.6) : -0.15 + 0.57 * ((t - 0.6) / 0.4))); back(200, 0.42);
         return;
       }
       case 'slam': this.shake = 0.5; this.mark({ danger: e.cells }); return wait(260 * this.pace);

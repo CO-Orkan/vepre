@@ -101,6 +101,13 @@ Les explications sont dans `docs/js/glossary.js` (`LINES` pour Relais, Sournois,
 - `docs/js/fx.js` : toile 2D au-dessus du plateau. `styleOf` donne le style d'une carte (le feu d'abord, sinon celui du héros), `cast` ce qui part du lanceur, `impact` ce qui arrive sur la cible.
 - `throwCard` (`main.js`) fait voler la carte : environ 0,5 s pour la sienne, 1 s pour celle d'un autre, le temps de la lire. Tout est sauté si le système demande moins d'animations.
 
+## Animations des ennemis
+
+- `foeStrike` (`main.js`) joue l'attaque selon le type d'ennemi (`FOE_STYLE`) : bond et griffes du Rampant, coup lourd du Veilleur, carreau de l'Arbalétrier, zigzag de la Mouchette, trousseau de clés de la Concierge. Le mouvement de la figurine est dans `scene.js` (`strike`), l'effet dans `fx.js`, le son dans `audio.js`.
+- Une braise volée par une Mouchette passe par elle avant de rejoindre la réserve du donjon.
+- L'événement `foes` affiche la bannière « Le donjon frappe ».
+- Pour rejouer une attaque depuis la console, en combat : `vepre.demo({ t: 'strike', id, to: 'h0', act: 'strike' })`.
+
 ## Images et musiques
 
 - `python tools/art.py` (Python, Pillow, numpy) découpe `assets/` vers `docs/art/`. L'ordre des cases est dans `CARDS`, en tête du script.

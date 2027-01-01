@@ -16,7 +16,7 @@ export const HEROES = {
   seraphine: { name: 'Seraphine', title: 'la Dévote', hp: 21, roles: ['Soutenir', 'Frapper'],
     line: 'Dernière de son ordre. Elle prie encore, mais sur le ton qu’on prend pour réclamer une dette.',
     power: 'Cierges', powerText: 'Ses cierges, 3 au plus, éclairent le plateau. Au début de chaque manche, chaque héros à 1 case d’un cierge gagne 2 Garde.',
-    deck: ['chatiment', 'chatiment', 'lumiere', 'grace', 'benediction', 'espoir'] },
+    deck: ['lumiere', 'lumiere', 'sanctuaire', 'chatiment', 'grace', 'espoir'] },
   brom: { name: 'Brom', title: 'le Briseur', hp: 25, roles: ['Frapper', 'Encaisser'], res: { name: 'Rage', icon: 'wound', start: 0, max: 3 },
     line: 'Il rit trop fort et partage tout, surtout les ennuis. Il ne compte pas ses blessures : il les nomme.',
     power: 'Rage', powerText: 'Chaque fois qu’il perd de la vie, il gagne 1 Rage, 3 au plus. Chaque Rage donne +1 dégât à ses attaques. Il en perd 1 par manche.',
