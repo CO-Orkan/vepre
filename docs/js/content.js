@@ -53,6 +53,13 @@ export const FOES = {
   basse: { name: 'La Basse', hp: 30, mv: 0, dmg: 4, range: 1, cost: 0, aim: 'near', act: 'strike', boss: true, voice: 'grondement', rule: 'Ne bouge pas, et frappe ce qui la touche quand elle ne chante pas. Chante le Grondement.' },
   tenor: { name: 'Le Ténor', hp: 30, mv: 0, dmg: 4, range: 1, cost: 0, aim: 'near', act: 'strike', boss: true, voice: 'appel', rule: 'Ne bouge pas, et frappe ce qui le touche quand il ne chante pas. Chante l’Appel.' },
   soprano: { name: 'La Soprano', hp: 30, mv: 0, dmg: 4, range: 1, cost: 0, aim: 'near', act: 'strike', boss: true, voice: 'cri', rule: 'Ne bouge pas, et frappe ce qui la touche quand elle ne chante pas. Chante le Cri.' },
+  // Étage 3, la Forge du couchant. `ash` : ne craint pas les cases brûlantes.
+  coulee: { name: 'Coulée', hp: 10, mv: 3, dmg: 5, range: 1, cost: 3, aim: 'near', act: 'strike', ash: true, rule: 'Attaque le héros le plus proche. Les cases qu’elle traverse, et celle où elle meurt, brûlent jusqu’à la fin de la manche suivante.' },
+  forgeur: { name: 'Forgeur', hp: 16, mv: 2, dmg: 5, range: 1, cost: 4, aim: 'near', act: 'strike', rule: 'Attaque le héros le plus proche. Chaque manche passée sans recevoir de dégâts lui donne +2 dégâts, jusqu’à +6. Le blesser remet tout à zéro.' },
+  aveugle: { name: 'Aveugle-né', hp: 9, mv: 4, dmg: 4, range: 1, cost: 3, aim: 'dark', act: 'strike', rule: 'Cherche d’abord un héros dans le noir, et lui fait deux fois plus mal. Sinon, attaque le plus proche.' },
+  chainier: { name: 'Chaînier', hp: 12, mv: 2, dmg: 4, range: 3, cost: 3, aim: 'near', act: 'bind', rule: 'Frappe à 3 cases, sans obstacle, et enchaîne sa cible à l’allié le plus proche. Tant qu’il vit, chacun subit aussi la moitié des dégâts que l’autre reçoit.' },
+  mineur: { name: 'Mineur de lumière', hp: 7, mv: 2, dmg: 3, range: 1, cost: 2, aim: 'near', act: 'stoke', rule: 'Reste à l’écart. À chaque manche, brûle 1 ombre du donjon pour donner 4 Garde aux autres ennemis. Sans ombre, ou seul, il attaque.' },
+  allumeur: { name: 'L’Allumeur', hp: 96, mv: 3, dmg: 7, range: 2, cost: 0, aim: 'near', act: 'strike', boss: true, ash: true, rule: 'Éteint les réverbères marqués, sauf si un héros se tient à côté. De chaque réverbère éteint sort un Aveugle-né. Chaque réverbère éteint lui donne +1 dégât. Sous les deux tiers de sa vie, il vise le Porteur et lui prend des braises. Sous le tiers, il souffle tout.' },
 };
 /** Les chants du Chœur. Assez de dégâts à celui qui chante, et le chant se brise. */
 export const SONGS = {
@@ -83,6 +90,8 @@ export const RELICS = {
   suaire: { name: 'Suaire cousu', aff: ['morrigan', 'vesper', 'aldric'], text: 'Une fois par expédition, reste à 1 point de vie au lieu de tomber.', full: 'Et gagne alors 6 Garde.' },
   encensoir: { name: 'Encensoir fêlé', aff: ['seraphine', 'morrigan', 'aldric'], text: 'Commence chaque combat avec 4 Garde.', full: 'Et 4 Garde pour chaque allié voisin.' },
   psautier: { name: 'Psautier relié', aff: ['ezekiel', 'vesper', 'silas'], text: 'Pioche 1 carte de plus au début de chaque combat.', full: 'Et gagne 1 PA à cette manche.' },
+  marteau: { name: 'Marteau de trempe', aff: ['aldric', 'brom', 'silas'], text: 'Ta première attaque de chaque combat fait +3 dégâts.', full: 'Et +1 au début de chaque manche suivante.' },
+  soleil: { name: 'Éclat de soleil', aff: ['seraphine', 'ezekiel', 'morrigan'], text: 'Ta case et les cases voisines sont toujours éclairées.', full: 'Et tu gagnes 2 Garde à chaque manche.' },
   cle: { name: 'Clé sans dents', aff: [], text: 'Le groupe sait ce que cache chaque porte.' },
   bouche: { name: 'Bouche de pierre', aff: [], text: 'Le groupe voit aussi le Dessein suivant.' },
 };
@@ -112,6 +121,13 @@ export const EVENTS = {
     options: [['donner', 'Donner 2 braises', 'Chaque héros choisit une carte rare, épique ou légendaire.'], ['forcer', 'Forcer la boîte', 'Une relique. Le donjon gagne 3 ombres.']] },
   enfant: { name: 'L’enfant à la bougie', secret: false, text: 'Assis entre deux bancs, un enfant protège une bougie de ses mains. Il dit que sa mère chante, au fond.',
     options: [['raccompagner', 'Faire un bout de chemin', 'Il connaît la Nef : toutes les portes de l’étage sont révélées, et chaque héros regagne 6 points de vie.'], ['prendre', 'Lui prendre la bougie', 'La lanterne gagne 4 braises. Le donjon gagne 2 ombres.']] },
+  // Étage 3
+  marchand: { name: 'Le marchand de souvenirs', secret: false, text: 'Une couverture posée par terre, couverte d’objets dépareillés. Derrière, quelqu’un emmitouflé jusqu’aux yeux compte des cartes. « Je prends les braises. Je prends aussi ce que vous avez appris en route. »',
+    options: [['payer', 'Donner 2 braises', 'Une relique.'], ['souvenir', 'Donner des souvenirs', 'Deux reliques. Chaque héros perd une carte trouvée, au hasard.']] },
+  creuset: { name: 'Le creuset', secret: true, text: 'Il est plein jusqu’au bord, et la surface tremble à chaque pas. Des lames ont été trempées là, on voit encore leurs marques sur la pierre.',
+    options: [['tremper', 'Tremper tes armes', 'Perds 5 points de vie. Deux cartes de ton deck, au hasard, sont affûtées. Si tous le font, le donjon gagne 3 ombres.'], ['retenir', 'Tenir le creuset', 'Rien ne se passe.']] },
+  cloche: { name: 'La cloche de fin de journée', secret: false, text: 'Une corde pend du plafond, usée à hauteur de main. Autour, des lits de camp encore faits, et des sabots rangés par paires.',
+    options: [['sonner', 'Sonner la cloche', 'Le donjon perd toutes ses ombres. Mais la prochaine salle calme cache un combat.'], ['dormir', 'Dormir un peu', 'Chaque héros regagne 8 points de vie. Le donjon gagne 2 ombres.']] },
 };
 
 // Plans de combat, 7 cases de large. # obstacle, h héros, f ennemis, E porte d'entrée, X fond de la salle, D porte de la Concierge.
@@ -137,15 +153,35 @@ export const NAVES = [
 ];
 export const CHOIR_PLAN = ['..B.S..', '...T...', '.......', '.#...#.', 'L.....L', '.......', '.#h.h#.', '..h.h..', '.......'];
 
+// Étage 3 : la forge. ~ rigole de métal fondu : on y marche, elle brûle et elle éclaire. L creuset : un obstacle qui éclaire. R : les réverbères de l'Allumeur, A : lui.
+export const FORGES = [
+  ['..fXf..', '.f...f.', '#.~~~.#', '.......', '.#...#.', '..~.~..', '.......', '..h.h..', '..hEh..'],
+  ['f..X..f', '..f.f..', '#..~..#', '.#.~.#.', '...~...', 'f.....f', '.#...#.', '..h.h..', '..hEh..'],
+  ['.f.X.f.', '.......', '.L.f.L.', '.......', '~~#.#~~', '...f...', '.......', '..h.h..', '..hEh..'],
+  ['..fXf..', 'f.....f', '.#.L.#.', '.~...~.', '.~...~.', '.#...#.', '.......', '..h.h..', '..hEh..'],
+  ['f#.X.#f', '..f.f..', '~.....~', '~.#.#.~', '.f...f.', '...L...', '.......', '..h.h..', '..hEh..'],
+  ['.f.X.f.', '.#~.~#.', '..f.f..', '#.....#', '..~#~..', '.f...f.', '.......', '..h.h..', '..hEh..'],
+];
+export const LAMP_PLAN = ['...A...', '.......', '.R...R.', '.......', '...#...', '.......', '.R...R.', '..h.h..', '..h.h..'];
+
 /** Ce qui change d'un étage à l'autre. `pool` : ennemis ordinaires, un nom répété sort plus souvent. */
 export const FLOORS = {
   1: { name: 'Les Faubourgs renversés', plans: PLANS, bossPlan: BOSS_PLAN, boss: ['concierge'], bossName: 'La Concierge', pool: ['rampant', 'rampant', 'veilleur', 'mouchette', 'arbaletrier', 'portebraise'], elite: ['veilleur', 'rampant', 'arbaletrier'], chase: ['rampant', 'rampant', 'veilleur'], filler: 'rampant',
     events: ['puits', 'table', 'morts'], lair: 'Loge de la Concierge', lairSign: 'cliquetis de clés', lairHint: 'La Concierge garde la sortie de l’étage.',
+    stairs: { title: 'Plus bas, ou dehors ?', text: 'La Concierge est morte. Derrière sa loge, l’escalier continue dans les deux sens. D’en bas monte une odeur de cire, et des voix.', go: 'Descendre dans la Nef', gain: 'Les combats rapportent deux fois plus de vestiges. Il y aura deux étages à remonter.' },
+    back: { title: 'Encore un étage', text: 'Vous débouchez dans la loge de la Concierge. Ses clés sont toujours par terre. Il reste les Faubourgs à traverser, et la sortie.' },
     tale: 'Elle avance pliée en deux, un trousseau de clés gros comme une tête à la ceinture. Elle ferme la porte derrière vous et donne deux tours. « Personne ne sort après l’heure. »' },
   2: { name: 'La Nef inverse', plans: NAVES, bossPlan: CHOIR_PLAN, boss: ['basse', 'tenor', 'soprano'], bossName: 'Le Chœur', pool: ['penitent', 'penitent', 'choriste', 'reliquaire', 'reliquaire', 'bedeau', 'ossuaire', 'mouchette', 'portebraise'], elite: ['penitent', 'bedeau', 'ossuaire'], chase: ['penitent', 'reliquaire'], filler: 'penitent',
     events: ['confession', 'tronc', 'enfant'], lair: 'La tribune du Chœur', lairSign: 'trois voix', lairHint: 'Le Chœur chante au fond de la Nef. La sortie est derrière lui.',
     arrive: 'L’escalier débouche sous une voûte couchée au sol. Les bancs pendent au plafond, en rangs, et les lustres tombés brûlent encore. Au loin, on chante.',
+    stairs: { title: 'Le Chœur s’est tu', text: 'La robe est par terre, vide, et la partition tourne encore ses pages. L’escalier passe sous la tribune et s’enfonce. Les marches sont tièdes. En bas, on frappe du métal.', go: 'Descendre dans la Forge', gain: 'Les combats rapportent trois fois plus de vestiges. Il y aura trois étages à remonter.' },
+    back: { title: 'La Nef, de nouveau', text: 'Vous ressortez sous la tribune. La robe vide n’a pas bougé, mais quelqu’un a ramassé la partition. Il faut retraverser la Nef, puis les Faubourgs.' },
     tale: 'Ils sont trois, cousus dans la même robe. La couture passe dans la peau. Ils prennent leur souffle ensemble, et la partition se tourne toute seule.' },
+  3: { name: 'La Forge du couchant', plans: FORGES, bossPlan: LAMP_PLAN, boss: ['allumeur'], bossName: 'L’Allumeur', pool: ['coulee', 'coulee', 'forgeur', 'aveugle', 'aveugle', 'chainier', 'mineur', 'mouchette', 'portebraise'], elite: ['forgeur', 'aveugle', 'chainier'], chase: ['coulee', 'aveugle'], filler: 'coulee',
+    events: ['marchand', 'creuset', 'cloche'], lair: 'Le dernier palier', lairSign: 'des pas lents', lairHint: 'L’Allumeur éteint les dernières lampes. La sortie est derrière lui.',
+    arrive: 'La rampe est trop chaude pour qu’on la tienne. En bas, des enclumes pendent à des chaînes, et du métal clair coule dans des rigoles entre les dalles. Quelqu’un frappe encore, loin, à coups réguliers.',
+    stairs: { title: 'La dernière braise', text: 'Il ne reste de l’Allumeur qu’un manteau de cire, qui coule. Là où il se tenait, le sol est percé. Au fond du trou, très loin, quelque chose de rouge respire. Vous en prenez ce que la lanterne peut porter.' },
+    tale: 'Il porte une longue perche et un manteau de cire. Sous le chapeau, il n’y a pas de visage. Quatre réverbères brûlent autour de vous. Il lève sa perche vers le plus proche.' },
 };
-export const DEEPEST = 2;
+export const DEEPEST = 3;
 export const lair = (type, depth = 1) => (type === 'gardien' ? { name: FLOORS[depth].lair, sign: FLOORS[depth].lairSign } : ROOMS[type]);

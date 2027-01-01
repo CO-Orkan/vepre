@@ -749,3 +749,113 @@ Bottom right: A broken cluster of gothic columns on a square base, on pure black
 
 No text, no letters, no numbers, no captions, no card frames, no borders, no icons, no watermark.
 ```
+
+## F. Étage 3 : figurines de la Forge (6 images)
+
+À faire. Le jeu affiche en attendant des gravures tirées des figurines du code. Référence de style à joindre : la figurine du Pénitent (`figurine-16.png`). L'orange est réservé au métal fondu, aux flammes et aux braises.
+
+### Coulée
+
+Fichier : `figurine-23.png`
+
+```text
+Full-body concept art of a single tabletop miniature, for conversion into a 3D model. Spill: a humanoid of half-cooled metal slag, body still melting into a puddle that replaces its feet, dripping heavy arms that reach the ground, a blank face with an open mouth, the dark crust split by a few glowing copper-orange cracks on chest and mouth.
+
+Front view, slightly from above, neutral standing pose, whole figure visible from head to base, arms clearly separated from the body, standing on a thin round base. One figure only, centred, square image, plain light grey background, soft even lighting, no cast shadow.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, large simple shapes, deep folds, strong silhouette readable at 80 pixels. Flames, embers and molten metal are solid sculpted shapes in copper orange. Dark fantasy.
+
+No text, no scenery, no other character, no watermark.
+```
+
+### Forgeur
+
+Fichier : `figurine-24.png`
+
+```text
+Full-body concept art of a single tabletop miniature, for conversion into a 3D model. Smith: a huge broad blacksmith with a tiny head under a riveted iron welding mask with a thin glowing slit, long leather apron, thick forearms, a massive square sledgehammer raised in one hand, iron tongs in the other.
+
+Front view, slightly from above, neutral standing pose, whole figure visible from head to base, arms clearly separated from the body, standing on a thin round base. One figure only, centred, square image, plain light grey background, soft even lighting, no cast shadow.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, large simple shapes, deep folds, strong silhouette readable at 80 pixels. Flames, embers and molten metal are solid sculpted shapes in copper orange. Dark fantasy.
+
+No text, no scenery, no other character, no watermark.
+```
+
+### Aveugle-né
+
+Fichier : `figurine-25.png`
+
+```text
+Full-body concept art of a single tabletop miniature, for conversion into a 3D model. Born Blind: an emaciated naked cave creature crouching on all fours, oversized bald head, smooth skin grown over the eye sockets, huge upright bat ears, wide thin mouth, prominent spine, long clawed fingers spread on the ground. Low, wide silhouette.
+
+Front view, slightly from above, neutral standing pose, whole figure visible from head to base, arms clearly separated from the body, standing on a thin round base. One figure only, centred, square image, plain light grey background, soft even lighting, no cast shadow.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, large simple shapes, deep folds, strong silhouette readable at 80 pixels. Flames, embers and molten metal are solid sculpted shapes in copper orange. Dark fantasy.
+
+No text, no scenery, no other character, no watermark.
+```
+
+### Chaînier
+
+Fichier : `figurine-26.png`
+
+```text
+Full-body concept art of a single tabletop miniature, for conversion into a 3D model. Chainer: a stooped jailer wrapped in thick iron chains over a ragged robe, an iron muzzle over the lower face, both arms held out, a long heavy chain ending in a hook hanging from each hand.
+
+Front view, slightly from above, neutral standing pose, whole figure visible from head to base, arms clearly separated from the body, standing on a thin round base. One figure only, centred, square image, plain light grey background, soft even lighting, no cast shadow.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, large simple shapes, deep folds, strong silhouette readable at 80 pixels. Flames, embers and molten metal are solid sculpted shapes in copper orange. Dark fantasy.
+
+No text, no scenery, no other character, no watermark.
+```
+
+### Mineur de lumière
+
+Fichier : `figurine-27.png`
+
+```text
+Full-body concept art of a single tabletop miniature, for conversion into a 3D model. Light Miner: a very small bent miner in a leather cap with a single lit candle on its front, holding a pickaxe across the chest, crushed under an enormous wicker basket filled with large glowing copper-orange crystal shards.
+
+Front view, slightly from above, neutral standing pose, whole figure visible from head to base, arms clearly separated from the body, standing on a thin round base. One figure only, centred, square image, plain light grey background, soft even lighting, no cast shadow.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, large simple shapes, deep folds, strong silhouette readable at 80 pixels. Flames, embers and molten metal are solid sculpted shapes in copper orange. Dark fantasy.
+
+No text, no scenery, no other character, no watermark.
+```
+
+### L’Allumeur
+
+Fichier : `figurine-28.png`
+
+```text
+Full-body concept art of a single tabletop miniature, for conversion into a 3D model. The Lamplighter, final guardian: a very tall thin figure in a floor-length coat made entirely of melted candle wax with long drips, a shoulder cape, a tall battered top hat, and absolutely no face, only an empty black hollow between collar and hat. One hand holds a lamplighter's pole taller than himself, ending in a small flame and a snuffer bell. A few glowing embers on a ring in the other hand.
+
+Front view, slightly from above, neutral standing pose, whole figure visible from head to base, arms clearly separated from the body, standing on a thin round base. One figure only, centred, square image, plain light grey background, soft even lighting, no cast shadow.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, large simple shapes, deep folds, strong silhouette readable at 80 pixels. Flames, embers and molten metal are solid sculpted shapes in copper orange. Dark fantasy.
+
+No text, no scenery, no other character, no watermark.
+```
+
+## G. Étage 3 : planche 17 (lieux, événements, reliques, décor)
+
+Fichier : `planche-17.png`. Joins la planche 16 comme référence de style. L'encre passe au bleu acier : c'est celle de l'étage. Les réverbères et le fourneau restent gravés par le code, l'allumé et l'éteint doivent se superposer exactement.
+
+```text
+A 3x3 grid of nine separate square illustrations, equal size, separated by plain black gutters, square image.
+
+Style: scratchboard illustration. Solid black board, image carved out with fine scratched lines, hand-made hatching that follows the form, like a 19th-century wood engraving in negative. Strict palette: near-black #0b0a0d background, bone #f1e7d0 lines where light falls, dim steel blue #7ea6d0 lines in the shadows, bright copper orange #ff8b3d ONLY for flames, embers and molten metal. No other colour, no grey wash, no soft gradients. Dark fantasy, a foundry built upside down deep under the ground. Bold readable silhouettes, one clear subject per image, still legible at 60 pixels.
+
+Top left: A very tall faceless lamplighter in a coat of melted wax and a top hat, holding a long pole, standing between one lit street lamp and one dark street lamp.
+Top centre: A vast underground foundry turned upside down, heavy anvils hanging from the ceiling on chains, channels of molten metal running between the floor slabs.
+Top right: A bundled-up merchant wrapped to the eyes, sitting behind a blanket covered with mismatched small objects, holding a fan of worn blank cards.
+Middle left: A large round iron crucible brim-full of molten metal, two sword hilts sticking out of it.
+Middle centre: A great bronze bell hanging from the ceiling with a worn rope, neatly made camp beds and pairs of wooden clogs below.
+Middle right: A heavy blacksmith's tempering hammer with one glowing crack across its head, on pure black.
+Bottom left: A jagged glowing shard of a fallen sun held in a small iron claw mount, on pure black.
+Bottom centre: A fallen anvil on a stump, its broken ceiling chain still attached, on pure black.
+Bottom right: A squat three-legged iron crucible full of molten metal, dripping over its rim, on pure black.
+
+No text, no letters, no numbers, no captions, no card frames, no borders, no icons, no watermark.
+```

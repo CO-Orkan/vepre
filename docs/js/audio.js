@@ -176,6 +176,11 @@ const SOUNDS = {
   appel: () => { for (let i = 0; i < 3; i++) struck(220, [[1, 1, 2], [1.19, 0.5, 1.6], [2.4, 0.3, 1]], { vol: 0.2, wet: 1, at: i * 0.26 }); hit('creak', { vol: 0.5, rate: 0.6, at: 0.5, wet: 0.7 }); },
   cri: () => { air(0.7, { from: 900, to: 5200, dur: 0.5, q: 5 }); struck(932, [[1, 1, 1.1], [1.06, 0.9, 1], [1.5, 0.5, 0.8], [2.1, 0.4, 0.5]], { vol: 0.24, wet: 1 }); hit('glass', { vol: 0.5, rate: 1.3, at: 0.3, wet: 0.8 }); },
   choke: () => { air(0.5, { from: 2400, to: 130, dur: 0.3, swell: false, q: 2 }); hit('glass', { vol: 0.5, rate: 0.6, wet: 0.6 }); hit('cloth', { vol: 0.5, at: 0.05 }); },
+  // La Forge
+  anvil: () => { struck(620, [[1, 1, 1.1], [2.76, 0.6, 0.8], [5.4, 0.35, 0.5], [8.9, 0.2, 0.3]], { vol: 0.2, wet: 0.7 }); hit('plate', { vol: 0.5, rate: 0.8 }); sub(0.5, { from: 90, to: 40, dur: 0.3 }); },
+  sear: () => { air(0.45, { from: 5200, to: 1500, dur: 0.55, swell: false, q: 0.7 }); hit('cloth', { vol: 0.2, rate: 1.6 }); },
+  snuff: () => { air(0.6, { from: 2200, to: 110, dur: 0.6, swell: false }); struck(311, [[1, 0.7, 1.6], [1.5, 0.3, 1]], { vol: 0.13, wet: 1, at: 0.15 }); sub(0.5, { from: 70, to: 32, dur: 0.9, at: 0.1 }); },
+  sweep: () => { air(0.8, { from: 300, to: 2400, dur: 0.4 }); hit('slash', { vol: 0.6, rate: 0.6, at: 0.2 }); air(0.6, { from: 2600, to: 180, dur: 0.8, swell: false, at: 0.35 }); sub(0.9, { from: 95, to: 30, dur: 0.9, at: 0.25 }); },
   chain: () => { for (let i = 0; i < 4; i++) hit('coins', { vol: 0.4, rate: 0.7 + i * 0.08, at: i * 0.05, wet: 0.3 }); hit('plate', { vol: 0.4, rate: 1.3, at: 0.18 }); },
   trap: () => { hit('plate', { vol: 0.7, rate: 1.25, wet: 0.4 }); hit('wood', { vol: 0.5, rate: 0.7, wet: 0.4 }); },
   dice: () => { for (let i = 0; i < 6; i++) hit('wood', { vol: 0.35 - i * 0.03, rate: 1.5 + Math.random() * 0.5, at: i * 0.12 + Math.random() * 0.05, wet: 0.1 }); },
@@ -201,7 +206,7 @@ addEventListener('pointerdown', () => { try { boot(); } catch { /* pas de son */
 let pad = null, warmth = 1, tune = null;
 // Morceaux : plusieurs versions qui s'enchaînent en fondu, lues au fil de l'eau pour ménager la mémoire des téléphones.
 const TUNES = { accueil: ['accueil'], exploration: ['exploration'], combat: ['combat1', 'combat2'], concierge: ['concierge'],
-  nef: ['nef'], choeur: ['choeur'] }, FADE = 5;
+  nef: ['nef'], choeur: ['choeur'], forge: ['forge'], allumeur: ['concierge'] }, FADE = 5;
 const paused = {}; // ces morceaux reprennent là où un combat les a coupés, au lieu de toujours rejouer leur début
 let deck = null;
 function cue(name) {

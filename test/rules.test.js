@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createExpedition, perform } from '../docs/js/expedition.js';
 import { begin, foesOf, lit, plan, radius, targets, unit, act, paths } from '../docs/js/combat.js';
 import { CARDS, card, fill } from '../docs/js/cards.js';
-import { CHOIR_PLAN, FOES, HEROES, NAVES, PLANS, BOSS_PLAN, starter, RELICS } from '../docs/js/content.js';
+import { CHOIR_PLAN, FLOORS, FOES, FORGES, LAMP_PLAN, HEROES, NAVES, PLANS, BOSS_PLAN, starter, RELICS } from '../docs/js/content.js';
 import { makeFloor, reached } from '../docs/js/floor.js';
 import { botMove } from '../docs/js/bot.js';
 import { viewFor } from '../docs/js/view.js';
@@ -399,4 +399,100 @@ test('Le Chœur : le crescendo monte après chaque chant, retombe quand on en br
   turn(); assert.equal(S.combat.cresc, 1); turn(); turn(); turn(); assert.equal(S.combat.cresc, 3, 'plafond');
   const u = foesOf(S.combat).find((x) => x.intent.act === 'song'); u.c = unit(S.combat, 'h0').c - 7; u.hp = 30; u.intent.took = u.intent.need - 1; give(S, 0, 'frapper'); S = perform(S, 0, { t: 'card', h: 0, i: 0, to: u.id, boost: false }).state; assert.equal(S.combat.cresc, 0);
   S.combat.units.splice(S.combat.units.findIndex((x) => x.id === u.id), 1); turn(); assert.equal(S.combat.sung, 2); assert.equal(foesOf(S.combat).filter((x) => x.intent.act === 'song').length, 2, 'un chant chacun');
+});
+
+// --- Étage 3, la Forge du couchant
+const forge = (types, kind, ...cls) => { const S = createExpedition(team(...(cls.length ? cls : ['aldric', 'morrigan'])), 5); S.depth = 3; return fight(S, types, kind); };
+const put = (S, where) => { for (const [id, c] of Object.entries(where)) unit(S.combat, id).c = c; };
+/** Tous les héros finissent leur manche sans rien jouer. */
+const rest = (S) => S.heroes.reduce((T, h) => (T.phase === 'combat' ? perform(T, h.seat, { t: 'ready', h: h.seat }).state : T), S);
+const safe = (S, foes = 500) => { for (const u of S.combat.units) { u.max = u.side === 'hero' ? 500 : foes; u.hp = u.max; } };
+
+test('Forge : chaque plan se traverse, du seuil au fond', () => {
+  for (const plan of [...FORGES, LAMP_PLAN]) {
+    assert.ok(plan.length === 9 && plan.every((r) => r.length === 7), plan.join('/'));
+    const solid = (c) => '#LR'.includes(plan[Math.floor(c / 7)][c % 7]), seen = new Set([59]), todo = [59];
+    while (todo.length) { const c = todo.pop(); for (const n of [c - 7, c + 7, c % 7 ? c - 1 : -1, c % 7 < 6 ? c + 1 : -1]) if (n >= 0 && n < 63 && !solid(n) && !seen.has(n)) { seen.add(n); todo.push(n); } }
+    for (let c = 0; c < 63; c++) if (!solid(c)) assert.ok(seen.has(c), `case ${c} isolée : ${plan.join('/')}`);
+  }
+});
+test('Forge : chaque ennemi, objet et événement cité existe', () => {
+  const F = FLOORS[3];
+  for (const t of [...F.pool, ...F.elite, ...F.chase, ...F.boss, F.filler]) assert.ok(FOES[t], t);
+  for (const d of [1, 2]) for (const k of ['title', 'text', 'go', 'gain']) assert.ok(FLOORS[d].stairs[k], `${d} ${k}`);
+});
+test('Une case brûlante éclaire et blesse de 3 en fin de manche', () => {
+  let S = forge(['forgeur']); safe(S); S.combat.bright = false;
+  put(S, { h0: 17, h1: 62 }); by(S, 'forgeur').c = 0;
+  assert.ok(S.combat.burn.some((k) => k.c === 17) && lit(S, 17));
+  const before = S.combat.units.find((u) => u.id === 'h0').hp; by(S, 'forgeur').root = true; by(S, 'forgeur').stun = true;
+  S = rest(S); assert.equal(before - unit(S.combat, 'h0').hp, 3);
+});
+test('La Coulée laisse une traînée, qui s’éteint après la manche suivante', () => {
+  let S = forge(['coulee']); safe(S); put(S, { h0: 58, h1: 62 }); by(S, 'coulee').c = 37; // hors de portée
+  const old = S.combat.burn.length; S = rest(S);
+  assert.ok(S.combat.burn.length > old, 'des cases brûlent'); assert.ok(S.combat.burn.some((k) => k.c === 37));
+  by(S, 'coulee').type = 'forgeur'; S = rest(S); S = rest(S);
+  assert.equal(S.combat.burn.filter((k) => k.left < 90).length, 0);
+});
+test('Le Forgeur chauffe tant qu’on ne le blesse pas', () => {
+  let S = forge(['forgeur']); safe(S); put(S, { h0: 58, h1: 62 }); S = rest(S); S = rest(S);
+  const u = by(S, 'forgeur'); assert.ok(u.heat >= 2, `chaleur ${u.heat}`);
+  const d = plan(S, u).dmg; u.sore = true; S = rest(S); assert.equal(by(S, 'forgeur').heat, 0); assert.ok(plan(S, by(S, 'forgeur')).dmg < d);
+});
+test('L’Aveugle-né double ses coups sur un héros dans le noir', () => {
+  const S = forge(['aveugle']); S.combat.bright = false; S.combat.burn = []; S.combat.lantern.on = 'h0'; put(S, { h0: 58, h1: 1 }); const u = by(S, 'aveugle'); u.c = 9;
+  assert.ok(!lit(S, 1)); const p = plan(S, u); assert.equal(p.hit, 'h1'); const dark = p.dmg;
+  S.combat.bright = true; assert.equal(dark, plan(S, u).dmg * 2);
+});
+test('Le Chaînier lie deux héros, et la moitié des dégâts passe à l’autre', () => {
+  let S = forge(['chainier']); safe(S); put(S, { h0: 30, h1: 32 }); by(S, 'chainier').c = 23;
+  S = rest(S); const u = by(S, 'chainier'); assert.deepEqual([...u.bind].sort(), ['h0', 'h1']);
+  const [a, b] = ['h0', 'h1'].map((id) => 500 - unit(S.combat, id).hp); assert.ok(a + b > 0);
+  const hp = ['h0', 'h1'].map((id) => unit(S.combat, id).hp); S = rest(S); const lost = ['h0', 'h1'].map((id, i) => hp[i] - unit(S.combat, id).hp);
+  assert.ok(Math.min(...lost) > 0, `les deux souffrent : ${lost}`);
+  assert.deepEqual(viewFor(S, 0).combat.ties.length, 1); assert.ok(effectsOn({ heroes: S.heroes, combat: viewFor(S, 0).combat, bearer: 0 }, 0).bad.some((e) => e.name === 'Enchaîné'));
+  by(S, 'chainier').hp = 0; S.combat.units = S.combat.units.filter((x) => x.side === 'hero'); assert.equal(viewFor(S, 0).combat.ties.length, 0);
+});
+test('Le Mineur brûle une ombre du donjon pour couvrir les siens', () => {
+  let S = forge(['mineur', 'forgeur']); safe(S); put(S, { h0: 58, h1: 62 }); S.shadow = 2;
+  S = rest(S); assert.equal(S.shadow, 1); assert.equal(by(S, 'forgeur').guard, 4);
+  S.shadow = 0; assert.equal(plan(S, by(S, 'mineur')).act, 'strike');
+});
+test('L’Allumeur éteint le réverbère marqué, sauf s’il est gardé', () => {
+  for (const guarded of [true, false]) {
+    let S = forge(['allumeur'], 'boss'); safe(S); const k = S.combat.posts.find((x) => x.marked); assert.ok(k, 'un réverbère est marqué');
+    put(S, { h0: guarded ? k.c + 7 : 56, h1: 62 }); by(S, 'allumeur').stun = true; const dmg = plan(S, { ...by(S, 'allumeur'), stun: false }).dmg;
+    S = rest(S); assert.equal(S.combat.posts.find((x) => x.c === k.c).on, guarded);
+    assert.equal(S.combat.units.some((u) => u.type === 'aveugle'), !guarded);
+    if (!guarded) { const b = by(S, 'allumeur'); S.combat.slam = []; b.intent = { act: 'strike', dmg }; assert.ok(plan(S, b).dmg > dmg); }
+  }
+});
+test('Rallumer un réverbère coûte 1 PA et 1 braise', () => {
+  let S = forge(['allumeur'], 'boss'); const k = S.combat.posts[2]; k.on = false; put(S, { h0: k.c + 7 }); const light = S.light;
+  S = perform(S, 0, { t: 'relight', h: 0, c: k.c }).state; assert.ok(S.combat.posts[2].on); assert.equal(S.light, light - 1); assert.equal(unit(S.combat, 'h0').pa, 2);
+  assert.throws(() => perform(S, 0, { t: 'relight', h: 0, c: k.c })); S.combat.posts[0].on = false; assert.throws(() => perform(S, 0, { t: 'relight', h: 0, c: S.combat.posts[0].c }), /côté/);
+});
+test('Au dernier tiers, l’Allumeur souffle tout et présente l’addition, plafonnée', () => {
+  let S = forge(['allumeur'], 'boss'); safe(S); S.stats.spent = 300; by(S, 'allumeur').hp = 100; S = rest(S);
+  assert.equal(S.combat.stage, 3); assert.ok(S.combat.posts.every((k) => !k.on)); assert.equal(S.combat.toll, 4); assert.ok(viewFor(S, 0).combat.might >= 8);
+});
+test('Blessé, l’Allumeur vise le Porteur et lui prend une braise', () => {
+  let S = forge(['allumeur'], 'boss'); safe(S); const b = by(S, 'allumeur'); b.hp = 300; S = rest(S); assert.equal(S.combat.stage, 2);
+  S.combat.lantern.on = 'h1'; put(S, { h0: 30, h1: 32 }); by(S, 'allumeur').c = 24; S.combat.slam = []; by(S, 'allumeur').intent = { act: 'strike', dmg: 7 }; S.light = 6;
+  assert.equal(plan(S, by(S, 'allumeur')).hit, 'h1'); S = rest(S); assert.equal(S.light, 5); assert.equal(S.combat.stolen, 1);
+});
+test('On descend deux fois, puis il faut remonter trois étages', () => {
+  let S = below(below(createExpedition(team('brom', 'silas'), 3))); assert.equal(S.depth, 3); assert.equal(S.floors.length, 2);
+  S.phase = 'climb'; S.step = { down: false, wishes: [null, null] };
+  for (let n = 3; n; n--) { assert.equal(S.depth, n); S = perform(S, S.heroes[S.bearer].seat, { t: 'climb' }).state; assert.equal(S.combat.kind, 'ascent');
+    for (const u of S.combat.units) if (u.side === 'hero') u.c = S.combat.exit[u.h]; S.combat.gate.done = S.combat.gate.need;
+    for (const h of S.heroes) S = perform(S, h.seat, { t: 'exit', h: h.seat }).state; }
+  assert.equal(S.phase, 'end'); assert.ok(S.ended.won); assert.equal(S.ended.depth, 3);
+});
+test('Événements de la Forge : souvenirs, creuset, cloche', () => {
+  const at = (id) => { const S = createExpedition(team('brom', 'silas'), 9); S.depth = 3; S.phase = 'event'; S.step = { id, votes: [null, null], wishes: [null, null] }; return S; }, say = (S, v) => perform(S, S.heroes[S.bearer].seat, { t: 'choose', h: S.bearer, v }).state;
+  let S = at('marchand'); S.heroes[0].deck.push(Object.keys(CARDS).find((k) => CARDS[k].rar === 'rare')); const n = S.heroes[0].deck.length; S = say(S, 'souvenir'); assert.equal(S.heroes[0].deck.length, n - 1); assert.ok(S.todo.length + 1 >= 2);
+  S = at('cloche'); S.shadow = 5; S = say(S, 'sonner'); assert.equal(S.shadow, 0); assert.ok(S.curses.embuscade);
+  S = at('creuset'); for (const h of [0, 1]) S = perform(S, h, { t: 'choose', h, v: h ? 'retenir' : 'tremper' }).state; assert.equal(S.heroes[0].deck.filter((c) => c.endsWith('+')).length, 2); assert.equal(S.shadow, 0);
 });

@@ -4,7 +4,7 @@ import { card, values } from './cards.js';
 import { FLOORS, FOES, HEROES, TRAITS, RELICS } from './content.js';
 
 export const fail = (msg) => { throw Object.assign(new Error(msg), { userFacing: true }); };
-export const HAND = 5, PA = 3, MAX_FOES = 7, NOISE = 7;
+export const HAND = 5, PA = 3, MAX_FOES = 7, NOISE = 7, BURN = 3; // BURN : dégâts d'une case brûlante, en fin de manche
 
 // --- Hasard à graine (mulberry32) ---------------------------------------------
 export function rand(S) {
@@ -71,7 +71,7 @@ export function radius(S) {
 export function lit(S, c) {
   const C = S.combat;
   if (C.black) return false;
-  return C.bright || C.lamps?.some((k) => dist(C, c, k) <= 1) || dist(C, c, lanternAt(C)) <= radius(S) || C.candles.some((k) => dist(C, c, k.c) <= k.r);
+  return C.bright || ((C.stage ?? 1) < 3 && C.units.some((u) => u.type === 'allumeur' && u.c === c)) || C.burn?.some((k) => k.c === c) || C.posts?.some((k) => k.on && dist(C, c, k.c) <= 2) || C.units.some((u) => u.side === 'hero' && !u.out && dist(C, u.c, c) <= 1 && S.heroes[u.h].relics.includes('soleil')) || C.lamps?.some((k) => dist(C, c, k) <= 1) || dist(C, c, lanternAt(C)) <= radius(S) || C.candles.some((k) => dist(C, c, k.c) <= k.r);
 }
 export const nightly = (S, u) => !lit(S, u.c);
 /** Position avantageuse de Nyra : elle est dans le noir, ou un allié touche déjà la cible. */
@@ -83,7 +83,7 @@ function charge(S, ev, u, n) { const r = HEROES[u.cls].res, was = u.res; if (!r)
 const relic = (S, u, id) => S.heroes[u.h].relics.includes(id);
 const fullOf = (S, u, id) => relic(S, u, id) && RELICS[id].aff.includes(u.cls); // effet complet
 
-export const heroBudget = (n, kind, depth = 1) => Math.round(({ fight: 4 * n - 1.8, elite: 4 * n - 1.8, ascent: (depth > 1 ? 2.4 : 2) * n }[kind] ?? 0) * (depth > 1 && n > 2 ? 1.15 : 1));
+export const heroBudget = (n, kind, depth = 1) => Math.round(({ fight: 4 * n - 1.8, elite: 4 * n - 1.8, ascent: (depth > 1 ? 2.4 : 2) * n }[kind] ?? 0) * (depth > 1 && n > 2 ? 1.15 : 1) * (depth > 2 ? 1.4 : 1));
 
 /** Compose un groupe d'ennemis pour un budget. */
 export function recruit(S, budget, { elite = false } = {}) {
@@ -91,7 +91,7 @@ export function recruit(S, budget, { elite = false } = {}) {
   let left = budget;
   if (elite) { out.push({ type: pick(S, chiefs), trait: pick(S, Object.keys(TRAITS)) }); left -= FOES[out[0].type].cost + 1; }
   while (left > 0 && out.length < MAX_FOES) {
-    const ok = pool.filter((t) => FOES[t].cost <= left && !(['mouchette', 'portebraise', 'choriste'].includes(t) && out.some((f) => f.type === t)));
+    const ok = pool.filter((t) => FOES[t].cost <= left && !(['mouchette', 'portebraise', 'choriste', 'chainier', 'mineur'].includes(t) && out.some((f) => f.type === t)));
     if (!ok.length) break;
     const type = pick(S, ok);
     out.push({ type }); left -= FOES[type].cost;
@@ -101,7 +101,7 @@ export function recruit(S, budget, { elite = false } = {}) {
   return out;
 }
 
-export const foeMax = (S, f) => (f.type === 'concierge' ? 41 * S.heroes.length - 21 : FOES[f.type].voice ? 17 * S.heroes.length - 4 : Math.round(FOES[f.type].hp * (f.trait ? 1.5 : 1)));
+export const foeMax = (S, f) => (f.type === 'concierge' ? 41 * S.heroes.length - 21 : f.type === 'allumeur' ? 53 * S.heroes.length - 10 : FOES[f.type].voice ? 17 * S.heroes.length - 4 : Math.round(FOES[f.type].hp * (f.trait ? 1.5 : 1)));
 function addFoe(S, f, c) {
   const C = S.combat, max = foeMax(S, f);
   const u = { id: `f${C.nextId++}`, side: 'foe', type: f.type, trait: f.trait ?? null, c, hp: f.hp ?? max, max, guard: 0, fire: 0, rift: false, root: false, stun: false, weak: 0, late: false, lure: null, mark: 0, intent: null, seen: !!FOES[f.type].boss, fresh: true };
@@ -118,7 +118,7 @@ export function begin(S, ev, { kind, foes, plan = null, flip = false }) {
     return out;
   };
   const C = S.combat = {
-    id: (S.fights = (S.fights ?? 0) + 1), w, h, kind, round: 0, walls: at('#L'), lamps: at('LBTS'), exit: at('E'), back: at('X'), units: [], candles: [], traps: [], clouds: [], lantern: null,
+    id: (S.fights = (S.fights ?? 0) + 1), w, h, kind, round: 0, walls: at('#LR'), burn: at('~').map((c) => ({ c, left: 99 })), posts: at('R').map((c) => ({ c, on: true, marked: false })), lamps: at('LBTS'), exit: at('E'), back: at('X'), units: [], candles: [], traps: [], clouds: [], lantern: null,
     dim: S.curses.courant ? 1 : 0, glow: 0, black: false, bright: false, wall: null,
     last: null, slam: [], doors: kind === 'boss' ? at('D').map((c) => ({ c, state: 'shut' })) : [], reinforce: !!S.curses.renfort, limit: { ascent: 6, boss: 13 }[kind] ?? 9, nextId: 1, over: null,
   };
@@ -136,7 +136,7 @@ export function begin(S, ev, { kind, foes, plan = null, flip = false }) {
   if (S.curses.mue && kind !== 'boss') { const f = list.find((x) => !x.trait && x.type !== 'portebraise'); if (f) { f.trait = pick(S, Object.keys(TRAITS)); delete f.hp; } delete S.curses.mue; }
   const nests = shuffle(S, at('f'));
   for (const f of list) {
-    let c = FOES[f.type].voice ? at({ basse: 'B', tenor: 'T', soprano: 'S' }[f.type])[0] : nests.pop();
+    let c = f.type === 'allumeur' ? at('A')[0] : FOES[f.type].voice ? at({ basse: 'B', tenor: 'T', soprano: 'S' }[f.type])[0] : nests.pop();
     if (c === undefined) c = Array.from({ length: w * (h - 4) }, (_, i) => i).find((i) => !C.walls.includes(i) && !unitAt(C, i) && !C.exit.includes(i));
     addFoe(S, f, c);
   }
@@ -158,18 +158,20 @@ function startRound(S, ev) {
     for (let i = 0; i < (S.heroes.length > 3 && C.round % 2 === 0 ? 2 : 1) && foesOf(C).length < MAX_FOES; i++) { const c = freeNear(C, pick(S, edge)); if (c >= 0) ev.push({ t: 'spawn', id: addFoe(S, { type: pick(S, FLOORS[S.depth ?? 1].chase) }, c).id }); }
   }
   for (const u of C.units) {
-    if (u.side === 'foe') { Object.assign(u, { weak: 0, late: false, lure: null, stun: false, fresh: false }); intend(S, u); continue; }
+    if (u.side === 'foe') { if (u.type === 'forgeur') u.heat = u.sore || u.fresh ? 0 : Math.min(6, (u.heat ?? 0) + 2); Object.assign(u, { weak: 0, late: false, lure: null, stun: false, fresh: false, sore: false }); intend(S, u); continue; }
     if (u.out) continue;
     Object.assign(u, { pa: PA, ready: false, keep: null, veil: false, passed: false, acted: 0, guard: 0, thorn: 0, firm: false, undying: false });
     if (C.round > 1 && u.cls === 'ezekiel') charge(S, ev, u, 1);
     if (C.round > 1 && u.cls === 'brom') charge(S, ev, u, -1);
     if (!u.down && C.candles.some((k) => dist(C, k.c, u.c) <= 1)) { u.guard = 2; ev.push({ t: 'guard', id: u.id, n: 2 }); }
+    if (fullOf(S, u, 'soleil') && !u.down) { u.guard += 2; ev.push({ t: 'guard', id: u.id, n: 2 }); }
+    if (relic(S, u, 'marteau') && (C.round === 1 || fullOf(S, u, 'marteau'))) u.bonus = Math.max(u.bonus, C.round === 1 ? 3 : 1);
     if (fullOf(S, u, 'diapason')) u.relayed = 0;
     drawCards(S, u, HAND - u.hand.length);
     if (C.round === 1 && relic(S, u, 'psautier')) { drawCards(S, u, 1); if (fullOf(S, u, 'psautier')) u.pa++; }
   }
   if (C.round === 1) for (const u of standing(C).filter((x) => relic(S, x, 'encensoir'))) for (const o of standing(C)) if (o === u || (fullOf(S, u, 'encensoir') && dist(C, o.c, u.c) <= 1)) { o.guard += 4; ev.push({ t: 'guard', id: o.id, n: 4 }); }
-  if (C.kind === 'boss') { bossOmens(S, ev); choir(S, ev); }
+  if (C.kind === 'boss') { bossOmens(S, ev); choir(S, ev); dusk(S, ev); }
   reveal(S);
   ev.push({ t: 'round', n: C.round });
   if (C.round >= NOISE && C.kind !== 'boss') darken(S, ev, 1); // un combat qui traîne attire l'attention
@@ -198,6 +200,45 @@ function bossOmens(S, ev) {
     const t = pick(S, standing(C));
     C.slam = Array.from({ length: C.w * C.h }, (_, c) => c).filter((c) => Math.max(Math.abs((c % C.w) - (t.c % C.w)), Math.abs(Math.floor(c / C.w) - Math.floor(t.c / C.w))) <= 1);
     b.intent = { act: 'slam', dmg: (rage ? 10 : 8) + S.heroes.length };
+  }
+}
+
+// --- L'Allumeur -----------------------------------------------------------------------------
+const TOLL = 4, THEFT = 3;
+/** Ce que l'Allumeur ajoute à chaque coup : réverbères éteints, braises volées, puis l'addition de toute l'expédition. */
+export const might = (C) => (C.posts ?? []).filter((k) => !k.on).length + (C.stolen ?? 0) + (C.toll ?? 0);
+function dusk(S, ev) {
+  const C = S.combat, b = C.units.find((u) => u.type === 'allumeur');
+  if (!b) return;
+  const stage = b.hp <= b.max / 3 ? 3 : b.hp <= (b.max * 2) / 3 ? 2 : 1;
+  if (stage > 1 && (C.stage ?? 1) < 2) ev.push({ t: 'phase', text: 'L’Allumeur se tourne vers la lanterne. Il vise le Porteur, et chaque coup lui prend une braise.' });
+  if (stage > 2 && (C.stage ?? 1) < 3) {
+    C.toll = Math.min(TOLL, Math.floor(S.stats.spent / 6));
+    for (const k of C.posts) if (k.on) { k.on = false; ev.push({ t: 'post', c: k.c, on: false }); }
+    C.candles = [];
+    ev.push({ t: 'phase', text: `Il souffle tout. Vous avez dépensé ${S.stats.spent} braises depuis le Seuil, et il les a gardées : +${C.toll} dégâts.` });
+  }
+  C.stage = Math.max(C.stage ?? 1, stage);
+  for (const k of C.posts) k.marked = false;
+  const on = C.posts.filter((k) => k.on), prey = (C.stage > 1 && C.lantern.on && unit(C, C.lantern.on)) || pick(S, standing(C));
+  for (const k of shuffle(S, [...on]).slice(0, S.heroes.length > 2 ? 2 : 1)) k.marked = true;
+  if (C.round % 2 === 0) { // la perche balaie la rangée et la colonne de sa cible
+    C.slam = Array.from({ length: C.w * C.h }, (_, c) => c).filter((c) => (c % C.w === prey.c % C.w || Math.floor(c / C.w) === Math.floor(prey.c / C.w)) && !C.walls.includes(c));
+    b.intent = { act: 'slam', dmg: 9 + S.heroes.length };
+  }
+  if (C.round % 3 === 0 && foesOf(C).length < Math.max(2, S.heroes.length)) { const c = freeNear(C, pick(S, [0, C.w - 1])); if (c >= 0) { const f = addFoe(S, { type: pick(S, ['coulee', 'chainier']) }, c); intend(S, f); ev.push({ t: 'spawn', id: f.id }); } } // ses ouvriers répondent
+}
+/** Fin de manche : le réverbère marqué s'éteint, sauf si un héros debout se tient à côté. Un Aveugle-né sort du noir. */
+function snuffPosts(S, ev) {
+  const C = S.combat;
+  for (const k of C.posts ?? []) {
+    if (!k.marked) continue;
+    k.marked = false;
+    if (!k.on || !foesOf(C).some((u) => u.type === 'allumeur')) continue;
+    const h = standing(C).find((u) => dist(C, u.c, k.c) <= 1);
+    if (h) { ev.push({ t: 'note', id: h.id, text: 'Réverbère gardé' }); continue; }
+    k.on = false; ev.push({ t: 'post', c: k.c, on: false });
+    if (foesOf(C).length < S.heroes.length) { const c = freeNear(C, k.c); if (c >= 0) ev.push({ t: 'spawn', id: addFoe(S, { type: 'aveugle' }, c).id }); }
   }
 }
 
@@ -230,9 +271,12 @@ function sing(S, ev, u, song) {
   if (song === 'cri' && heard.length) spend(S, ev, 1);
   if (song === 'appel') for (let i = 0; i < (S.heroes.length > 3 ? 2 : 1) && foesOf(C).length - voices(C).length < S.heroes.length; i++) { const c = freeNear(C, pick(S, [3, 5]) * C.w + pick(S, [0, C.w - 1])); if (c >= 0) ev.push({ t: 'spawn', id: addFoe(S, { type: pick(S, ['rampant', 'reliquaire']) }, c).id }); }
 }
-/** Dégâts annoncés qui frappent une zone ou toute la salle, par héros. */
+/** Dégâts annoncés qui ne visent pas un seul héros : zones, cases brûlantes, chaînes. */
 export function threats(S) {
   const C = S.combat, out = {}, add = (h, n) => { out[h.id] = (out[h.id] ?? 0) + n; };
+  for (const h of standing(C)) if (C.burn?.some((k) => k.c === h.c)) add(h, BURN);
+  const tied = foesOf(C).flatMap((u) => (u.bind ? [u.bind] : []));
+  if (tied.length) for (const u of foesOf(C)) { const p = plan(S, u); for (const b of tied) if (b.includes(p.hit)) { const o = unit(C, b.find((x) => x !== p.hit)); if (o && !o.down && !o.out) add(o, Math.ceil(p.dmg / 2)); } }
   for (const u of foesOf(C)) {
     if (u.intent?.act === 'slam') for (const h of standing(C)) if (C.slam.includes(h.c)) add(h, plan(S, u).dmg);
     if (u.intent?.act === 'song') for (const s of u.intent.songs) for (const h of standing(C)) if (s === 'grondement' ? C.slam.includes(h.c) : s === 'cri' && lit(S, h.c)) add(h, sung(S, u, s));
@@ -262,9 +306,10 @@ function hurt(S, ev, u, n, src = null) {
   u.guard -= blocked; n -= blocked;
   let plate = false;
   if (n > 0 && u.plates > 0 && src) { u.plates--; n = Math.max(0, n - 3); plate = true; }
-  u.hp = Math.max(u.undying ? 1 : 0, u.hp - n);
+  u.hp = Math.max(u.undying ? 1 : 0, u.hp - n); if (n > 0) u.sore = true;
   ev.push({ t: 'hit', id: u.id, by: src?.id ?? null, n, blocked, plate, hp: u.hp });
   if (u.intent?.act === 'song' && src?.side === 'hero' && (u.intent.took += n) >= u.intent.need && u.hp > 0) { if (u.intent.songs.includes('grondement')) C.slam = []; C.cresc = C.rang = 0; u.intent = { act: 'hush', dmg: 0 }; ev.push({ t: 'hush', id: u.id }); }
+  if (u.side === 'hero' && src?.side === 'foe' && n > 0) for (const f of foesOf(C)) if (f.bind?.includes(u.id)) { const o = unit(C, f.bind.find((x) => x !== u.id)); if (o && !o.down && !o.out) { ev.push({ t: 'tied', id: u.id, to: o.id }); hurt(S, ev, o, Math.ceil(n / 2)); } }
   if (u.hp > 0) { if (n > 0 && u.cls === 'brom') charge(S, ev, u, 1); return false; }
   if (u.side === 'foe') { kill(S, ev, u); return true; }
   const H = S.heroes[u.h];
@@ -280,9 +325,12 @@ function kill(S, ev, u) {
   if (u.intent?.act === 'song' && u.intent.songs.includes('grondement')) C.slam = [];
   for (const { h, ref } of u.loot ?? []) { unit(C, h)?.disc.push(ref); ev.push({ t: 'note', id: h, text: `Rendue : ${card(ref).name}` }); }
   if (u.type === 'ossuaire') for (let i = 0; i < 2; i++) { const c = freeNear(C, u.c); if (c >= 0) { const r = addFoe(S, { type: 'rampant', hp: 4 }, c); Object.assign(r, { seen: u.seen || r.seen, intent: { act: 'rise', dmg: 0 } }); ev.push({ t: 'spawn', id: r.id }); } }
+  if (u.type === 'coulee') scorch(C, [u.c]);
   if (u.type === 'portebraise' || u.fed) gain(S, ev, 1);
   for (const v of standing(C)) if (v.cls === 'vesper') charge(S, ev, v, 1);
 }
+/** Ces cases brûlent jusqu'à la fin de la manche suivante. */
+function scorch(C, cells) { C.burn ??= []; for (const c of cells) { const k = C.burn.find((x) => x.c === c); if (k) k.left = Math.max(k.left, 2); else C.burn.push({ c, left: 2 }); } }
 function fall(S, ev, u) {
   const C = S.combat, H = S.heroes[u.h];
   Object.assign(u, { hp: 0, down: true, guard: 0, fire: 0, rift: false, root: false });
@@ -470,6 +518,15 @@ export function act(S, ev, me, a) {
       ev.push({ t: 'lift', id: u.id, hp: u.hp });
       break;
     }
+    case 'relight': {
+      const k = C.posts?.find((x) => x.c === a.c);
+      if (!k || k.on) fail('Rien à rallumer ici.');
+      if (me.down || dist(C, me.c, k.c) > 1) fail('Il faut être debout, à côté du réverbère.');
+      if (S.light < 1) fail('La lanterne est vide.');
+      pay(me, 1); spend(S, ev, 1); k.on = true;
+      ev.push({ t: 'post', c: k.c, on: true, id: me.id });
+      break;
+    }
     case 'gate': {
       if (!C.gate || opened(C)) fail('Rien à lever ici.');
       if (me.down || !atGate(C, me)) fail('Il faut être debout, près de la herse.');
@@ -527,7 +584,7 @@ function play(S, ev, me, a) {
 
 // --- Ennemis ---------------------------------------------------------------------------------------------
 function target(S, u) {
-  const C = S.combat, F = FOES[u.type], ranged = F.range > 1;
+  const C = S.combat, F = FOES[u.type], ranged = F.range > 1 && !F.boss;
   let pool = standing(C).filter((h) => !h.veil && !(ranged && h.cls === 'nyra' && nightly(S, h)));
   if (C.black) pool = pool.filter((h) => dist(C, h.c, u.c) <= 1);
   if (!pool.length) return null;
@@ -536,6 +593,8 @@ function target(S, u) {
   let t = lured ?? null;
   if (!t && F.aim === 'last') t = pool.find((h) => h.id === C.last) ?? null;
   if (!t && F.aim === 'lantern') t = pool.find((h) => h.id === C.lantern.on) ?? null;
+  if (!t && F.aim === 'dark') { const l = pool.filter((h) => nightly(S, h)); if (l.length) t = near(l); }
+  if (!t && u.type === 'allumeur' && C.stage > 1) t = pool.find((h) => h.id === C.lantern.on) ?? null;
   if (!t && F.aim === 'farlit') {
     const l = pool.filter((h) => lit(S, h.c) && dist(C, h.c, u.c) <= F.range + F.mv);
     t = l.sort((a, b) => dist(C, b.c, u.c) - dist(C, a.c, u.c) || a.h - b.h)[0] ?? null;
@@ -546,23 +605,27 @@ function target(S, u) {
 }
 /** Ce qu'un ennemi ferait maintenant. Sans hasard : sert aussi à prévenir les joueurs. */
 export function plan(S, u) {
-  const C = S.combat, F = FOES[u.type], { act, dmg } = u.intent ?? { act: 'none' };
+  const C = S.combat, F = FOES[u.type], { dmg } = u.intent ?? {};
+  let act = u.intent?.act ?? 'none';
   if (u.stun || ['none', 'rise', 'hush'].includes(act)) return { path: [], hit: null, dmg: 0 };
-  const n = Math.max(0, dmg - u.weak + (u.trait === 'enrage' && u.hp <= u.max / 2 ? 2 : 0) + (dmg ? aura(C, u) : 0));
+  const n = Math.max(0, dmg - u.weak + (u.trait === 'enrage' && u.hp <= u.max / 2 ? 2 : 0) + (dmg ? aura(C, u) : 0) + (u.heat ?? 0) + (u.type === 'allumeur' ? might(C) : 0));
   if (act === 'song') return { path: [], hit: null, dmg: Math.max(...u.intent.songs.map((s) => sung(S, u, s))) };
   if (act === 'slam') return { path: [], hit: null, dmg: n };
   const reach = u.root ? new Map([[u.c, []]]) : paths(C, u.c, F.mv, { climbs: F.climbs, through: (o) => o.side === 'foe' });
-  const toward = (score) => { let best = [], s = score(u.c); for (const [c, p] of reach) { const k = score(c) + p.length * 0.01; if (k < s) { s = k; best = p; } } return best; };
+  const hot = (c) => (!F.ash && C.burn?.some((k) => k.c === c) ? 2 : 0); // ils évitent de finir sur une case qui brûle
+  const toward = (score) => { let best = [], s = score(u.c) + hot(u.c); for (const [c, p] of reach) { const k = score(c) + hot(c) + p.length * 0.01; if (k < s) { s = k; best = p; } } return best; };
   if (act === 'run') { const goal = C.exit[0] ?? 0, far = walkMap(C, goal); return { path: toward((c) => far[c]), hit: null, dmg: 0 }; }
   if (act === 'flee') return { path: toward((c) => (lit(S, c) ? 50 : 0) - Math.min(...standing(C).map((h) => dist(C, h.c, c)), 9)), hit: null, dmg: 0 };
+  if (act === 'stoke') { if (S.shadow > 0 && foesOf(C).length > 1) return { path: toward((c) => -Math.min(...standing(C).map((h) => dist(C, h.c, c)), 9)), hit: null, dmg: 0 }; act = 'strike'; }
   const t = target(S, u);
-  if (!t) return { path: [], hit: null, dmg: n };
+  if (!t) return { path: [], hit: null, dmg: n, act };
+  const harm = u.type === 'aveugle' && nightly(S, t) ? n * 2 : n;
   const ok = (c) => dist(C, c, t.c) <= F.range && (F.range === 1 || sees(C, c, t.c));
-  const spots = [...reach].filter(([c]) => ok(c)).sort((a, b) => a[1].length - b[1].length);
-  if (spots.length) return { path: spots[0][1], hit: t.id, dmg: n };
+  const spots = [...reach].filter(([c]) => ok(c)).sort((a, b) => a[1].length + hot(a[0]) - b[1].length - hot(b[0]));
+  if (spots.length) return { path: spots[0][1], hit: t.id, dmg: harm, act };
   if (!F.mv) return { path: [], hit: null, dmg: n };
   const far = walkMap(C, t.c, F.climbs);
-  return { path: toward((c) => far[c]), hit: null, dmg: n, aim: t.id };
+  return { path: toward((c) => far[c]), hit: null, dmg: harm, aim: t.id, act };
 }
 export function walkMap(C, from, climbs) {
   const d = Array(C.w * C.h).fill(99); d[from] = 0;
@@ -573,6 +636,7 @@ export function walkMap(C, from, climbs) {
 export function foesTurn(S, ev) {
   const C = S.combat;
   ev.push({ t: 'foes' });
+  for (const u of foesOf(C)) u.guard = 0;
   const order = foesOf(C).sort((a, b) => a.late - b.late);
   for (const u of order) {
     if (!C.units.includes(u) || C.over) continue;
@@ -582,7 +646,8 @@ export function foesTurn(S, ev) {
       ev.push({ t: 'slam', id: u.id, cells: C.slam });
       for (const h of standing(C)) if (C.slam.includes(h.c)) hurt(S, ev, h, p.dmg, u);
     } else if (u.intent.act === 'song') for (const s of u.intent.songs) sing(S, ev, u, s); else {
-      place(S, ev, u, p.path);
+      const from = u.c; place(S, ev, u, p.path);
+      if (u.type === 'coulee' && u.c !== from) scorch(C, [from, ...p.path.slice(0, p.path.indexOf(u.c) + 1)]);
       if (!C.units.includes(u)) { settle(S, ev); continue; } // un piège l'a tué en chemin
       const F = FOES[u.type], t = p.hit && unit(C, p.hit), h = t && dist(C, u.c, t.c) <= F.range && (F.range === 1 || sees(C, u.c, t.c)) ? t : null; // ou l'a arrêté trop loin
       if (h) {
@@ -596,9 +661,12 @@ export function foesTurn(S, ev) {
           place(S, ev, h, best, true);
         }
         if (u.type === 'reliquaire' && !h.down && (u.loot?.length ?? 0) < 2) { const i = h.disc.findLastIndex((r) => !card(r).dead); if (i >= 0) { const [ref] = h.disc.splice(i, 1); (u.loot ??= []).push({ h: h.id, ref }); ev.push({ t: 'note', id: h.id, text: `Volée : ${card(ref).name}` }); } }
+        if (u.type === 'allumeur' && C.stage > 1 && h.hp < before && C.lantern.on === h.id && spend(S, ev, 1)) C.stolen = Math.min(THEFT, (C.stolen ?? 0) + 1);
+        if (u.intent.act === 'bind' && !h.down) { const o = standing(C).filter((x) => x !== h).sort((x, y) => dist(C, x.c, h.c) - dist(C, y.c, h.c))[0]; if (o) { u.bind = [h.id, o.id]; ev.push({ t: 'bind', id: u.id, to: u.bind }); } }
         if (u.trait === 'avide' && h.hp < before) darken(S, ev, 1);
         if (h.thorn && !h.down && dist(C, u.c, h.c) <= 1 && hurt(S, ev, u, h.thorn, h)) { settle(S, ev); continue; }
       }
+      if (u.intent.act === 'stoke' && !p.act) { const l = foesOf(C).filter((f) => f !== u); if (l.length && S.shadow > 0) { S.shadow--; ev.push({ t: 'stoke', id: u.id }); for (const f of l) { f.guard += 4; ev.push({ t: 'guard', id: f.id, n: 4 }); } } }
       if ((u.intent.act === 'run' && C.exit.includes(u.c)) || (u.intent.act === 'flee' && !lit(S, u.c))) { C.units.splice(C.units.indexOf(u), 1); ev.push({ t: 'gone', id: u.id }); }
     }
     settle(S, ev);
@@ -611,6 +679,9 @@ export function foesTurn(S, ev) {
     if (u?.side === 'hero') { d.state = 'shut'; ev.push({ t: 'note', id: u.id, text: 'Porte bloquée' }); }
     else if (!u && foesOf(C).length < Math.min(MAX_FOES, 2 + S.heroes.length)) ev.push({ t: 'spawn', id: addFoe(S, { type: 'rampant' }, d.c).id });
   }
+  snuffPosts(S, ev);
+  for (const u of [...C.units]) if (!u.out && !u.down && !FOES[u.type]?.ash && C.burn?.some((k) => k.c === u.c)) { ev.push({ t: 'sear', id: u.id }); hurt(S, ev, u, BURN); }
+  if (C.burn) C.burn = C.burn.filter((k) => k.left > 90 || --k.left > 0);
   for (const k of C.clouds) { for (const u of foesOf(C)) if (dist(C, u.c, k.c) <= 1) hurt(S, ev, u, k.n); k.left--; }
   C.clouds = C.clouds.filter((k) => k.left > 0);
   for (const u of [...C.units]) {

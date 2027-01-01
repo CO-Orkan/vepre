@@ -5,6 +5,7 @@
 /* Une plaque noire, de l'os pour ce qu'on éclaire, une encre pour l'étage. Le cuivre est réservé aux braises. */
 :root { --black: #0b0a0d; --plate: #141217; --bone: #f1e7d0; --dim: #b3aa97; --ink: #58b09c; --line: #2f5d54; --glow: #a5efdb; --deep: #17302b; --deep2: #143a33; --raise: #2f6b5f; --abyss: #10241f; --ember: #ff8b3d; --danger: #ff6079; --t: Texturina, Georgia, serif; }
 /* Étage 2, la Nef inverse : lie-de-vin. */
+:root[data-depth="3"] { --ink: #7ea6d0; --line: #3f5873; --glow: #cfe4fa; --deep: #1b2836; --deep2: #24384d; --raise: #4b6d90; --abyss: #141e2a; }
 :root[data-depth="2"] { --ink: #b184c2; --line: #5c4268; --glow: #e6cdf2; --deep: #2c1f35; --deep2: #38234a; --raise: #6b4a7c; --abyss: #211628; }
 * { box-sizing: border-box; margin: 0; }
 html, body { height: 100%; background: var(--black); color: var(--bone); font: 17px/1.35 Grenze, Georgia, serif; font-variant-numeric: lining-nums; overflow: hidden; -webkit-tap-highlight-color: transparent; }

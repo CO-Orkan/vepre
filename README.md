@@ -4,7 +4,7 @@ Jeu de cartes coopératif dans un donjon sans lumière, pour 1 à 4 joueurs, dan
 
 Une personne ouvre une table, envoie le code ou le lien, et c'est parti : ni compte, ni installation, ni serveur de jeu. Seul, on dirige deux héros.
 
-**État : prototype.** Un étage complet, 8 héros, 93 cartes, 5 ennemis, un boss et la Remontée. La suite est dans [conception/](conception/).
+**État : prototype.** Trois étages complets, 8 héros, 93 cartes, 15 ennemis, trois gardiens et la Remontée. La suite est dans [conception/](conception/).
 
 ## Mettre en ligne
 

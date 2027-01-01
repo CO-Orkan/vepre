@@ -154,7 +154,7 @@ function finish(S, ev) {
   r.foes = null;
   const kind = C.kind;
   S.treasure += { fight: 1, elite: 3, boss: 6 }[kind] * S.depth;
-  if (kind === 'boss') { gain(S, ev, 3); r.done = true; S.todo.push({ k: 'reward' }, { k: 'loot' }, { k: 'climb' }); } else {
+  if (kind === 'boss') { gain(S, ev, S.depth >= DEEPEST ? LIGHT : 3); r.done = true; S.todo.push({ k: 'reward' }, { k: 'loot' }, { k: 'climb' }); } else {
     const then = S.todo.splice(0).filter((t) => t.title || t.k === 'room');
     S.todo.push(...then.filter((t) => t.title), { k: 'reward' }, ...(kind === 'elite' && r.type === 'elite' ? [{ k: 'loot' }] : []), ...then.filter((t) => t.k === 'room'));
     if (['combat', 'elite'].includes(r.type)) { r.done = true; r.fought = true; }
@@ -268,6 +268,22 @@ function onEvent(S, ev, a, mine) {
       for (const r of S.floor.rooms) r.seen = r.known = true;
       tale('Il marche devant vous, dit ce qu’il y a derrière chaque porte, et partage son pain. Au dernier pilier, il souffle sa bougie et s’en va.');
     }
+  }
+  if (S.step.id === 'marchand') {
+    if (a.v === 'payer') { if (S.light < 2) fail('Il faut 2 braises.'); spend(S, ev, 2); S.todo.unshift({ k: 'loot' }); tale('Les braises disparaissent sous la couverture. On vous tend un objet, emballé dans une page de livre.'); } else {
+      const lost = [];
+      for (const h of S.heroes) { const j = shuffle(S, h.deck.flatMap((c, k) => (['base', 'wound'].includes(card(c).rar) ? [] : [k])))[0]; if (j !== undefined) lost.push(`${h.name.split(' ')[0]} oublie ${card(h.deck.splice(j, 1)[0]).name}`); }
+      S.todo.unshift({ k: 'loot' }, { k: 'loot' }); tale(`Le geste part, et vous cherchez un moment ce qui vous manque.${lost.length ? ` ${lost.join(', ')}.` : ''}`);
+    }
+  }
+  if (S.step.id === 'creuset') {
+    const l = who('tremper'), told = [];
+    for (const i of l) { const h = S.heroes[i]; h.hp = Math.max(1, h.hp - 5); for (const c of shuffle(S, h.deck.flatMap((r, k) => (r.endsWith('+') || card(r).dead ? [] : [k]))).slice(0, 2)) { told.push(card(h.deck[c]).name); h.deck[c] += '+'; } }
+    if (l.length === S.heroes.length) darken(S, ev, 3);
+    tale(!l.length ? 'Personne n’approche. La surface se ride encore un moment, puis elle se calme.' : `${names(l)} ${l.length > 1 ? 'plongent leurs armes' : 'plonge ses armes'} dans le métal. Affûtées : ${told.join(', ')}.${l.length === S.heroes.length ? ' Personne ne tenait le creuset, et il a débordé. Le donjon gagne 3 ombres.' : ''}`);
+  }
+  if (S.step.id === 'cloche') {
+    if (a.v === 'sonner') { S.shadow = 0; S.curses.embuscade = true; tale('Le son descend très bas. Les coups de marteau s’arrêtent partout à la fois. Puis des sabots se mettent en marche. Le donjon n’a plus une ombre en réserve.'); } else { for (const h of S.heroes) heal(h, 8); darken(S, ev, 2); tale('Les draps sentent le savon. À votre réveil, quelqu’un a aligné vos chaussures avec les sabots. Le donjon gagne 2 ombres.'); }
   }
   next(S, ev);
 }

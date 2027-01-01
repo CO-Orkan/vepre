@@ -245,6 +245,52 @@ const FIGURES = {
   basse(k) { robe(k, 1, 0); k.add(ball(0.33), { at: [0, 0.98, 0], scale: [1.15, 0.9, 0.9], fine: 15 }); singer(k, 1.36, 0.2, 0.09, 0.07); k.add(limb([[0, 1.22, 0.16], [0, 1.02, 0.3], [0.02, 0.76, 0.28]], 0.11, point), { lift: 0.15, fine: 40 }); },
   tenor(k) { robe(k, 1, 1); k.add(ball(0.24), { at: [0, 1.16, 0], scale: [1.1, 0.9, 0.9], fine: 17 }); singer(k, 1.56, 0.17, 0.07, 0.1); for (const s of [-1, 1]) { k.add(limb([[s * 0.22, 1.18, 0], [s * 0.44, 1.12, 0.14], [s * 0.3, 0.94, 0.42]], 0.07)); k.add(box(0.27, 0.025, 0.34), { at: [s * 0.13, 0.94, 0.5], rot: [0.6, 0, s * 0.18], lift: 0.4, fine: 50 }); } },
   soprano(k) { robe(k, -1, 0); k.add(ball(0.21), { at: [0, 1.28, 0], scale: [1, 1, 0.85], fine: 18 }); k.add(limb([[0, 1.3, 0], [0, 1.52, 0.02], [0, 1.72, 0.05]], 0.06), { lift: 0.2 }); singer(k, 1.88, 0.15, 0.065, 0.12); for (let i = 0; i < 9; i++) { const a = (i / 8) * Math.PI; k.add(rod(0.005, 0.012, 0.2, 6), { at: [Math.cos(a) * 0.27, 1.92 + Math.sin(a) * 0.27, -0.04], rot: [0, 0, a - Math.PI / 2], lift: 0.5 }); } for (const s of [-1, 1]) k.add(limb([[s * 0.18, 1.32, 0], [s * 0.4, 1.5, 0.08], [s * 0.36, 1.78, 0.2]], 0.045)); },
+  // --- Étage 3, la Forge du couchant
+  coulee(k) { // du métal qui s'est relevé : il n'a pas fini de prendre forme
+    k.add(turned([[0.46, 0], [0.4, 0.05], [0.24, 0.14], [0.17, 0.4], [0.24, 0.66], [0.1, 0.82]], { folds: 0.14, count: 7 }), { lift: -0.2, fine: 18 });
+    k.add(ball(0.12), { at: [0.02, 0.9, 0.06], scale: [0.9, 1.25, 0.95], lift: -0.1 }); k.add(ball(0.045), { at: [0.02, 0.87, 0.165], scale: [1, 1.5, 0.6], kind: FLAME });
+    for (const s of [-1, 1]) { k.add(limb([[s * 0.2, 0.66, 0], [s * 0.4, 0.5, 0.12], [s * 0.38, 0.22, 0.26], [s * 0.42, 0.02, 0.3]], 0.075, (t) => 1.1 - t * 0.45), { lift: -0.1 }); k.add(ball(0.02), { at: [0.02 + s * 0.05, 0.95, 0.165], kind: FLAME }); }
+    for (const [x, y, z, h] of [[-0.08, 0.5, 0.2, 0.26], [0.1, 0.42, 0.22, 0.3], [0, 0.24, 0.27, 0.2], [0.19, 0.6, 0.1, 0.16], [-0.12, 0.28, 0.2, 0.16]]) k.add(limb([[x, y + h / 2, z - 0.02], [x * 1.2, y, z], [x * 1.5, y - h / 2, z + 0.03]], 0.022, point), { kind: FLAME }); // la croûte est fendue
+  },
+  forgeur(k) {
+    base(k, 0.42);
+    k.add(turned([[0.3, 0.05], [0.28, 0.3], [0.26, 0.6], [0.4, 0.92], [0.24, 1.12]], { folds: 0.03, count: 6 }), { lift: 0.02, fine: 17 });
+    k.add(box(0.4, 0.66, 0.05), { at: [0, 0.42, 0.3], rot: [-0.08, 0, 0], lift: -0.3, fine: 26 }); k.add(ring(0.28, 0.025), { at: [0, 0.68, 0.02], rot: [Math.PI / 2, 0, 0], lift: 0.3 }); // tablier de cuir
+    k.add(ball(0.14), { at: [0, 1.2, 0.12], scale: [0.95, 1.05, 1], lift: 0.1 }); k.add(box(0.24, 0.07, 0.06), { at: [0, 1.22, 0.24], lift: -0.9 }); for (const s of [-1, 1]) k.add(ball(0.02), { at: [s * 0.055, 1.22, 0.275], kind: FLAME });
+    k.add(limb([[-0.34, 1, 0], [-0.52, 0.76, 0.14], [-0.42, 0.52, 0.34]], 0.1)); k.add(box(0.1, 0.06, 0.34), { at: [-0.42, 0.5, 0.48], lift: 0.4 }); // tenaille
+    k.add(limb([[0.34, 1.02, 0], [0.56, 1.14, 0.04], [0.5, 1.4, 0.14]], 0.115)); k.add(rod(0.03, 0.03, 0.72, 8), { at: [0.5, 1.5, 0.16], rot: [0.15, 0, -0.5], lift: 0.25 });
+    k.add(box(0.24, 0.24, 0.42), { at: [0.68, 1.8, 0.2], rot: [0.15, 0, -0.5], lift: 0.3, fine: 24 }); // la masse
+  },
+  aveugle(k) { // maigre, à quatre pattes, la tête trop grande et la peau tirée sur les yeux
+    k.add(limb([[0, 0.5, -0.4], [0, 0.6, -0.1], [0, 0.56, 0.22]], 0.13, (t) => 0.85 + t * 0.35), { lift: 0.25 }); for (let i = 0; i < 6; i++) k.add(ball(0.03), { at: [0, 0.66 + Math.sin(i / 2) * 0.04, -0.34 + i * 0.1], lift: 0.5 });
+    k.add(ball(0.2), { at: [0, 0.68, 0.42], scale: [0.95, 1.05, 1.1], lift: 0.35 }); k.add(ball(0.08), { at: [0, 0.57, 0.58], scale: [1.3, 0.55, 0.7], lift: -0.95 });
+    for (const s of [-1, 1]) { k.add(limb([[s * 0.13, 0.75, 0.57], [s * 0.07, 0.72, 0.63], [s * 0.02, 0.75, 0.62]], 0.014), { lift: -0.8 }); k.add(limb([[s * 0.17, 0.7, 0.36], [s * 0.34, 0.86, 0.3], [s * 0.37, 1, 0.22]], 0.05, point), { lift: 0.25 }); }
+    for (const s of [-1, 1]) { k.add(limb([[s * 0.12, 0.54, 0.18], [s * 0.38, 0.6, 0.26], [s * 0.33, 0.04, 0.5]], 0.042)); k.add(limb([[s * 0.1, 0.48, -0.34], [s * 0.32, 0.56, -0.28], [s * 0.3, 0.03, -0.42]], 0.05)); for (const d of [-0.05, 0, 0.05]) k.add(cone(0.014, 0.13, 5), { at: [s * 0.33 + d, 0.03, 0.58], rot: [1.5, 0, 0], lift: 0.5 }); }
+  },
+  chainier(k) {
+    base(k, 0.37);
+    k.add(turned([[0.28, 0.06], [0.22, 0.36], [0.19, 0.66], [0.27, 0.9], [0.1, 1.04]], { folds: 0.08, count: 8 }), { lift: -0.12, fine: 20 });
+    k.add(ball(0.125), { at: [0, 1.12, 0.04], scale: [0.9, 1.15, 0.95], lift: 0.1 }); k.add(rod(0.135, 0.145, 0.1, 14), { at: [0, 1.07, 0.04], lift: 0.35, fine: 40 }); // muselière de fer
+    for (const s of [-1, 1]) k.add(ball(0.02), { at: [s * 0.045, 1.17, 0.145], lift: 0.95 });
+    for (let j = 0; j < 3; j++) for (let i = 0; i < 11; i++) { const a = (i / 11) * TAU, R = 0.245 - j * 0.012; k.add(ring(0.042, 0.014), { at: [Math.cos(a) * R, 0.56 + j * 0.13 + Math.sin(a + j * 2) * 0.05, Math.sin(a) * R * 0.95], rot: [0, -a + (i % 2) * 1.3, 0.5], lift: 0.45 }); }
+    for (const s of [-1, 1]) { k.add(limb([[s * 0.23, 0.86, 0], [s * 0.42, 0.8, 0.14], [s * 0.4, 0.94, 0.34]], 0.06)); for (let i = 0; i < 9; i++) k.add(ring(0.04, 0.013), { at: [s * (0.4 + Math.sin(i * 0.5) * 0.05), 0.9 - i * 0.07, 0.37 + i * 0.012], rot: [0, (i % 2) * Math.PI / 2, 0], lift: 0.45 }); k.add(limb([[s * 0.44, 0.28, 0.48], [s * 0.45, 0.14, 0.56], [s * 0.38, 0.12, 0.64], [s * 0.35, 0.24, 0.63]], 0.028, (t) => 1.1 - t * 0.7), { lift: 0.5 }); }
+  },
+  mineur(k) { // tout petit sous une hotte pleine de morceaux de lumière
+    k.add(turned([[0.17, 0], [0.19, 0.14], [0.14, 0.34], [0.06, 0.42]], { folds: 0.08, count: 6 }), { rot: [0.2, 0, 0], lift: -0.1 }); k.add(ball(0.11), { at: [0, 0.48, 0.15], lift: 0.12 }); k.add(turned([[0.15, 0], [0.13, 0.07], [0.001, 0.12]]), { at: [0, 0.52, 0.13], rot: [0.2, 0, 0], lift: 0.05, fine: 40 });
+    flame(k, [0, 0.58, 0.24], 0.7); for (const s of [-1, 1]) k.add(ball(0.019), { at: [s * 0.04, 0.48, 0.25], lift: -0.95 });
+    k.add(turned([[0.14, 0], [0.22, 0.16], [0.27, 0.42]], { smooth: false }), { at: [0, 0.26, -0.18], rot: [-0.18, 0, 0], lift: -0.05, fine: 34 }); for (const [x, y, z, r] of [[0, 0.82, -0.26, 0.1], [0.13, 0.74, -0.2, 0.08], [-0.12, 0.75, -0.24, 0.09], [0.03, 0.72, -0.1, 0.07]]) k.add(ball(r, 5, 3), { at: [x, y, z], rot: [x * 9, z * 9, 0], kind: FLAME });
+    k.add(limb([[-0.14, 0.34, 0.08], [-0.28, 0.28, 0.18], [-0.2, 0.36, 0.34]], 0.035)); k.add(limb([[0.14, 0.34, 0.08], [0.28, 0.34, 0.18], [0.2, 0.44, 0.34]], 0.035)); k.add(rod(0.018, 0.02, 0.62, 7), { at: [0.05, 0.46, 0.38], rot: [0, 0, -1.05], lift: 0.25 }); k.add(limb([[0.2, 0.78, 0.38], [0.32, 0.62, 0.38], [0.4, 0.42, 0.38]], 0.032, (t) => 1.1 - Math.abs(t - 0.5) * 1.8), { lift: 0.45 });
+  },
+  allumeur(k) { // un manteau de cire qui a coulé, un haut chapeau, et rien dessous
+    base(k, 0.44);
+    k.add(turned([[0.46, 0.02], [0.37, 0.16], [0.26, 0.6], [0.22, 1.1], [0.31, 1.42], [0.14, 1.58]], { folds: 0.13, count: 13, seg: 72 }), { lift: 0.08, fine: 14 });
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU + 0.2, h = 0.18 + ((i * 7) % 5) * 0.09, y = 0.5 + ((i * 5) % 7) * 0.12; k.add(limb([[Math.cos(a) * 0.25, y + h, Math.sin(a) * 0.25], [Math.cos(a) * 0.29, y, Math.sin(a) * 0.29], [Math.cos(a) * 0.33, y - h, Math.sin(a) * 0.33]], 0.028, (t) => 0.6 + t), { lift: 0.35 }); } // coulures
+    k.add(turned([[0.28, 0], [0.33, 0.1], [0.24, 0.24]], { folds: 0.1, count: 9 }), { at: [0, 1.42, 0], lift: -0.15, fine: 30 }); k.add(ball(0.15), { at: [0, 1.74, 0.03], scale: [0.85, 1.15, 0.9], lift: -0.98 }); // le vide sous le chapeau
+    k.add(rod(0.27, 0.29, 0.03, 24), { at: [0, 1.87, 0.01], rot: [0.1, 0, 0.05], lift: 0.15 }); k.add(turned([[0.17, 0], [0.155, 0.2], [0.185, 0.46], [0.001, 0.48]], { smooth: false }), { at: [0, 1.87, 0], rot: [0.06, 0, 0.05], lift: -0.15, fine: 26 });
+    k.add(limb([[-0.25, 1.38, 0], [-0.45, 1.06, 0.1], [-0.38, 0.84, 0.32]], 0.065)); k.add(limb([[0.25, 1.38, 0], [0.48, 1.22, 0.1], [0.44, 1.2, 0.34]], 0.065));
+    k.add(rod(0.02, 0.024, 2.5, 8), { at: [0.45, 1.25, 0.36], lift: 0.15 }); k.add(limb([[0.45, 2.48, 0.36], [0.45, 2.62, 0.36], [0.33, 2.68, 0.38], [0.27, 2.56, 0.4]], 0.022), { lift: 0.4 }); k.add(turned([[0.075, 0], [0.06, 0.09], [0.001, 0.16]]), { at: [0.27, 2.42, 0.4], lift: 0.3 }); flame(k, [0.45, 2.52, 0.36], 1.2); // la perche, avec son éteignoir
+    k.add(ring(0.07, 0.014), { at: [-0.37, 0.76, 0.38], lift: 0.4 }); for (let i = 0; i < 4; i++) k.add(ball(0.035), { at: [-0.42 + i * 0.035, 0.64 - (i % 2) * 0.04, 0.38], kind: FLAME }); // les braises volées
+  },
   inconnu(k) { k.add(turned([[0.27, 0], [0.24, 0.3], [0.14, 0.6], [0.16, 0.78], [0.001, 0.92]], { folds: 0.16, count: 5 }), { lift: -0.4 }); for (const s of [-1, 1]) k.add(ball(0.035), { at: [s * 0.07, 0.72, 0.15], kind: EYE }); },
 };
 const made = new Map();
@@ -258,6 +304,7 @@ export function lantern() {
   return k.build();
 }
 // Objets posés sur le plateau.
+function post(k) { k.add(turned([[0.26, 0], [0.24, 0.07], [0.12, 0.16], [0.07, 0.3]], { smooth: false }), { lift: 0.05 }); k.add(rod(0.035, 0.05, 1.05, 10), { at: [0, 0.75, 0], lift: 0.1 }); k.add(ring(0.065, 0.02), { at: [0, 0.8, 0], rot: [Math.PI / 2, 0, 0], lift: 0.4 }); k.add(rod(0.15, 0.09, 0.05, 6), { at: [0, 1.28, 0], lift: 0.25 }); for (let i = 0; i < 6; i++) { const a = (i * TAU) / 6; k.add(rod(0.009, 0.009, 0.36, 5), { at: [Math.cos(a) * 0.145, 1.48, Math.sin(a) * 0.145], rot: [Math.sin(a) * 0.12, 0, -Math.cos(a) * 0.12], lift: 0.4 }); } k.add(cone(0.24, 0.2, 6), { at: [0, 1.76, 0], lift: 0.1 }); k.add(ball(0.035), { at: [0, 1.88, 0], lift: 0.4 }); }
 const PROPS = {
   // Obstacles : une colonne dont le chapiteau est en bas, elle descend du plafond ; un tas de maçonnerie.
   colonne(k) { k.add(box(0.74, 0.12, 0.74), { at: [0, 0.06, 0], fine: 15 }); k.add(turned([[0.36, 0.12], [0.34, 0.2], [0.25, 0.28], [0.23, 0.95]], { folds: -0.05, count: 12, smooth: false }), { fine: 15 }); },
@@ -266,6 +313,13 @@ const PROPS = {
   pilier(k) { k.add(box(0.8, 0.1, 0.8), { at: [0, 0.05, 0], fine: 15 }); k.add(rod(0.2, 0.24, 1.3, 16), { at: [0, 0.72, 0], fine: 15 }); for (let i = 0; i < 6; i++) { const a = (i * TAU) / 6, h = 1.05 + ((i * 5) % 6) * 0.09; k.add(rod(0.075, 0.085, h, 10), { at: [Math.cos(a) * 0.25, 0.1 + h / 2, Math.sin(a) * 0.25], lift: 0.06, fine: 17 }); } for (const y of [0.16, 0.82]) k.add(ring(0.33, 0.035), { at: [0, y, 0], rot: [Math.PI / 2, 0, 0], lift: 0.2 }); },
   bancs(k) { for (const [y, r, x] of [[0.1, 0.35, 0], [0.42, -0.55, 0.06]]) { const c = Math.cos(r), s = Math.sin(r), at = (a, h, b) => [x + a * c + b * s, y + h, b * c - a * s]; k.add(box(0.9, 0.05, 0.3), { at: at(0, 0.16, 0), rot: [0, r, 0.07], fine: 18, lift: 0.08 }); k.add(box(0.9, 0.34, 0.045), { at: at(0, 0.3, -0.16), rot: [-0.15, r, 0.07], fine: 18, lift: 0.02 }); for (const d of [-0.4, 0.4]) k.add(box(0.06, 0.38, 0.34), { at: at(d, 0.13, 0), rot: [0, r, 0.07], fine: 22 }); } },
   lustre(k) { k.add(ring(0.36, 0.035), { at: [0, 0.34, 0], rot: [Math.PI / 2 - 0.1, 0.08, 0], lift: 0.3 }); k.add(ring(0.2, 0.025), { at: [0, 0.6, 0], rot: [Math.PI / 2 - 0.1, 0.08, 0], lift: 0.3 }); k.add(rod(0.03, 0.05, 0.95, 8), { at: [0, 0.48, 0], rot: [0.06, 0, -0.05], lift: 0.2 }); k.add(ball(0.09), { at: [0, 0.1, 0], lift: 0.2 }); for (let i = 0; i < 4; i++) { const a = (i * TAU) / 4 + 0.4; k.add(limb([[0, 0.14, 0], [Math.cos(a) * 0.3, 0.05, Math.sin(a) * 0.3], [Math.cos(a) * 0.38, 0.34, Math.sin(a) * 0.38]], 0.022), { lift: 0.25 }); } for (let i = 0; i < 9; i++) { const up = i > 5, a = (i * TAU) / (up ? 3 : 6) + 0.2, R = up ? 0.2 : 0.36, y = up ? 0.62 : 0.36; k.add(rod(0.028, 0.03, 0.1, 8), { at: [Math.cos(a) * R, y + 0.05, Math.sin(a) * R], lift: 0.5 }); flame(k, [Math.cos(a) * R, y + 0.1, Math.sin(a) * R], 0.85); } },
+  // La Forge : une enclume tombée du plafond avec sa chaîne, un fourneau froid, un creuset plein, les réverbères de l'Allumeur.
+  enclume(k) { k.add(rod(0.3, 0.34, 0.34, 14), { at: [0, 0.17, 0], fine: 15, lift: -0.15 }); k.add(box(0.42, 0.12, 0.34), { at: [0, 0.4, 0], lift: 0.1, fine: 20 }); k.add(box(0.24, 0.18, 0.22), { at: [0, 0.53, 0], lift: -0.05, fine: 20 }); k.add(box(0.5, 0.16, 0.32), { at: [-0.06, 0.69, 0], lift: 0.25, fine: 20 }); k.add(cone(0.12, 0.38, 12), { at: [0.36, 0.7, 0], rot: [0, 0, -Math.PI / 2], lift: 0.3 }); for (let i = 0; i < 12; i++) k.add(ring(0.06, 0.018), { at: [-0.26 + Math.sin(i * 0.55) * 0.12, 0.8 - Math.min(i, 7) * 0.1, 0.2 + i * 0.02], rot: [0.3, (i % 2) * Math.PI / 2, 0.2], lift: 0.4 }); },
+  fourneau(k) { for (let y = 0; y < 5; y++) for (let i = 0; i < 8; i++) { const a = ((i + (y % 2) / 2) * TAU) / 8, R = 0.37 - y * 0.032; if (y < 2 && Math.abs(Math.sin(a) - 1) < 0.25) continue; k.add(box(0.27 - y * 0.02, 0.17, 0.14), { at: [Math.cos(a) * R, 0.09 + y * 0.18, Math.sin(a) * R], rot: [0, Math.PI / 2 - a, 0], fine: 17, lift: -0.05 }); } k.add(rod(0.3, 0.3, 0.3, 12), { at: [0, 0.2, 0], lift: -0.95 }); k.add(rod(0.17, 0.2, 0.34, 12), { at: [0, 1.06, 0], lift: 0.05, fine: 17 }); k.add(ring(0.18, 0.03), { at: [0, 1.22, 0], rot: [Math.PI / 2, 0, 0], lift: 0.3 }); },
+  creuset(k) { k.add(turned([[0.2, 0.02], [0.34, 0.16], [0.42, 0.42], [0.38, 0.58]], { smooth: true }), { lift: 0.02, fine: 18 }); k.add(ring(0.38, 0.045), { at: [0, 0.58, 0], rot: [Math.PI / 2, 0, 0], lift: 0.35 }); k.add(rod(0.35, 0.35, 0.03, 24), { at: [0, 0.55, 0], kind: FLAME }); for (const s of [-1, 1]) { k.add(ring(0.08, 0.025), { at: [s * 0.45, 0.44, 0], rot: [0, 0, 0], lift: 0.4 }); k.add(limb([[s * 0.1, 0.57, 0.36], [s * 0.13, 0.4, 0.42], [s * 0.12, 0.2, 0.37]], 0.03, (t) => 1.2 - t), { kind: FLAME }); } for (let i = 0; i < 3; i++) { const a = (i * TAU) / 3 + 0.5; k.add(limb([[Math.cos(a) * 0.3, 0.2, Math.sin(a) * 0.3], [Math.cos(a) * 0.42, 0.1, Math.sin(a) * 0.42], [Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4]], 0.04), { lift: 0.2 }); } },
+  reverbere(k) { post(k); flame(k, [0, 1.32, 0], 1.9); k.add(ball(0.07), { at: [0, 1.42, 0], kind: FLAME }); },
+  eteint(k) { post(k); k.add(limb([[0, 1.5, 0], [0.05, 1.62, 0.02], [-0.03, 1.78, 0]], 0.02, point), { lift: -0.4 }); },
+  maillon(k) { k.add(new THREE.TorusGeometry(0.06, 0.02, 6, 12), { lift: 0.55 }); },
   // La sortie de la Remontée : un porche large de trois cases, et la herse qui s'y lève.
   porche(k) { for (const x of [-1.55, 1.55]) { k.add(box(0.3, 1.75, 0.34), { at: [x, 0.87, 0], fine: 15 }); k.add(box(0.42, 0.14, 0.46), { at: [x, 0.07, 0], lift: 0.1, fine: 15 }); k.add(box(0.4, 0.12, 0.44), { at: [x, 1.72, 0], lift: 0.15, fine: 15 }); } k.add(box(3.5, 0.24, 0.3), { at: [0, 1.88, 0], lift: 0.05, fine: 15 }); },
   herse(k) { for (let i = 0; i < 9; i++) { const x = -1.28 + i * 0.32; k.add(rod(0.035, 0.035, 1.5, 6), { at: [x, 0.88, 0], lift: 0.35 }); k.add(cone(0.06, 0.16, 6), { at: [x, 0.08, 0], rot: [Math.PI, 0, 0], lift: 0.5 }); } for (const y of [0.4, 0.85, 1.3]) k.add(box(2.75, 0.06, 0.07), { at: [0, y, 0], lift: 0.3 }); },
@@ -278,7 +332,7 @@ const PROPS = {
 export function prop(name) { const k = new Kit(); PROPS[name](k); return k.build(); }
 
 /** Le plateau : dalles inégales, et dessous la ville bâtie à l'envers. */
-export function slab({ w, h, doors = [], seed = 1, nave = false }) {
+export function slab({ w, h, doors = [], seed = 1, nave = false, forge = false }) {
   let s = seed; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   const k = new Kit(), X = (c) => (c % w) - (w - 1) / 2, Z = (c) => Math.floor(c / w) - (h - 1) / 2;
   for (let c = 0; c < w * h; c++) k.add(box(0.965, 0.16, 0.965), { at: [X(c), -0.08 - rnd() * 0.025, Z(c)], rot: [0, (rnd() - 0.5) * 0.02, 0], kind: FLOOR, fine: 7.5 });
@@ -290,6 +344,13 @@ export function slab({ w, h, doors = [], seed = 1, nave = false }) {
   // Façades renversées, accrochées sous les quatre bords : la caméra tourne autour.
   for (const [n, half, turn] of [[w, h / 2, 0], [h, w / 2, Math.PI / 2], [w, h / 2, Math.PI], [h, w / 2, -Math.PI / 2]]) for (let i = 0; i < n; i++) {
     const x = i - (n - 1) / 2, H = 0.9 + rnd() * 1.3, z = half - 0.35 - rnd() * 0.2, at = (a, y, b) => [a * Math.cos(turn) + b * Math.sin(turn), y, b * Math.cos(turn) - a * Math.sin(turn)];
+    if (forge) { // sous la Forge, des cheminées la gueule en bas, et des enclumes au bout de leurs chaînes
+      const L = H + 0.7, r = i % 2 ? 0.2 : 0.34;
+      k.add(rod(r * 1.15, r, L, 14), { at: at(x, -0.18 - L / 2, z), kind: 3, lift: -0.1, fine: 11 }); k.add(rod(r * 1.05, r * 1.35, 0.14, 14), { at: at(x, -0.2 - L, z), kind: 3, lift: 0.1, fine: 11 }); k.add(rod(r * 0.8, r * 0.8, 0.03, 14), { at: at(x, -0.28 - L, z), kind: FLAME });
+      for (let j = 1; j < L / 0.45; j++) k.add(ring(r * 1.1, 0.02), { at: at(x, -0.18 - j * 0.45, z), rot: [Math.PI / 2, 0, 0], lift: 0.2 });
+      if (i % 2) { const n = 7 + Math.floor(rnd() * 8); for (let j = 0; j < n; j++) k.add(ring(0.05, 0.015), { at: at(x + 0.5, -0.22 - j * 0.085, z + 0.1), rot: [0, turn + (j % 2) * Math.PI / 2, 0], lift: 0.35 }); k.add(box(0.34, 0.12, 0.18), { at: at(x + 0.5, -0.3 - n * 0.085, z + 0.1), rot: [0, turn, 0], lift: 0.1 }); k.add(box(0.16, 0.14, 0.14), { at: at(x + 0.5, -0.43 - n * 0.085, z + 0.1), rot: [0, turn, 0], lift: 0 }); }
+      continue;
+    }
     if (nave) { // sous la Nef, des clochers la pointe en bas, et leurs fenêtres en ogive
       const L = H + 0.5, tip = 1.1 + rnd() * 0.9, slim = i % 2 ? 0.5 : 0.78;
       k.add(box(slim, L, slim * 0.72), { at: at(x, -0.18 - L / 2, z), rot: [0, turn, 0], kind: 3, lift: -0.1, fine: 11 }); k.add(cone(slim * 0.62, tip, 8), { at: at(x, -0.18 - L - tip / 2, z), rot: [Math.PI, 0, 0], kind: 3, lift: 0, fine: 11 });
@@ -301,3 +362,5 @@ export function slab({ w, h, doors = [], seed = 1, nave = false }) {
   }
   return k.build();
 }
+/** Pour les outils : de quoi composer d'autres scènes (voir tools/vignettes.mjs). */
+export const workshop = { Kit, FIGURES, PROPS, FLAME, ball, rod, cone, box, ring, turned, limb, point, flame };

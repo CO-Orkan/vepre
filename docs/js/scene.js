@@ -1,7 +1,7 @@
 // La scène : le plateau, les figurines, la lanterne, et la mise en mouvement des événements.
 import * as THREE from '../vendor/three.js';
 import { Fog } from './fog.js';
-import { BONE, DANGER, EMBER, Plate, VERDIGRIS, chasm, marker, painted, scratch, shared, pool } from './ink.js';
+import { BONE, DANGER, EMBER, Plate, VERDIGRIS, chasm, marker, painted, scratch, shared, pool, molten } from './ink.js';
 import { figure, lantern, slab, prop } from './sculpt.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -12,10 +12,10 @@ const smooth = (t) => t * t * (3 - 2 * t);
 const MARKS = { go: [VERDIGRIS, 0], foe: [BONE, 1], danger: [DANGER, 2], door: [DANGER, 3], exit: [VERDIGRIS, 4], chosen: [EMBER, 1], path: [DANGER, 0] };
 
 // Hauteur des figurines dessinées, en cases. Tant que l'image n'est pas là, ou si elle manque, la figurine sculptée la remplace.
-const TALL = { aldric: 1.46, nyra: 1.4, ezekiel: 1.52, seraphine: 1.46, brom: 1.42, morrigan: 1.46, silas: 1.46, vesper: 1.5, rampant: 0.82, veilleur: 1.62, mouchette: 1.2, arbaletrier: 1.28, portebraise: 1.34, concierge: 2.1, choriste: 1.4, penitent: 1.5, reliquaire: 1.35, bedeau: 1.66, ossuaire: 1.6, basse: 1.72, tenor: 1.78, soprano: 2, pilier: 1.2, colonne: 1.35, eboulis: 0.8, cierge: 0.5 };
-const INKS = { 1: VERDIGRIS, 2: '#a678b8' }; // l'encre de chaque étage
-const BLOCKS = { colonne: 'colonne', eboulis: 'eboulis', pilier: 'pilier', bancs: 'bancs', lustre: 'lustre' };
-const LIT = new Set(['portebraise', 'cierge', 'basse', 'tenor', 'soprano']); // leurs flammes éclairent même dans le noir
+const TALL = { aldric: 1.46, nyra: 1.4, ezekiel: 1.52, seraphine: 1.46, brom: 1.42, morrigan: 1.46, silas: 1.46, vesper: 1.5, rampant: 0.82, veilleur: 1.62, mouchette: 1.2, arbaletrier: 1.28, portebraise: 1.34, concierge: 2.1, choriste: 1.4, penitent: 1.5, reliquaire: 1.35, bedeau: 1.66, ossuaire: 1.6, basse: 1.72, tenor: 1.78, soprano: 2, coulee: 1.3, forgeur: 1.75, aveugle: 1.05, chainier: 1.5, mineur: 1.1, allumeur: 2.5, enclume: 1, fourneau: 1.3, creuset: 0.85, reverbere: 1.95, eteint: 1.95, pilier: 1.2, colonne: 1.35, eboulis: 0.8, cierge: 0.5 };
+const INKS = { 1: VERDIGRIS, 2: '#a678b8', 3: '#6c93bd' }; // l'encre de chaque étage
+const BLOCKS = { colonne: 'colonne', eboulis: 'eboulis', pilier: 'pilier', bancs: 'bancs', lustre: 'lustre', enclume: 'enclume', fourneau: 'fourneau', creuset: 'creuset', reverbere: 'reverbere', eteint: 'eteint' };
+const LIT = new Set(['portebraise', 'cierge', 'basse', 'tenor', 'soprano', 'coulee', 'mineur', 'creuset', 'reverbere', 'allumeur']); // leurs flammes éclairent même dans le noir
 const lift = ({ done, need }) => 1.32 * Math.min(1, done / need); // hauteur de la herse
 const LEAN = -0.36; // penchées en arrière, vers la caméra
 const drawings = new Map();
@@ -68,12 +68,16 @@ export class Stage {
     this.w = o.w; this.h = o.h;
     for (const k of this.blocks ?? []) this.scene.remove(k.mesh);
     shared.uHue.value.set(INKS[this.depth] ?? VERDIGRIS);
-    this.ground = new THREE.Mesh(slab({ ...o, nave: this.depth > 1 }), scratch());
+    this.ground = new THREE.Mesh(slab({ ...o, nave: this.depth === 2, forge: this.depth > 2 }), scratch());
     this.scene.add(this.ground);
     shared.uBoard.value.set(o.w, o.h);
+    for (const m of this.burns?.values() ?? []) this.scene.remove(m);
+    for (const l of this.links ?? []) for (const m of l.rings) this.scene.remove(m);
+    this.burns = new Map(); this.links = [];
+    const posts = new Set(o.posts ?? []), rough = { 1: (r) => (r % 9 < 4 ? 'colonne' : 'eboulis'), 2: (r) => (r % 9 < 5 ? 'pilier' : 'bancs'), 3: (r) => (r % 9 < 5 ? 'enclume' : 'fourneau') }[this.depth] ?? (() => 'eboulis');
     this.blocks = o.walls.map((c) => { // le même plan donne toujours le même décor
-      const r = (o.seed * 31 + c * 47) % 97, k = { mesh: new THREE.Mesh(), size: 0.92 + (r % 7) * 0.03 };
-      this.#skin(k, o.lamps?.includes(c) ? 'lustre' : this.depth > 1 ? (r % 9 < 5 ? 'pilier' : 'bancs') : r % 9 < 4 ? 'colonne' : 'eboulis', r % 2); k.mesh.position.copy(this.at(c)); this.scene.add(k.mesh); return k;
+      const r = (o.seed * 31 + c * 47) % 97, k = { mesh: new THREE.Mesh(), size: posts.has(c) ? 1 : 0.92 + (r % 7) * 0.03, c };
+      this.#skin(k, posts.has(c) ? 'reverbere' : o.lamps?.includes(c) ? (this.depth > 2 ? 'creuset' : 'lustre') : rough(r), posts.has(c) ? 0 : r % 2); k.mesh.position.copy(this.at(c)); this.scene.add(k.mesh); return k;
     });
     shared.uMask.value?.dispose();
     this.mask = new Float32Array(o.w * o.h); this.maskTo = new Float32Array(o.w * o.h);
@@ -110,7 +114,7 @@ export class Stage {
     this.key = key; this.mode = 'board'; this.lampHome = null; this.power = 1;
     this.goal.zoom = this.view.zoom = 1; this.goal.pan.set(0, 0, 0); this.view.pan.set(0, 0, 0); // l'angle choisi reste d'un combat à l'autre
     this.#clear();
-    this.#board({ w: C.w, h: C.h, walls: C.walls, lamps: C.lamps, doors: C.doors.map((d) => d.c), seed: 1 + C.walls.reduce((s, c) => s * 7 + c, 3) % 9999 });
+    this.#board({ w: C.w, h: C.h, walls: C.walls, lamps: C.lamps, posts: C.posts?.map((k) => k.c), doors: C.doors.map((d) => d.c), seed: 1 + C.walls.reduce((s, c) => s * 7 + c, 3) % 9999 });
     this.sync(C, true);
     this.resize();
   }
@@ -135,7 +139,7 @@ export class Stage {
     if (k && k.look !== look) this.#skin(k, look);
     if (!k) {
       const mesh = new THREE.Mesh();
-      k = { mesh, c: u.c, size: ['concierge', 'basse', 'tenor', 'soprano'].includes(u.type) ? 1.1 : u.trait ? 1.36 : 1.2 }; this.#skin(k, look);
+      k = { mesh, c: u.c, size: ['concierge', 'basse', 'tenor', 'soprano', 'allumeur'].includes(u.type) ? 1.1 : u.trait ? 1.36 : 1.2 }; this.#skin(k, look);
       mesh.position.copy(this.at(u.c)); k.turn = u.side === 'hero' ? 3 : 0;
       this.scene.add(mesh);
       this.units.set(u.id, k);
@@ -160,6 +164,10 @@ export class Stage {
       if (!this.gate) { const p = C.exit.reduce((v, c) => v.add(this.at(c)), new THREE.Vector3()).divideScalar(C.exit.length); this.gate = ['porche', 'herse'].map((n) => { const m = new THREE.Mesh(prop(n), scratch()); m.position.set(Math.round(p.x), 0, p.z - 0.68); this.scene.add(m); return m; }); }
       this.gate[1].position.y = lift(C.gate);
     }
+    for (const k of C.posts ?? []) this.#post(k.c, k.on);
+    this.#embers(C.burn ?? []);
+    const ties = C.ties ?? [], key = ties.join('|');
+    if (key !== this.tied) { for (const l of this.links) for (const m of l.rings) this.scene.remove(m); this.tied = key; this.links = ties.map(([a, b]) => ({ a, b, rings: Array.from({ length: 13 }, () => { const m = new THREE.Mesh(prop('maillon'), scratch()); this.scene.add(m); return m; }) })); }
     // Objets posés : cierges dans un coin de la case, pièges au sol.
     const want = new Map([[C.candles, 'taper', 0.3], [C.traps, 'jaws', 0]].flatMap(([l, kind, off]) => l.map((x) => [`${kind}${x.c}`, { kind, c: x.c, off }])));
     for (const [id, m] of this.props) if (!want.has(id)) { this.scene.remove(m); this.props.delete(id); }
@@ -170,6 +178,20 @@ export class Stage {
     this.fog.keep(mist);
     this.lampOn = C.lantern.on; this.lampAt = C.lantern.at;
     this.lampMesh.material.uniforms.uShade.value = 0;
+  }
+  #post(c, on) { const k = this.blocks.find((x) => x.c === c), look = on ? 'reverbere' : 'eteint'; if (k && k.look !== look) this.#skin(k, look); }
+  /** Cases brûlantes : le métal s'étale en arrivant, et se rétracte en refroidissant. */
+  #embers(list) {
+    const on = new Set(list.map((k) => k.c));
+    for (const [c, m] of this.burns) if (!on.has(c)) { this.burns.delete(c); this.#tween(500, (t) => { m.material.uniforms.uSize.value = 1 - t; }).then(() => this.scene.remove(m)); }
+    for (const c of on) if (!this.burns.has(c)) { const m = new THREE.Mesh(this.markGeo, molten()); m.position.copy(this.at(c)); m.position.y = 0.006; this.scene.add(m); this.burns.set(c, m); this.#tween(420, (t) => { m.material.uniforms.uSize.value = t; }); }
+  }
+  /** Les chaînes du Chaînier pendent entre deux héros et suivent leurs pas. */
+  #sag() {
+    for (const { a, b, rings } of this.links ?? []) {
+      const p = this.units.get(a)?.mesh.position, q = this.units.get(b)?.mesh.position;
+      rings.forEach((m, i) => { m.visible = !!p && !!q; if (!m.visible) return; const t = (i + 0.5) / rings.length; m.position.lerpVectors(p, q, t); m.position.y = 0.52 - Math.sin(t * Math.PI) * 0.36; m.rotation.set((i % 2) * Math.PI / 2, Math.atan2(q.x - p.x, q.z - p.z) + Math.PI / 2, 0); });
+    }
   }
   /** Nuage sur une case, ou voile autour d'une unité. Reste jusqu'au prochain état qui ne le contient plus. */
   cloud(kind, on, force = 1) { const p = typeof on === 'number' ? this.at(on) : null; this.fog.set(kind + on, kind, () => p ?? this.units.get(on)?.mesh.position, force); }
@@ -299,13 +321,13 @@ export class Stage {
         if (!k || !o) return;
         const a = k.mesh.position.clone(), d = o.mesh.position.clone().sub(a), P = k.mesh.position, side = new THREE.Vector3(-d.z, 0, d.x).normalize(), far = d.length(); k.turn = Math.atan2(d.x, d.z); d.normalize();
         const at = (f, y = 0, w = 0) => { P.copy(a).addScaledVector(d, f).addScaledVector(side, w); P.y = a.y + y; }, back = (ms, f) => this.#tween(ms, (t) => at(f * (1 - smooth(t))));
-        if (['shoot', 'chant', 'hook'].includes(e.act)) { await this.#tween(70, (t) => at(-0.24 * t)); back(260, -0.24); return; } // recul de l'arbalète
-        if (e.type === 'rampant') { // se ramasse, bondit, retombe chez lui
+        if (['shoot', 'chant', 'hook', 'bind'].includes(e.act)) { await this.#tween(70, (t) => at(-0.24 * t)); back(260, -0.24); return; } // recul de l'arbalète
+        if (e.type === 'rampant' || e.type === 'aveugle') { // se ramasse, bondit, retombe chez lui
           const reach = Math.max(0.3, far - 0.45);
           await this.#tween(130, (t) => at(-0.22 * smooth(t))); await this.#tween(210, (t) => at(-0.22 + (reach + 0.22) * t, Math.sin(t * Math.PI) * 0.75));
           this.#tween(260, (t) => at(reach * (1 - t), Math.sin(t * Math.PI) * 0.35)); return;
         }
-        if (['veilleur', 'concierge', 'ossuaire', 'basse'].includes(e.type)) { // lent à lever, lourd à tomber
+        if (['veilleur', 'concierge', 'ossuaire', 'basse', 'forgeur', 'allumeur'].includes(e.type)) { // lent à lever, lourd à tomber
           await this.#tween(290, (t) => at(-0.2 * smooth(t), 0.3 * smooth(t))); await this.#tween(95, (t) => at(-0.2 + 0.72 * t, 0.3 * (1 - t))); this.shake = 0.4; back(320, 0.52); return;
         }
         if (e.type === 'mouchette') { await this.#tween(240, (t) => at(0.6 * t, 0.12 * Math.abs(Math.sin(t * 9)), 0.24 * Math.sin(t * Math.PI * 3) * (1 - t))); back(170, 0.6); return; }
@@ -313,6 +335,7 @@ export class Stage {
         return;
       }
       case 'gate': { const m = this.gate?.[1], a = m?.position.y, b = lift(e); this.shake = 0.25; if (m) await this.#tween(380, (t) => { m.position.y = a + (b - a) * (1 - (1 - t) ** 3); }); return; }
+      case 'post': this.#post(e.c, e.on); return wait(260 * this.pace);
       case 'slam': this.shake = 0.5; this.mark({ danger: e.cells }); return wait(260 * this.pace);
       case 'play': {
         const t = typeof e.to === 'string' ? this.units.get(e.to) : null;
@@ -357,6 +380,7 @@ export class Stage {
       }
       let d = front(k.turn, this.yaw) - k.mesh.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); k.mesh.rotation.y += d * Math.min(1, dt / 110);
     }
+    this.#sag();
     if (this.mode === 'board') {
       const k = this.units.get(this.lampOn), p = k ? k.mesh.position.clone().add(new THREE.Vector3(-0.38, 0.5, k.flat ? 0.5 : 0.18).applyAxisAngle(this.scene.up, this.yaw)) : this.at(this.lampAt ?? 0);
       this.lampMesh.position.lerp(p, Math.min(1, dt / 90));

@@ -45,7 +45,7 @@ navigateur de l'hôte                                navigateur d'un invité
 
 - **Une carte :** une entrée dans `CARDS`. Son effet s'écrit avec les outils du moteur (`k.attack`, `k.guard`, `k.push`…).
 - **Un ennemi :** une entrée dans `FOES`, avec sa règle de ciblage, une image `art/f-<id>.webp`, sa hauteur dans `TALL` (`scene.js`) et une figurine de secours dans `sculpt.js`.
-- **Une salle :** un plan en texte dans `PLANS` (étage 1) ou `NAVES` (étage 2).
+- **Une salle :** un plan en texte dans `PLANS` (étage 1) `NAVES` (étage 2) ou `FORGES` (étage 3).
 - **Un étage :** une entrée dans `FLOORS` (`content.js`) : plans, ennemis, élites, gardien, événements, noms et textes. Monter `DEEPEST` l'ouvre. Ajouter son encre dans `INKS` (`scene.js`) et `:root[data-depth]` (`style.css`), et sa musique dans `TUNES` (`audio.js`).
 
 Ensuite : `npm test`, puis `npm run sim` pour vérifier l'équilibre.
@@ -62,7 +62,7 @@ Part des groupes qui rentrent vivants :
 | 3 | 41 % (150) | 15 % (150) | 90 % (40) | 89 % (45) |
 | 4 | 53 % (80) | 20 % (80) | 100 % (16) | 83 % (18) |
 
-Pour refaire ces mesures : `node tools/sim.js 300 2 distrait`, avec `surface` en plus pour remonter dès l'étage 1.
+Pour refaire ces mesures : `node tools/sim.js 300 2 distrait`, avec `surface` en plus pour remonter dès l'étage 1, ou `etage=2` pour s'arrêter au deuxième. Sans rien, l'automate descend jusqu'au troisième.
 
 Lecture : l'étage 2 s'adresse à un groupe qui lit les intentions ennemies. Un groupe distrait y laisse le plus souvent sa peau. Les petits échantillons à trois et quatre héros ont une marge de 10 points ou plus.
 
@@ -75,6 +75,26 @@ Lecture : l'étage 2 s'adresse à un groupe qui lit les intentions ennemies. Un 
 - **La herse** : `C.gate = { done, need }` à la Remontée ; action `gate`. Une partie enregistrée avant elle n'en a pas, sa sortie reste ouverte.
 - `threats(S)` calcule les dégâts annoncés qui ne visent pas un seul héros ; l'écran ne recalcule rien.
 - **Images :** chaque figurine est dans `art/f-<id>.webp`, avec sa hauteur dans `TALL` (sans cette ligne, la figurine sculptée reste sur le plateau). `LIT` liste celles dont les flammes se voient dans le noir.
+
+## Comment tient l'étage 3
+
+- **Cases brûlantes** : `C.burn = [{ c, left }]`. `left: 99` pour une rigole, qui brûle toujours ; 2 pour une trace de Coulée. Elles éclairent, et blessent en fin de manche tout ce qui n'a pas `ash` dans `FOES`.
+- **Chaînes** : `bind: [h1, h2]` sur le Chaînier. Le lien meurt avec lui. `hurt` reporte la moitié des dégâts venus d'un ennemi, sans rebond.
+- **L'Allumeur** : `C.posts = [{ c, on, marked }]`, `C.stage` (1 à 3), `C.stolen`, `C.toll`. `might(C)` est leur somme, ajoutée à chacun de ses coups. Action `relight`.
+- **Images provisoires** : `tools/vignettes.mjs` grave les figurines du code. À retirer, avec l'export `workshop` de `sculpt.js`, quand les vrais dessins seront là.
+
+Mesures de l'étage 3, parmi les groupes qui arrivent devant l'Allumeur :
+
+| Groupe | Allumeur battu |
+|---|---|
+| 2 héros, parfait | 41 sur 41 |
+| 3 héros, parfait | 16 sur 17 |
+| 4 héros, parfait | 12 sur 12 |
+| Aldric et Seraphine, parfait | 11 sur 18 |
+| 2 héros, distrait | 9 sur 56 |
+| 3 héros, distrait | 1 sur 25 |
+
+Lecture : garder les réverbères fait toute la différence. L'automate parfait le fait à chaque manche, le distrait jamais.
 
 ## Ajouter un héros
 

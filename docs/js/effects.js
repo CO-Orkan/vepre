@@ -29,6 +29,9 @@ export function effectsOn(S, i) {
     add(bad, blow, 'target', 'Visé', blow, `Les ennemis visibles préparent ${blow} dégât${blow > 1 ? 's' : ''} contre ce héros, avant sa Garde.`, 'si rien ne change');
     add(bad, lured, 'bell', 'Attire les coups', lured, `${lured} ennemi${lured > 1 ? 's visent' : ' vise'} ce héros en priorité.`, round);
     add(bad, u.fire, 'flame', 'Feu', u.fire, `Subit ${u.fire} dégât${u.fire > 1 ? 's' : ''} à la fin de la manche, puis le Feu baisse de 1.`);
+    add(bad, C.burn?.some((k) => k.c === u.c), 'flame', 'Case brûlante', 3, 'Finir la manche ici coûte 3 dégâts. La case éclaire.', 'en sortant de la case');
+    const mate = C.ties?.find((l) => l.includes(u.id))?.find((id) => id !== u.id);
+    add(bad, mate, 'hook', 'Enchaîné', '½', mate ? `Enchaîné à ${S.heroes[+mate.slice(1)].name.split(' ')[0]}. Quand un ennemi blesse l’un, l’autre subit la moitié des dégâts.` : '', 'jusqu’à la mort du Chaînier');
     add(bad, u.rift, 'burst', 'Faille', '+2', 'La prochaine attaque reçue fait +2 dégâts.', 'une seule attaque');
     add(bad, u.root, 'trap', 'Entravé', '', 'Ne peut pas se déplacer.', round);
     add(bad, u.down, 'wound', 'À terre', '', 'Ne joue qu’une carte par manche, sans se déplacer. Un allié voisin peut aider à se relever.', 'jusqu’à cette aide');

@@ -147,6 +147,25 @@ export function marker(color, style) {
   });
 }
 
+/** Case en fusion : une croûte noire fendue de métal clair, qui dérive lentement. */
+export function molten() {
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { uEmber: shared.uEmber, uTime: shared.uTime, uSize: { value: 1 } },
+    vertexShader: 'out vec2 vU; out vec2 vP; out float vZ; void main(){ vU=uv-.5; vec4 w=modelMatrix*vec4(position,1.); vP=w.xz; vec4 m=viewMatrix*w; vZ=-m.z; gl_Position=projectionMatrix*m; }',
+    fragmentShader: /* glsl */`
+      precision highp float; layout(location=0) out vec4 oCol; layout(location=1) out vec4 oGeo;
+      in vec2 vU, vP; in float vZ; uniform vec3 uEmber; uniform float uTime, uSize;
+      ${NOISE}
+      void main(){
+        float d=max(abs(vU.x),abs(vU.y))+.07*noise(vec3(vP*7.,2.)), e=.49*uSize;
+        if(d>e) discard;
+        float n=noise(vec3(vP*3.2+uTime*.06,uTime*.09))+.5*noise(vec3(vP*7.5-uTime*.05,4.+uTime*.12)), vein=1.-smoothstep(.0,.13,abs(n-.75)), heart=smoothstep(.62,.25,n);
+        float heat=clamp(vein*1.1+heart*.55+smoothstep(e-.08,e,d)*.5,0.,1.2), beat=.88+.12*sin(uTime*1.7+vP.x*2.+vP.y);
+        oCol=vec4(mix(vec3(.05,.03,.03),uEmber*1.15+vec3(.18,.12,.04)*vein,heat)*beat,1.); oGeo=vec4(.5,1.,.5,vZ);
+      }`,
+  });
+}
+
 /** Flaque d'ombre, au bord qui grouille. Nyra y passe d'une case à l'autre. */
 export function pool() {
   return new THREE.ShaderMaterial({

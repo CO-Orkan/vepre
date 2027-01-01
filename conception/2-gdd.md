@@ -405,11 +405,11 @@ Chaque ennemi a **une règle de ciblage simple**, lisible sur sa fiche. L'intell
 | | Reliquaire | 10 | Vole la dernière carte de la défausse ; la rend quand il meurt |
 | | Bedeau | 12 | Tire un héros de 3 cases hors de la lumière |
 | | Ossuaire | 12 | Se sépare en deux Rampants à sa mort |
-| **3. La Forge du couchant** | Coulée | 10 | Laisse des cases brûlantes derrière elle |
-| | Forgeur | 16 | +2 dégâts à chaque manche où il n'est pas blessé |
-| | Aveugle-né | 9 | Fuit la lumière ; double ses dégâts dans le noir |
-| | Chaînier | 12 | Enchaîne deux héros, qui partagent leurs dégâts |
-| | Mineur de lumière | 7 | Consomme l'ombre du donjon pour renforcer les autres |
+| **3. La Forge du couchant** | Coulée | 10 | Les cases qu'elle traverse, et celle où elle meurt, brûlent jusqu'à la fin de la manche suivante |
+| | Forgeur | 16 | +2 dégâts à chaque manche où il n'est pas blessé, jusqu'à +6 |
+| | Aveugle-né | 9 | Cherche d'abord un héros dans le noir, et lui fait deux fois plus mal |
+| | Chaînier | 12 | Enchaîne deux héros : chacun subit aussi la moitié des dégâts que l'autre reçoit |
+| | Mineur de lumière | 7 | Brûle 1 ombre du donjon par manche pour donner 4 Garde aux autres |
 
 Une **élite** est un ennemi normal avec un trait de plus : Cuirassé, Jumeau, Enragé, Voleur d'ombre.
 
@@ -435,9 +435,11 @@ Leurs grandes attaques sont annoncées une manche à l'avance, cases marquées a
 - *Ce qu'il enseigne :* lire l'avenir et concentrer ses coups.
 
 **L'Allumeur (étage 3).** Celui qui a suivi le soleil jusqu'au bout. Une perche d'allumeur de réverbères, pas de visage.
-- *Phase 1 :* quatre réverbères éclairent la salle. Il les éteint un à un ; les rallumer coûte une braise.
-- *Phase 2 :* il vise le Porteur. Chaque coup au but lui prend une braise, et il frappe plus fort pour chacune.
-- *Phase 3 :* il souffle tout. Il reste ce que vous avez préservé, et sa réserve d'ombre, *accumulée pendant toute l'expédition*, devient sa puissance, avec un plafond.
+- *Phase 1 :* quatre réverbères éclairent la salle. À chaque manche, il en marque un (deux à partir de trois héros) et l'éteint à la fin, sauf si un héros debout se tient à côté. Un Aveugle-né sort du noir. Rallumer coûte 1 PA et 1 braise.
+- *Chaque réverbère éteint* lui donne 1 dégât de plus.
+- *Une manche sur deux,* sa perche balaie la rangée et la colonne d'un héros, cases marquées à l'avance.
+- *Phase 2, aux deux tiers de sa vie :* il vise le Porteur. Chaque coup au but lui prend une braise, et il frappe plus fort pour chacune, jusqu'à 3.
+- *Phase 3, au dernier tiers :* il souffle tout. Les braises dépensées *pendant toute l'expédition* deviennent sa puissance : 1 dégât pour 6 braises, 4 au plus.
 - *Ce qu'il fait :* présenter l'addition de toute la partie.
 
 **L'Aube** est un quatrième niveau caché, à débloquer. Son contenu se décidera une fois les trois premiers étages solides.
@@ -452,7 +454,9 @@ Deux formats : **collectif**, tranché par le Porteur après discussion, et **di
 - **Le confessionnal** (dilemme, étage 2). Avouer coûte 4 points de vie et affûte une carte au hasard. Si personne n'avoue, le donjon gagne 3 ombres.
 - **Le tronc des pauvres** (collectif, étage 2). Donner 2 braises : chacun choisit une carte rare ou mieux. Forcer la boîte : une relique, et 3 ombres pour le donjon.
 - **Le camp des Précédents** (collectif). Un feu éteint, des noms que vous connaissez. Fouiller (butin) ou veiller les morts (oublier une Blessure).
-- *Plus tard :* **Le marchand de souvenirs** (collectif). Il n'accepte que des braises, ou des cartes que vous aimez.
+- **Le marchand de souvenirs** (collectif, étage 3). Donner 2 braises : une relique. Donner des souvenirs : deux reliques, et chaque héros perd une carte trouvée, au hasard.
+- **Le creuset** (dilemme, étage 3). Tremper ses armes coûte 5 points de vie et affûte deux cartes au hasard. Si tous le font, le donjon gagne 3 ombres.
+- **La cloche de fin de journée** (collectif, étage 3). La sonner vide la réserve d'ombres du donjon, mais la prochaine salle calme cache un combat. Dormir rend 8 points de vie et donne 2 ombres au donjon.
 - *Plus tard :* **L'escalier du plafond** (collectif). Un raccourci vers le gardien, en sautant le bivouac.
 
 ## 11. La Remontée

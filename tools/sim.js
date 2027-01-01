@@ -1,10 +1,10 @@
-// Simule des expéditions entières jouées par l'automate. Usage : node tools/sim.js [parties] [héros] [distrait] [surface] [equipe=aldric+seraphine]
+// Simule des expéditions entières jouées par l'automate. Usage : node tools/sim.js [parties] [héros] [distrait] [surface] [etage=2] [equipe=aldric+seraphine]
 // « surface » : remonte dès l'étage 1 au lieu de descendre.
 import { createExpedition, perform } from '../docs/js/expedition.js';
 import { botMove } from '../docs/js/bot.js';
 import { HEROES } from '../docs/js/content.js';
 
-const N = Number(process.argv[2]) || 40, only = Number(process.argv[3]) || 0, careless = process.argv.includes('distrait'), shallow = process.argv.includes('surface'), cls = Object.keys(HEROES);
+const N = Number(process.argv[2]) || 40, only = Number(process.argv[3]) || 0, careless = process.argv.includes('distrait'), shallow = process.argv.includes('surface'), floor = shallow ? 1 : Number(process.argv.find((a) => a.startsWith('etage='))?.slice(6)) || 3, cls = Object.keys(HEROES);
 const chosen = process.argv.find((a) => a.startsWith('equipe='))?.slice(7).split('+');
 const combos = (k, l = cls) => (k === 0 ? [[]] : l.flatMap((c, i) => combos(k - 1, l.slice(i + 1)).map((r) => [c, ...r])));
 const pct = (a, b) => `${Math.round((100 * a) / (b || 1))} %`;
@@ -20,7 +20,7 @@ for (const n of chosen ? [chosen.length] : only ? [only] : [2, 3, 4]) {
       for (let seat = 0; seat < n && !moved; seat++) {
         let a = botMove(S, seat, careless);
         if (!a) continue;
-        if (S.phase === 'climb') { if (S.step.down) reach.two++; a = { t: S.step.down && !shallow ? 'descend' : 'climb' }; }
+        if (S.phase === 'climb') { if (S.step.down && S.depth === 1) reach.two++; if (S.depth === 2 && S.step.down) reach.three = (reach.three ?? 0) + 1; a = { t: S.step.down && S.depth < floor ? 'descend' : 'climb' }; }
         const was = S.combat;
         S = perform(S, seat, a).state; moved = true;
         if (!was && S.combat) { kind = `${S.combat.kind}${S.depth}`; hp0 = S.heroes.reduce((s, h) => s + h.hp, 0); }
@@ -36,7 +36,7 @@ for (const n of chosen ? [chosen.length] : only ? [only] : [2, 3, 4]) {
   }
   const avg = (k) => (sum[k] / N).toFixed(1);
   console.log(`\n${n} héros${careless ? ' distraits' : ''} · ${N} expéditions · ${((performance.now() - t0) / N / 1000).toFixed(2)} s chacune`);
-  console.log(`  étage 1 franchi ${pct(reach.two, N)} · victoires ${pct(sum.won, N)} · salles ${avg('rooms')} · braises dépensées ${avg('spent')}, restantes ${avg('light')} · Desseins ${avg('schemes')} · chutes ${avg('falls')} · morts ${avg('deaths')}`);
+  console.log(`  étage 1 franchi ${pct(reach.two, N)}, étage 2 ${pct(reach.three ?? 0, N)} · victoires ${pct(sum.won, N)} · salles ${avg('rooms')} · braises dépensées ${avg('spent')}, restantes ${avg('light')} · Desseins ${avg('schemes')} · chutes ${avg('falls')} · morts ${avg('deaths')}`);
   for (const [k, f] of Object.entries(fights)) console.log(`  ${k.padEnd(8)} ${String(f.n).padStart(4)} combats · ${(f.r / f.n).toFixed(1)} manches · ${(f.loss / f.n).toFixed(1)} vie perdue par héros · défaites ${lostAt[k] ?? 0}`);
   console.log('  par héros :', cls.map((c) => `${c} ${pct(...by[c])}`).join(' · '));
 const rank = Object.entries(per).filter(([, [, b]]) => b >= 8).sort((x, y) => y[1][0] / y[1][1] - x[1][0] / x[1][1]), show = (l) => l.map(([k, [a, b]]) => `${k} ${pct(a, b)}`).join(' · ');

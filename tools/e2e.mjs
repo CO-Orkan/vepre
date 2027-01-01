@@ -1,5 +1,5 @@
 // Vraies parties dans de vrais navigateurs (Edge), à travers le vrai courtier PeerJS.
-// Usage : npm start, puis node tools/e2e.mjs <solo|solomobile|duo|quatre|fin|nef|retour> [url]
+// Usage : npm start, puis node tools/e2e.mjs <solo|solomobile|duo|quatre|fin|nef|retour|forge|fond> [url]
 import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
 const [, , part = 'solo', url = 'http://localhost:3000/'] = process.argv;
@@ -63,7 +63,7 @@ async function fight(p) {
       if (m.boost) await tap('[data-mode=boost]');
       if (a.to) { await at(a.to); if (a.cell) await at(await p.evaluate((c) => window.vepre.stage.project(c, 0), m.cell)); } else await tap('[data-do=confirm]');
     }
-  } else if (m.t === 'lift') await tap(`[data-lift="${m.to}"]`); else if (m.t === 'grab') await tap('[data-do=grab]'); else if (m.t === 'gate') await tap('[data-do=gate]'); else if (m.t === 'exit') await tap('[data-do=exit]');
+  } else if (m.t === 'lift') await tap(`[data-lift="${m.to}"]`); else if (m.t === 'relight') await tap(`[data-relight="${m.c}"]`); else if (m.t === 'grab') await tap('[data-do=grab]'); else if (m.t === 'gate') await tap('[data-do=gate]'); else if (m.t === 'exit') await tap('[data-do=exit]');
   const ok = await p.waitForFunction((x) => { const g = window.vepre.state.game; return window.vepre.busy || !g?.combat || JSON.stringify(g.combat) !== x; }, before, { timeout: 2500 }).catch(() => null);
   if (!ok) { misses++; if (misses < 4) { say('geste sans effet', JSON.stringify(m)); await shot(p, `rate-${misses}`); } await p.keyboard.press('Escape'); if (misses % 3 === 0) await tap('[data-do=ready]').catch(() => {}); }
   return true;
@@ -110,8 +110,23 @@ const scenarios = {
   /** Suite : après le Chœur, deux étages à remonter. */
   retour: async () => {
     const p = await player('Ana'); await p.click('[value=solo]'); for (const h of ['morrigan', 'seraphine']) await p.click(`[data-lock=${h}]`); await p.click('[data-do=start]'); await p.waitForSelector('.map');
-    check(await forward(p, (S, next) => S.depth === 2 && S.combat?.kind === 'ascent' && next.phase === 'climb'), 'première Remontée presque finie'); await until([[p, 'retour']], async () => (await state(p)).phase === 'climb', 15000); check((await p.locator('.panel').textContent()).includes('Encore un étage'), 'il reste un étage à remonter'); await shot(p, 'retour-loge');
+    check(await forward(p, (S, next) => S.depth === 2 && (S.deepest ?? 1) < 2 && S.combat?.kind === 'ascent' && next.phase === 'climb'), 'première Remontée presque finie'); await until([[p, 'retour']], async () => (await state(p)).phase === 'climb', 15000); check((await p.locator('.panel').textContent()).includes('Encore un étage'), 'il reste un étage à remonter'); await shot(p, 'retour-loge');
     check(await forward(p, (S, next) => next.phase === 'end' && next.ended.won && next.ended.depth === 2), 'seconde Remontée presque finie'); await until([[p, 'retour']], async () => (await state(p)).phase === 'end', 25000); check((await p.evaluate(() => vepre.state.game.ended))?.depth === 2, 'victoire depuis l’étage 2'); await shot(p, 'retour-victoire');
+  },
+  /** L'étage 3 : l'escalier de la Nef, un combat de la Forge, l'Allumeur, puis trois étages à remonter. */
+  forge: async () => {
+    const p = await player('Ana'); await p.click('[value=solo]'); for (const h of ['morrigan', 'silas']) await p.click(`[data-lock=${h}]`); await p.click('[data-do=start]'); await p.waitForSelector('.map');
+    check(await forward(p, (S, next) => S.depth === 2 && next.phase === 'climb' && next.step.down), 'escalier de la Nef'); await until([[p, 'forge']], async () => (await state(p)).phase === 'climb' && !(await state(p)).over, 15000);
+    await p.click('[data-do=descend]'); await p.waitForSelector('.map'); check((await p.locator('.where').textContent()).includes('La Forge du couchant'), 'la carte de la Forge s’affiche'); await until([[p, 'forge']], async () => !(await state(p)).over, 5000);
+    await until([[p, 'forge']], async () => (await state(p)).round >= 2, 20000); check((await state(p)).round >= 2 || (await state(p)).phase !== 'map', 'un combat de la Forge se joue par clics'); await shot(p, 'forge-combat');
+    check(await forward(p, (S, next) => S.depth === 3 && !S.combat && next.combat?.kind === 'boss'), 'porte de l’Allumeur'); await until([[p, 'forge']], async () => (await state(p)).kind === 'boss', 15000); await until([[p, 'forge']], async () => !(await state(p)).over, 5000);
+    check((await p.locator('.where').textContent()).includes('Réverbères'), 'le compte des réverbères s’affiche'); await until([[p, 'forge']], async () => (await state(p)).round >= 3 || (await state(p)).phase !== 'combat', 30000); await shot(p, 'forge-allumeur'); check((await state(p)).round >= 3 || (await state(p)).phase !== 'combat', 'deux manches contre l’Allumeur'); check(misses < 4, `${misses} gestes sans effet`);
+  },
+  /** La fin de la grande descente : l'Allumeur tombe, puis la dernière Remontée. */
+  fond: async () => {
+    const p = await player('Ana'); await p.click('[value=solo]'); for (const h of ['morrigan', 'silas']) await p.click(`[data-lock=${h}]`); await p.click('[data-do=start]'); await p.waitForSelector('.map');
+    check(await forward(p, (S, next) => S.depth === 3 && S.phase === 'loot' && next.phase === 'climb'), 'l’Allumeur est battu'); await until([[p, 'fin']], async () => (await state(p)).phase === 'climb' && !(await state(p)).over, 15000); check((await p.locator('.panel').textContent()).includes('La dernière braise'), 'le fond de l’expédition s’affiche'); await shot(p, 'fond-seuil');
+    check(await forward(p, (S, next) => next.phase === 'end' && next.ended.won && next.ended.depth === 3), 'dernière Remontée presque finie'); await until([[p, 'fin']], async () => (await state(p)).phase === 'end', 25000); check((await p.evaluate(() => vepre.state.game.ended))?.depth === 3, 'victoire depuis l’étage 3'); await shot(p, 'fond-victoire');
   },
   solo: async () => { const p = await player('Ana'); await shot(p, 'solo-accueil'); await solo(p, 'solo'); },
   solomobile: async () => { const p = await player('Ana', { width: 390, height: 844 }, true); await shot(p, 'tel-accueil'); await solo(p, 'tel', ['vesper', 'silas']); },

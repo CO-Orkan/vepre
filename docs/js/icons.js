@@ -39,4 +39,4 @@ const P = {
 export const shape = (name) => P[name] ?? P.unknown;
 export const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[name] ?? P.unknown}"/></svg>`;
 export const ROOM_ICON = { entree: 'arch', combat: 'blade', elite: 'skull', brasero: 'flame', evenement: 'eye', coffre: 'chest', bivouac: 'candle', gardien: 'key' };
-export const RELIC_ICON = { gant: 'hand', diapason: 'wave', verre: 'eye', meche: 'candle', dent: 'shard', suaire: 'wind', cle: 'key', bouche: 'skull', encensoir: 'censer', psautier: 'book' };
+export const RELIC_ICON = { gant: 'hand', diapason: 'wave', verre: 'eye', meche: 'candle', dent: 'shard', suaire: 'wind', cle: 'key', bouche: 'skull', encensoir: 'censer', psautier: 'book', marteau: 'blade', soleil: 'burst' };

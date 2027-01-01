@@ -23,6 +23,7 @@ function score(S, careless) {
   v += S.light * 2.6 - S.shadow * 0.4;
   const foes = foesOf(C), climb = C.kind === 'ascent';
   for (const f of foes) { const F = FOES[f.type]; v -= climb ? (opened(C) ? 0.3 : 0.8) * f.hp : ((f.type === 'ossuaire' ? 34 : 0) + f.hp * (F.boss ? 1.4 : 1) + 4 + F.dmg + (f.fed ? 3 : 0)) * (0.9 + C.round * 0.15); v += Math.min(f.fire, 4) * 0.8 + (f.rift ? 1 : 0) + f.mark * 1.5 + Math.min(f.hp, C.clouds.reduce((s, k) => s + (dist(C, k.c, f.c) <= 1 ? k.n * k.left : 0), 0)) * 0.6; }
+  if (C.posts?.length && foes.some((f) => f.type === 'allumeur')) v += 5 * C.posts.filter((k) => k.on).length;
   if (C.gate) v += 16 * Math.min(C.gate.done, C.gate.need);
   v += Math.min(4, C.traps.length) * 2.5;
   for (const u of C.units) {
@@ -31,6 +32,7 @@ function score(S, careless) {
     if (u.out) { v += 30 + u.hp * 0.5; continue; }
     if (u.down) { v -= 32; continue; }
     v += Math.min(u.hp, 10) * 1.5 + Math.max(0, u.hp - 10) * 0.9 + u.plates + u.res * 0.7 + Math.min(u.bonus, 8) * 0.5;
+    if (careless && C.burn?.some((k) => k.c === u.c)) v -= 5; // même distrait, on voit qu'on a les pieds dans le feu
     if (climb) v -= 5 * Math.min(...C.exit.map((c) => walk(C, c, u.c)));
     else if (foes.length) v -= 0.5 * Math.min(...foes.map((f) => walk(C, f.c, u.c)));
   }
@@ -60,6 +62,7 @@ function options(S, me) {
   if (!me.down) {
     if (!C.lantern.on && me.pa > 0 && dist(C, C.lantern.at, me.c) <= 1) out.push({ t: 'grab' });
     for (const u of C.units) if (u.down && !u.out && dist(C, u.c, me.c) <= 1 && me.pa >= (S.light ? 1 : 2)) out.push({ t: 'lift', to: u.id });
+    if (me.pa > 0 && S.light > 1) for (const k of C.posts ?? []) if (!k.on && dist(C, k.c, me.c) <= 1) out.push({ t: 'relight', c: k.c });
     if (C.gate && !opened(C) && me.pa > 0 && me.heaved !== C.round && atGate(C, me)) out.push({ t: 'gate' });
     if (C.kind === 'ascent' && opened(C) && C.exit.includes(me.c)) out.push({ t: 'exit' });
   }
@@ -89,10 +92,10 @@ export function botMove(S, seat, careless = false) {
     case 'reward': { const h = own.find((i) => !S.step.done[i]); if (h === undefined) return null; const p = S.step.picks[h]; const rank = { legendaire: 4, epique: 3, rare: 2, commune: 1, maudite: 0 }; return { t: 'take', h, i: p.map((c, i) => [rank[card(c).rar] + (card(c).cls ? 0.5 : 0), i]).sort((a, b) => b[0] - a[0])[0][1] }; }
     case 'loot': { const h = own.find((i) => !S.step.votes[i]); if (h === undefined) return null; const { aff } = RELICS[S.step.relic]; return { t: 'loot', h, v: aff.includes(S.heroes[h].cls) ? 'need' : S.heroes[h].relics.length ? 'pass' : 'greed' }; }
     case 'event': {
-      if (!EVENTS[S.step.id].secret) return lead ? { t: 'choose', h: S.bearer, v: { morts: S.heroes.some((h) => h.wounds > 1) ? 'veiller' : 'fouiller', tronc: S.light >= 7 ? 'donner' : 'forcer', enfant: S.light < 5 ? 'prendre' : 'raccompagner' }[S.step.id] } : null;
+      if (!EVENTS[S.step.id].secret) return lead ? { t: 'choose', h: S.bearer, v: { morts: S.heroes.some((h) => h.wounds > 1) ? 'veiller' : 'fouiller', tronc: S.light >= 7 ? 'donner' : 'forcer', enfant: S.light < 5 ? 'prendre' : 'raccompagner', marchand: S.light >= 6 ? 'payer' : 'souvenir', cloche: S.shadow >= 3 ? 'sonner' : 'dormir' }[S.step.id] } : null;
       const h = own.find((i) => !S.step.votes[i]); if (h === undefined) return null;
       const H = S.heroes[h];
-      return { t: 'choose', h, v: S.step.id === 'confession' ? (H.hp > 9 ? 'avouer' : 'taire') : S.step.id === 'table' ? (H.hp < H.max - 5 ? 'manger' : 'jeuner') : h % 2 ? 'garder' : 'jeter' };
+      return { t: 'choose', h, v: S.step.id === 'confession' ? (H.hp > 9 ? 'avouer' : 'taire') : S.step.id === 'creuset' ? (H.hp > 11 && h > 0 ? 'tremper' : 'retenir') : S.step.id === 'table' ? (H.hp < H.max - 5 ? 'manger' : 'jeuner') : h % 2 ? 'garder' : 'jeter' };
     }
     case 'camp': {
       const h = own.find((i) => !S.step.ready[i]); if (h === undefined) return null;
