@@ -29,6 +29,7 @@ const P = {
   trap: 'M3 15c2-7 16-7 18 0M3 15c2 5 16 5 18 0M5 12l1.500 3.500L9 11l1.500 4.500L13 10.500l1.500 5L17 11l1 4.500M12 19v3',
   turnl: 'M4.500 10a8 8 0 112.500 8M4 4.500v5.500h5.500',
   turnr: 'M19.500 10a8 8 0 10-2.500 8M20 4.500v5.500h-5.500',
+  relay: 'M4 9h12l-3.500-3.500M20 15H8l3.500 3.500M4 9v3M20 15v-3',
   unknown: 'M8 8a4 4 0 118 0c0 3-4 3-4 7M12 19v1',
 };
 export const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[name] ?? P.unknown}"/></svg>`;

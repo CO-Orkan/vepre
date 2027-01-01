@@ -8,6 +8,7 @@ import { EVENTS, FOES, HEROES, RELICS, ROOMS, SCHEMES, TRAITS, starter } from '.
 import { icon, RELIC_ICON, ROOM_ICON } from './icons.js';
 import { ambience, levels, play as sound, setVolume } from './audio.js';
 import { RULES } from './rules.js';
+import { LINES, explain } from './glossary.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -95,10 +96,12 @@ const lead = (name, html) => `<div class="lead">${name ? pic(name) : ''}<div>${h
 
 // --- Cartes ---------------------------------------------------------------------------------
 const RAR = { base: 'de départ', commune: 'commune', rare: 'rare', epique: 'épique', legendaire: 'légendaire', maudite: 'maudite', wound: 'blessure' };
-function cardText(ref) { const K = card(ref), line = (k, n) => (K[k] ? `<span class="l ${k}"><b>${n}</b> ${esc(fill(ref, K[k]))}</span>` : ''); return `<span class="t">${esc(fill(ref, K.text))}</span>${line('relay', 'Relais :')}${line('sly', 'Sournois :')}${line('dose', 'Dosé :')}${line('boost', 'Embrasé :')}`; }
+function cardText(ref) { const K = card(ref), line = (k, n) => (K[k] ? `<span class="l ${k}">${icon(n.icon)}<span><b>${n.name} :</b> ${strong(fill(ref, K[k]))}</span></span>` : ''); return `<span class="t">${strong(fill(ref, K.text))}</span>${Object.entries(LINES).map(([k, n]) => line(k, n)).join('')}`; }
+/** Les chiffres d'une carte se lisent en premier. */
+const strong = (t) => esc(t).replace(/[+−]?\d+/g, '<b class="num">$&</b>');
 function cardHtml(ref, { tag = 'button', attrs = '', cls = '' } = {}) {
   const K = card(ref);
-  return `<${tag} class="card ${K.rar} ${cls}" ${attrs} ${tag === 'button' ? 'type="button"' : ''}><span class="cost">${K.dead ? '✕' : K.cost}</span>${pic(K.id, 'art')}<span class="n">${esc(K.name)}${ref.endsWith('+') ? '<em>+</em>' : ''}</span><span class="d">${cardText(ref)}</span>${['base', 'wound'].includes(K.rar) ? '' : `<span class="rar">${RAR[K.rar]}</span>`}</${tag}>`;
+  return `<${tag} class="card ${K.rar} ${cls}" data-ref="${ref}" ${attrs} ${tag === 'button' ? 'type="button"' : ''}><span class="cost">${K.dead ? '✕' : K.cost}</span>${pic(K.id, 'art')}<span class="n">${esc(K.name)}${ref.endsWith('+') ? '<em>+</em>' : ''}</span><span class="d">${cardText(ref)}</span>${['base', 'wound'].includes(K.rar) ? '' : `<span class="rar">${RAR[K.rar]}</span>`}</${tag}>`;
 }
 
 // --- Accueil -----------------------------------------------------------------------------------
@@ -159,19 +162,21 @@ function duel() {
 }
 
 // --- Partie : éléments communs --------------------------------------------------------------------------
+let lastLight = 10, seenLight = 10; // pour faire mourir à l'écran la flamme qu'on vient de dépenser
 function topbar(title) {
   const g = G(), s = SCHEMES[g.scheme], n = Math.min(g.shadow, s.cost);
-  return `<header class="hud"><div class="lamp ${g.light <= 2 ? 'low' : ''}" title="Braises de la lanterne">${icon('lantern')}<span class="pips">${Array.from({ length: 10 }, (_, i) => `<i class="${i < g.light ? 'on' : ''}"></i>`).join('')}</span><b>${g.light}</b><span class="lab">braise${g.light > 1 ? 's' : ''}</span></div>
+  seenLight = lastLight; lastLight = g.light;
+  return `<header class="hud"><div class="lamp ${g.light <= 2 ? 'low' : ''}" style="--lit:${g.light / 10}" title="Braises de la lanterne">${pic('lanterne')}<div><span class="cap"><b>${g.light}</b> braise${g.light > 1 ? 's' : ''}</span><span class="flames">${Array.from({ length: 10 }, (_, i) => `<i class="${i < g.light ? 'on' : i < seenLight ? 'out' : ''}"></i>`).join('')}</span></div></div>
     <div class="where">${title}</div>
-    <button class="dread" data-do="scheme" title="${esc(s.text)}"><span class="lab">Le donjon prépare</span><b>${esc(s.name)}</b><span class="pips">${Array.from({ length: s.cost }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span></button>
+    <button class="dread ${n >= s.cost - 1 ? 'near' : ''}" data-do="scheme" title="${esc(s.text)}"><div><span class="lab">Le donjon prépare</span><b>${esc(s.name)}</b><span class="drops" aria-label="${n} ombres sur ${s.cost}">${Array.from({ length: s.cost }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span></div>${pic(`s-${g.scheme}`)}</button>
     <button data-do="menu" class="menu" aria-label="Menu">☰</button></header>`;
 }
 function party() {
   const g = G(), C = g.combat;
   return `<ul class="party">${g.heroes.map((h, i) => {
     const u = C && unit(C, `h${i}`), s = M.seats[h.seat], hp = u ? u.hp : h.hp, bearer = C ? C.lantern.on === `h${i}` : g.bearer === i;
-    return `<li data-seat="${h.seat}" data-hero="${i}" class="${ours(i) && C && i === cur ? 'cur' : ''} ${u?.down ? 'down' : ''} ${u?.ready ? 'rdy' : ''}">${pic(`h-${h.cls}`)}<div><b>${esc(first(h.name))}</b>${bearer ? icon('lantern', 'hold') : ''}<small>${esc(s?.name ?? '')}${s && !s.online ? (s.auto ? ', automate' : ', absent') : ''}</small>
-      <span class="hp"><i style="width:${(100 * hp) / h.max}%"></i></span><small class="st">${hp}/${h.max}${u ? (u.out ? ' · sorti' : u.down ? ' · à terre' : ` · ${u.pa} PA<span class="held"> · ${u.held} cartes</span>`) : ''}${h.wounds ? ` · ${h.wounds} Blessure${h.wounds > 1 ? 's' : ''}` : ''}${h.grudge ? ` · Rancune ${h.grudge}` : ''}</small></div>
+    return `<li data-seat="${h.seat}" data-hero="${i}" class="${ours(i) && C && i === cur ? 'cur' : ''} ${u?.down ? 'down' : ''} ${u?.ready ? 'rdy' : ''} ${bearer ? 'bearer' : ''} ${hp <= h.max / 3 ? 'weak' : ''}"><span class="bust">${pic(`h-${h.cls}`)}${bearer ? `<span class="hold" title="Porte la lanterne">${icon('lantern')}</span>` : ''}</span><div><b>${esc(first(h.name))}</b><small>${esc(s?.name ?? '')}${s && !s.online ? (s.auto ? ', automate' : ', absent') : ''}</small>
+      <span class="hp"><i style="width:${(100 * hp) / h.max}%"></i><em>${hp}<small>/${h.max}</small></em></span><small class="st">${[u && (u.out ? 'sorti' : u.down ? 'à terre' : `<span class="dots" title="${u.pa} points d’action">${'<i></i>'.repeat(u.pa)}</span>${u.pa ? '' : '0 PA'}<span class="held">${u.held} carte${u.held > 1 ? 's' : ''}</span>`), HEROES[h.cls].res && u && !u.down && !u.out && `<span class="held" title="${HEROES[h.cls].res.name}">${icon(HEROES[h.cls].res.icon)}${u.res}</span>`].filter(Boolean).join('')}${h.wounds ? `<span class="bad">${h.wounds} Blessure${h.wounds > 1 ? 's' : ''}</span>` : ''}${h.grudge ? `<span class="bad">Rancune ${h.grudge}</span>` : ''}</small></div>
       ${s?.vacant && !s.auto ? `<button data-auto="${h.seat}">Confier à l’automate</button>` : ''}</li>`;
   }).join('')}</ul>`;
 }
@@ -199,7 +204,7 @@ function table(C) {
   const does = [];
   if (!u.out && !u.ready) {
     if (!u.down) {
-      for (const o of near((x) => x.down)) does.push(`<button class="glow" data-lift="${o.id}">Relever ${first(nameOf(o.id))} <small>${g1(S.light)}</small></button>`);
+      for (const o of near((x) => x.down)) does.push(`<button class="glow" data-lift="${o.id}">${icon('hand')}Relever ${first(nameOf(o.id))} <small>${g1(S.light)}</small></button>`);
       if (C.lantern.on === u.id && !C.passed) for (const o of near((x) => !x.down)) does.push(`<button data-pass="${o.id}">${icon('lantern')}Donner à ${first(nameOf(o.id))}</button>`);
       if (!C.lantern.on && dist(C, C.lantern.at, u.c) <= 1) does.push(`<button class="glow" data-do="grab">${icon('lantern')}Ramasser <small>1 PA</small></button>`);
       if (C.exit.includes(u.c) && C.kind !== 'boss') does.push(`<button class="${C.kind === 'ascent' ? 'glow' : ''}" data-do="exit">${C.kind === 'ascent' ? 'Sortir !' : 'Fuir par la porte'}</button>`);
@@ -207,19 +212,21 @@ function table(C) {
   }
   const team = own().length > 1 ? `<div class="swap">${own().map((i) => `<button data-hero="${i}" class="${i === cur ? 'on' : ''}">${first(G().heroes[i].name)}</button>`).join('')}</div>` : '';
   const why = K && canPlay(S, u, u.hand[sel.i], sel.mode === 'boost');
+  const go = K && K.to.kind === 'none' && ['play', 'boost'].includes(sel.mode) && !why, no = K && { play: canPlay(S, u, u.hand[sel.i]), boost: canPlay(S, u, u.hand[sel.i], true) };
+  const token = (attrs, cls, ic, name, cost) => `<button ${attrs} class="act ${cls}"><span class="seal">${icon(ic)}</span><span class="tx"><b>${name}</b><small>${cost}</small></span></button>`;
   const modes = K && !u.ready ? `<div class="modes" role="group" aria-label="Que faire de cette carte ?">
-      <button data-mode="play" class="${sel.mode === 'play' ? 'on' : ''}" ${canPlay(S, u, u.hand[sel.i]) ? 'disabled' : ''}>Jouer</button>
-      ${K.boost && u.cls !== 'nyra' ? `<button data-mode="boost" class="fire ${sel.mode === 'boost' ? 'on' : ''}" ${canPlay(S, u, u.hand[sel.i], true) ? 'disabled' : ''} title="${esc(canPlay(S, u, u.hand[sel.i], true) ?? '')}">Embraser <small>${{ gratuit: 'gratuit', mana: '2 Mana', braise: '1 braise' }[boostCost(S, u)]}</small></button>` : ''}
-      <button data-mode="step" class="${sel.mode === 'step' ? 'on' : ''}" ${steps(S, u).length ? '' : 'disabled'}>Marcher <small>sacrifie</small></button>
-      <button data-do="keep" class="${keep[cur] === sel.i ? 'on' : ''}">Garder</button>
-      ${K.to.kind === 'none' && ['play', 'boost'].includes(sel.mode) && !why ? '<button class="main" data-do="confirm">Confirmer</button>' : ''}</div>` : '';
-  const ask = !K || u.ready ? '' : why ? why : sel.mode === 'step' ? 'Choisis une case, à 2 pas au plus.' : sel.to ? 'Où l’envoyer ?' : { foe: targets(S, u, u.hand[sel.i])?.length ? 'Choisis un ennemi.' : u.cls === 'silas' ? 'Aucun ennemi à portée.' : 'Aucun ennemi à portée. Approche, ou éclaire-le.', ally: 'Choisis un allié.', cell: 'Choisis une case.', none: '' }[K.to.kind];
+      ${token(`data-mode="play" ${no.play ? 'disabled' : ''} title="${esc(no.play ?? '')}"`, sel.mode === 'play' ? 'on' : '', { foe: 'blade', ally: 'hand', cell: 'target', none: 'burst' }[K.to.kind], 'Jouer', K.dead ? 'injouable' : u.down ? 'gratuit' : `${K.cost} PA`)}
+      ${K.boost && u.cls !== 'nyra' ? token(`data-mode="boost" ${no.boost ? 'disabled' : ''} title="${esc(no.boost ?? '')}"`, `fire ${sel.mode === 'boost' ? 'on' : ''}`, 'flame', 'Embraser', `${K.cost} PA, ${{ gratuit: 'gratuit', mana: '2 Mana', braise: '1 braise' }[boostCost(S, u)]}`) : ''}
+      ${token(`data-mode="step" ${steps(S, u).length ? '' : 'disabled'}`, sel.mode === 'step' ? 'on' : '', 'step', 'Marcher', 'sacrifie la carte')}
+      ${token('data-do="keep"', `keep ${keep[cur] === sel.i ? 'on' : ''}`, 'key', keep[cur] === sel.i ? 'Gardée' : 'Garder', 'pour la suite')}
+      ${go ? `<button class="main go-now" data-do="confirm">Confirmer</button>` : ''}</div>` : '';
+  const ask = !K || u.ready ? '' : why ? why : sel.mode === 'step' ? 'Choisis une case, à 2 pas au plus.' : sel.to ? 'Où l’envoyer ?' : { foe: targets(S, u, u.hand[sel.i])?.length ? 'Choisis un ennemi.' : u.cls === 'silas' ? 'Aucun ennemi à portée.' : 'Aucun ennemi à portée. Approche, ou éclaire-le.', ally: 'Choisis un allié.', cell: 'Choisis une case.', none: 'Sans cible : confirme pour la jouer.' }[K.to.kind];
   const r = HEROES[u.cls].res, res = r ? `<span class="res" title="${esc(HEROES[u.cls].powerText)}">${icon(r.icon)}${u.res}/${r.max} <small>${r.name}</small></span>` : '';
   const state = u.out ? 'Sorti. Les autres arrivent.' : u.ready ? `Prêt. ${C.units.filter((x) => x.side === 'hero' && !x.out && !x.ready).map((x) => first(nameOf(x.id))).join(', ') || 'Les ennemis'} ${C.units.filter((x) => x.side === 'hero' && !x.out && !x.ready).length > 1 ? 'jouent' : 'joue'} encore.` : '';
-  return `${does.length ? `<div class="does">${does.join('')}</div>` : ''}<div class="order"><div class="line">${state || ask || tip}</div>${modes}</div><div class="detail">${K ? cardText(u.hand[sel.i]) : ''}${K?.id === 'echo' && u.spell ? `<span class="l"><b>Dernier sort :</b> ${esc(card(u.spell.ref).name)}</span>` : ''}</div>
+  return `${does.length ? `<div class="does">${does.join('')}</div>` : ''}<div class="order">${state || ask || tip ? `<div class="line ${ask && !state ? (why ? 'stop' : 'aim') : ''}">${state || ask || tip}</div>` : ''}${modes}</div><div class="detail">${K ? cardText(u.hand[sel.i]) : ''}${K?.id === 'echo' && u.spell ? `<span class="l"><b>Dernier sort :</b> ${esc(card(u.spell.ref).name)}</span>` : ''}</div>
     <div class="hand ${u.ready || u.out ? 'off' : ''}" style="--n:${u.hand.length}">${u.hand.map((r, i) => cardHtml(r, { attrs: `data-card="${i}" aria-pressed="${sel?.i === i}"`, cls: `${sel?.i === i ? 'sel' : ''} ${canPlay(S, u, r) ? 'no' : ''} ${keep[cur] === i ? 'kept' : ''}` })).join('')}</div>
-    <div class="foot">${team}<span class="pa" title="Points d’action">${u.down ? 'À terre : 1 carte par manche' : `${Array.from({ length: Math.max(3, u.pa) }, (_, i) => `<i class="${i < u.pa ? 'on' : ''}"></i>`).join('')} ${u.pa} PA`}</span>${u.plates ? `<span class="pl">${icon('shard')}${u.plates}</span>` : ''}${res}<button class="quiet" data-do="piles">Pioche ${u.drawn}</button><span class="grow"></span>
-    ${u.out ? '' : u.ready ? '<button data-do="unready">Je reprends</button>' : '<button class="main" data-do="ready">Finir ma manche</button>'}</div>`;
+    <div class="foot">${team}<span class="pa" title="Points d’action">${u.down ? 'À terre : 1 carte par manche' : `${Array.from({ length: Math.max(3, u.pa) }, (_, i) => `<i class="${i < u.pa ? 'on' : ''}"></i>`).join('')} ${u.pa} PA`}</span>${u.plates ? `<span class="pl">${icon('shard')}${u.plates}</span>` : ''}${res}<button class="pile" data-do="piles" title="Voir la pioche et la défausse"><i></i>Pioche ${u.drawn}</button><span class="grow"></span>
+    ${u.out ? '' : u.ready ? '<button data-do="unready">Je reprends</button>' : `<button class="main end ${u.pa && !u.down ? '' : 'glowing'}" data-do="ready">${icon('bell')}Finir ma manche</button>`}</div>`;
 }
 const g1 = (light) => (light > 0 ? '1 PA, 1 braise' : '2 PA');
 function tipFor(C, u) {
@@ -396,11 +403,62 @@ function render() {
 }
 function frame() {
   const w = innerWidth, h = innerHeight, b = (s) => $(s, app)?.getBoundingClientRect(), c = document.body.className;
-  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; stage.frame({ top: (tall ? p.bottom : b('.hud').bottom) + (tall ? 26 : 12), bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right, right: tall ? 0 : Math.min(p.right, 120) }); } else if (c === 'camp') stage.frame(w < 900 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
+  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; const roomy = w >= 1200; stage.frame({ top: tall ? p.bottom + 26 : roomy ? b('.where').bottom + 18 : b('.hud').bottom + 6, bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right, right: tall ? 0 : roomy ? p.right : 120 }); } else if (c === 'camp') stage.frame(w < 900 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
   else if (c === 'home') stage.frame(w < 900 ? { top: 0, bottom: h * 0.62, left: 0, right: 0 } : { top: 40, bottom: 40, left: w * 0.4, right: 0 });
   else stage.frame({ top: 0, bottom: 0, left: 0, right: 0 });
 }
 addEventListener('resize', () => { if (M || app.children.length) frame(); });
+
+// --- Détail d'une carte : rester immobile dessus remplit un rond, puis ouvre sa fiche ------------------------------------
+const ring = document.createElement('div'), sheet = document.createElement('section');
+ring.className = 'ring'; ring.innerHTML = '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="19"/><circle cx="24" cy="24" r="19" pathLength="100" class="go"/></svg>';
+sheet.className = 'sheet-card'; ring.popover = sheet.popover = 'manual'; document.body.append(ring, sheet); // « popover » : passe aussi au-dessus d'une boîte de dialogue
+let dwell = null, detail = null; // { el, x, y, touch, timer, run } pendant le rond, { el, touch } une fois la fiche ouverte
+function halt() { if (!dwell) return; clearTimeout(dwell.timer); dwell.run?.cancel(); dwell = null; if (ring.matches(':popover-open')) ring.hidePopover(); }
+function shut() { if (!detail) return; detail = null; sheet.hidePopover(); }
+function watch(el, x, y, touch = false) {
+  halt();
+  const d = dwell = { el, x, y, touch };
+  d.timer = setTimeout(() => {
+    ring.showPopover(); ring.style.transform = `translate(${x}px,${y - (touch ? 64 : 0)}px)`;
+    d.run = $('.go', ring).animate([{ strokeDashoffset: 100 }, { strokeDashoffset: 0 }], { duration: touch ? 450 : 850, fill: 'forwards' });
+    d.run.onfinish = () => { halt(); if (el.isConnected) open(el, touch); };
+  }, 220);
+}
+function open(el, touch) {
+  const ref = el.dataset.ref, K = card(ref), C = G()?.combat, inHand = el.closest('.hand') && C, u = inHand && unit(C, `h${cur}`), E = explain(ref, u?.cls ?? K.cls), why = u && canPlay(sim(), u, ref);
+  const live = (k) => (u && k === 'relay' ? `<em class="${u.relay ? 'yes' : ''}">${u.relay ? 'actif maintenant' : 'inactif pour l’instant'}</em>` : '');
+  sheet.innerHTML = `<div class="big ${K.rar}">${pic(K.id)}<span class="cost">${K.dead ? '✕' : K.cost}</span></div><div class="say"><h2>${esc(K.name)}${ref.endsWith('+') ? ' <em>affûtée</em>' : ''}</h2>
+    <p class="meta"><span>${K.dead ? 'Injouable' : `${K.cost} PA`}</span>${K.dead ? '' : `<span>${E.aim}</span>`}<span>${E.owner}</span><span class="r ${K.rar}">${RAR[K.rar]}</span></p><p class="main">${strong(fill(ref, K.text))}</p>${why && !K.dead ? `<p class="why">${esc(why)}</p>` : ''}
+    ${E.lines.map((l) => `<div class="l ${l.k}">${icon(l.icon)}<div><p><b>${l.name} :</b> ${strong(l.effect)} ${live(l.k)}</p><p class="how">${esc(l.text)}</p></div></div>`).join('')}
+    ${E.words.length ? `<dl>${E.words.map((w) => `<div><dt>${icon(w.icon)}${esc(w.name)}</dt><dd>${esc(w.text)}</dd></div>`).join('')}</dl>` : ''}${E.better ? `<p class="better"><b>Affûtée au bivouac :</b> ${strong(E.better)}</p>` : ''}</div>`;
+  detail = { el, touch }; sheet.classList.toggle('touch', touch); sheet.showPopover(); sheet.scrollTop = 0; sound('card');
+  // À côté de la carte si la place le permet : au-dessus, à droite, à gauche, en dessous. Sinon, au centre.
+  const r = el.getBoundingClientRect(), w = sheet.offsetWidth, h = sheet.offsetHeight, m = 12, X = (x) => Math.max(m, Math.min(innerWidth - w - m, x)), Y = (y) => Math.max(m, Math.min(innerHeight - h - m, y)), mid = [X(r.left + r.width / 2 - w / 2), Y(r.top + r.height / 2 - h / 2)];
+  const [x, y] = touch ? [X(innerWidth / 2 - w / 2), Y(innerHeight / 2 - h / 2)] : r.top - h - 2 * m > 0 ? [mid[0], r.top - h - m] : r.right + w + 2 * m < innerWidth ? [r.right + m, mid[1]] : r.left - w - 2 * m > 0 ? [r.left - w - m, mid[1]] : r.bottom + h + 2 * m < innerHeight ? [mid[0], r.bottom + m] : [mid[0], Y(r.top - h - m)];
+  sheet.style.left = `${x}px`; sheet.style.top = `${y}px`;
+}
+document.addEventListener('pointermove', (ev) => {
+  const el = ev.target.closest?.('.card[data-ref]') ?? null;
+  if (ev.pointerType !== 'mouse') { if (dwell && Math.hypot(ev.clientX - dwell.x, ev.clientY - dwell.y) > 9) halt(); return; }
+  if (detail) { if (el === detail.el) return; shut(); }
+  if (dwell?.el === el && Math.hypot(ev.clientX - dwell.x, ev.clientY - dwell.y) < 3) return; // un tremblement n'est pas un mouvement
+  halt(); if (el && !ev.buttons) watch(el, ev.clientX, ev.clientY);
+});
+let swallow = false; // l'appui long ne doit pas aussi jouer la carte
+document.addEventListener('pointerdown', (ev) => {
+  halt();
+  if (detail) { if (detail.touch) return; shut(); }
+  swallow = false;
+  const el = ev.pointerType !== 'mouse' && ev.target.closest('.card[data-ref]');
+  if (el) watch(el, ev.clientX, ev.clientY, true);
+}, true);
+for (const e of ['pointerup', 'pointercancel']) document.addEventListener(e, () => { halt(); if (detail?.touch && !detail.ready) { detail.ready = true; swallow = true; setTimeout(() => { swallow = false; }, 90); } }, true);
+document.addEventListener('click', (ev) => { if (swallow) { swallow = false; ev.preventDefault(); ev.stopPropagation(); } else if (detail?.touch) { shut(); ev.preventDefault(); ev.stopPropagation(); } }, true);
+document.addEventListener('contextmenu', (ev) => { if (ev.target.closest('.card')) ev.preventDefault(); });
+document.addEventListener('scroll', (ev) => { if (ev.target !== sheet) { halt(); shut(); } }, true);
+addEventListener('keydown', () => { halt(); shut(); }, true);
+new MutationObserver(() => { if (dwell && !dwell.el.isConnected) halt(); if (detail && !detail.el.isConnected) shut(); }).observe(document.body, { childList: true, subtree: true });
 
 // --- Commandes -----------------------------------------------------------------------------------------------------------
 function openBook(html) { book.innerHTML = `<form method="dialog"><button class="x" aria-label="Fermer">✕</button></form>${html}`; book.showModal(); book.scrollTop = 0; }

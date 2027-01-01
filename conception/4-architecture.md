@@ -89,6 +89,12 @@ Une entrée dans `HEROES` (avec `res` s'il a une ressource propre), dix cartes d
 
 `Stage.#aim()` cadre le plateau dans la zone libre, puis ajoute les écarts du joueur (`view` affiché, `goal` visé : angle, inclinaison, zoom, décalage). Écran large : vue de côté, héros à gauche ; téléphone debout : vue dans la longueur. Les figurines dessinées pivotent avec la caméra. L'angle choisi est gardé d'un combat à l'autre, pas le zoom.
 
+## Fiche détaillée d'une carte
+
+Curseur immobile sur une carte : après 0,2 s, un rond se remplit en 0,85 s, puis la fiche s'ouvre. Un mouvement de 3 pixels ou plus annule et recommence. Au doigt, c'est un appui long ; le relâcher ne joue pas la carte, et la touche suivante ferme la fiche. Le rond et la fiche sont des `popover`, pour passer au-dessus des boîtes de dialogue.
+
+Les explications sont dans `docs/js/glossary.js` (`LINES` pour Relais, Sournois, Dosé, Embrasé ; `WORDS` pour les autres mots, retrouvés dans le texte de la carte). Elles décrivent ce que fait `combat.js` : **changer une règle oblige à relire le glossaire**.
+
 ## Images et musiques
 
 - `python tools/art.py` (Python, Pillow, numpy) découpe `assets/` vers `docs/art/`. L'ordre des cases est dans `CARDS`, en tête du script.

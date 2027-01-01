@@ -80,20 +80,26 @@ for i, name in enumerate('aldric nyra ezekiel seraphine brom morrigan silas vesp
     r = Image.fromarray(np.dstack([rgb, alpha]).clip(0, 255).astype('uint8'), 'RGBA').filter(ImageFilter.SMOOTH)
     if i <= 8:  # visage, pour la liste du groupe
         x, y = [(210, 62), (198, 50), (200, 60), (198, 62), (188, 52), (205, 52), (198, 48), (193, 48)][i - 1]; q = im.width / 400
-        h = Image.alpha_composite(Image.new('RGBA', r.size, '#1d2b29'), r).crop([int(v * q) for v in (x - 45, y - 48, x + 45, y + 60)]).convert('RGB')
-        cool(h).resize((130, 156), Image.LANCZOS).save(OUT / f'h-{name}.webp', quality=80, method=6)
+        b = r.crop([int(v * q) for v in (x - 52, y - 50, x + 52, y + 82)]).resize((208, 264), Image.LANCZOS); c = np.asarray(b).astype(float); al = c[..., 3:] / 255
+        yy, xx = np.mgrid[0:264, 0:208]; halo = np.exp(-(((xx - 104) / 85) ** 2 + ((yy - 95) / 100) ** 2))[..., None]
+        back = np.array([10, 13, 14]) + halo * np.array([62, 104, 94])
+        soft = np.asarray(b.getchannel('A').filter(ImageFilter.GaussianBlur(7))).astype(float)[..., None] / 255
+        rim = np.clip(1 - soft, 0, 1) * al * np.linspace(.3, 1.5, 208)[None, :, None]  # contre-jour, à droite
+        face = np.asarray(cool(b.convert('RGB'))).astype(float); face = 255 * np.clip((face / 255 - .5) * 1.25 + .53, 0, 1) * (1 - .55 * (yy / 264)[..., None] ** 2.2)
+        out = back * (1 - al) + (face + rim * np.array([150, 225, 205])) * al
+        Image.fromarray(out.clip(0, 255).astype('uint8')).save(OUT / f'h-{name}.webp', quality=86, method=6)
     r = r.crop(r.getchannel('A').point(lambda v: 255 if v > 60 else 0).getbbox()); r.thumbnail((620, 620), Image.LANCZOS)
     r.save(OUT / f'f-{name}.webp', quality=80, method=6)
 
-# Décor du plateau : objets sur fond noir, détourés depuis les bords.
-deco = Image.open('assets/planche-15.png').convert('RGB'); n = deco.width // 3
-for name, k in [('colonne', 1), ('eboulis', 2), ('cierge', 6)]:
+# Objets sur fond noir, détourés depuis les bords : décor du plateau, et la lanterne du bandeau.
+for name, sheet, k in [('f-colonne', 15, 1), ('f-eboulis', 15, 2), ('f-cierge', 15, 6), ('lanterne', 12, 8)]:
+    deco = Image.open(f'assets/planche-{sheet}.png').convert('RGB'); n = deco.width // 3
     t = deco.crop((k % 3 * n + 8, k // 3 * n + 8, k % 3 * n + n - 8, k // 3 * n + n - 8))
     a = np.asarray(t).astype(float).max(2)
     m = Image.fromarray(np.where(a > 46, 255, 0).astype('uint8')).filter(ImageFilter.MaxFilter(7)).filter(ImageFilter.MinFilter(7))
     pad = Image.new('L', (t.width + 2, t.height + 2), 0); pad.paste(m, (1, 1)); ImageDraw.floodfill(pad, (0, 0), 128)
     solid = Image.fromarray(np.where(np.asarray(pad.crop((1, 1, t.width + 1, t.height + 1))) == 128, 0, 255).astype('uint8')).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.MaxFilter(5))
-    t.putalpha(solid); t.crop(solid.getbbox()).save(OUT / f'f-{name}.webp', quality=82, method=6)
+    t.putalpha(solid); t.crop(solid.getbbox()).save(OUT / f'{name}.webp', quality=82, method=6)
 for i, name in ((1, 'dalles'), (2, 'maconnerie')):
     Image.open(f'assets/texture-{i:02}.png').convert('L').resize((1024, 1024), Image.LANCZOS).save(OUT / f'{name}.webp', quality=62, method=6)
 Image.open('assets/texture-03.png').convert('L').resize((1024, 1024), Image.LANCZOS).save(OUT / 'gouffre.webp', quality=62, method=6)
