@@ -1,5 +1,5 @@
 // Vraies parties dans de vrais navigateurs (Edge), à travers le vrai courtier PeerJS.
-// Usage : npm start, puis node tools/e2e.mjs <solo|solomobile|duo|quatre> [url]
+// Usage : npm start, puis node tools/e2e.mjs <solo|solomobile|duo|quatre|fin> [url]
 import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
 const [, , part = 'solo', url = 'http://localhost:3000/'] = process.argv;
@@ -77,7 +77,26 @@ const solo = async (p, l, duo = ['ezekiel', 'morrigan']) => {
   const s = await state(p); check(end || s.phase, `expédition jouée par clics jusqu'à : ${s.kind ?? s.phase}, ${misses} gestes sans effet`); check(misses < 6, 'les clics tombent juste');
   if (end) await shot(p, `${l}-fin`);
 };
+/** Rejoue une partie enregistrée avec l'automate, hors écran, jusqu'à ce que `stop` soit vrai. Essaie d'autres tirages si elle est perdue. */
+async function forward(p, stop) {
+  const at = await p.evaluate(() => Object.keys(localStorage).find((k) => JSON.parse(localStorage[k])?.room?.game)), saved = JSON.parse(await p.evaluate((k) => localStorage[k], at));
+  const { perform } = await import('../docs/js/expedition.js'), { botMove } = await import('../docs/js/bot.js');
+  for (let seed = 1; seed < 60; seed++) {
+    let S = { ...structuredClone(saved.room.game), rng: seed * 7919 };
+    for (let n = 0; n < 4000 && S.phase !== 'end'; n++) { const a = botMove(S, 0); if (!a) break; const next = perform(S, 0, a).state; if (stop(S, next)) { saved.room.game = S; saved.at = Date.now(); await p.evaluate(([k, v]) => { addEventListener('pagehide', () => { localStorage[k] = v; }); localStorage[k] = v; }, [at, JSON.stringify(saved)]); await p.reload(); await p.click('[value=resume]'); await p.waitForFunction(() => window.vepre.state?.game && !window.vepre.busy); return true; } S = next; }
+  }
+  return false;
+}
 const scenarios = {
+  /** La fin heureuse : butin de la Concierge, Remontée, écran de victoire. */
+  fin: async () => {
+    const p = await player('Ana'); await p.click('[value=solo]'); for (const h of ['aldric', 'seraphine']) await p.click(`[data-lock=${h}]`); await p.click('[data-do=start]'); await p.waitForSelector('.map');
+    check(await forward(p, (S, next) => S.phase === 'loot' && next.phase === 'climb'), 'Concierge battue, butin à prendre');
+    await until([[p, 'fin']], async () => (await state(p)).phase === 'climb' && !(await state(p)).over, 20000); await p.waitForSelector('[data-do=climb]'); await shot(p, 'fin-remontee'); check(true, 'après le butin, la Remontée s’affiche');
+    await until([[p, 'fin']], async () => (await state(p)).kind === 'ascent', 15000); check((await state(p)).kind === 'ascent', 'la Remontée commence');
+    check(await forward(p, (S, next) => next.phase === 'end' && next.ended.won), 'Remontée presque finie');
+    await until([[p, 'fin']], async () => (await state(p)).phase === 'end', 25000); const e = await p.evaluate(() => vepre.state.game.ended); check(e?.won && await p.locator('.tally').count(), 'l’écran de victoire s’affiche'); await shot(p, 'fin-victoire');
+  },
   solo: async () => { const p = await player('Ana'); await shot(p, 'solo-accueil'); await solo(p, 'solo'); },
   solomobile: async () => { const p = await player('Ana', { width: 390, height: 844 }, true); await shot(p, 'tel-accueil'); await solo(p, 'tel', ['vesper', 'silas']); },
   async quatre() {

@@ -43,7 +43,8 @@ async function pump() {
   while (queue.length) {
     const m = queue.shift();
     stage.pace = queue.length > 2 ? 0.45 : 1;
-    try { await show(m); } catch (e) { console.error(e); M = m; render(); }
+    // Une erreur d'affichage ne doit jamais figer la partie : on montre l'état reçu, et la suite reste jouable.
+    try { await show(m); } catch (e) { console.error(e); M = m; try { render(); } catch (e2) { console.error(e2); toast('Cet écran n’a pas pu s’afficher. Recharge la page : ta partie est gardée.', 'bad'); } }
   }
   busy = false;
 }
@@ -425,8 +426,8 @@ function camp() {
   panel('<b>Bivouac</b>', `${lead(what ? '' : 'x-bivouac', `<h2>Bivouac</h2><p>${esc(H.name)} : ${s.acted[h] ? 'une action de plus coûte 1 braise.' : 'une action offerte.'}</p>`)}${deck}`, what ? 'wide' : '');
 }
 function climb() {
-  const g = G(), lead = ours(g.bearer);
-  panel('<b>Le seuil de l’étage</b>', `${lead('x-remontee', '<h2>Il faut remonter</h2><p class="tale">La Concierge est tombée, et l’escalier s’ouvre vers le bas. Ce sera pour une autre fois : cette première descente s’arrête ici. Reste à sortir vivants.</p>')}<p>Traversez une salle déjà vue et atteignez l’autre bout en 4 manches. Ensuite, l’obscurité mord. Les ${g.shadow} ombres du donjon paieront vos poursuivants.</p>${lead ? '<button class="main big" data-do="climb">Remonter</button>' : `<p class="wait">${esc(first(g.heroes[g.bearer].name))} ouvre la marche.</p>`}`);
+  const g = G(), mine = ours(g.bearer);
+  panel('<b>Le seuil de l’étage</b>', `${lead('x-remontee', '<h2>Il faut remonter</h2><p class="tale">La Concierge est tombée, et l’escalier s’ouvre vers le bas. Ce sera pour une autre fois : cette première descente s’arrête ici. Reste à sortir vivants.</p>')}<p>Traversez une salle déjà vue et atteignez l’autre bout en 4 manches. Ensuite, l’obscurité mord. Les ${g.shadow} ombres du donjon paieront vos poursuivants.</p>${mine ? '<button class="main big" data-do="climb">Remonter</button>' : `<p class="wait">${esc(first(g.heroes[g.bearer].name))} ouvre la marche.</p>`}`);
 }
 function end() {
   const g = G(), e = g.ended, s = g.stats;
