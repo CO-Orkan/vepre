@@ -11,13 +11,20 @@ float noise(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
   return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
              mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
 `;
+const HATCH = /* glsl */`
+float hatch(float c, float d){
+  float w=fwidth(c)*1.3, f=abs(fract(c)-.5)*2., line=1.-smoothstep(d-w,d+w,f);
+  return mix(line,d,smoothstep(.6,1.4,w))*smoothstep(.03,.1,d);
+}
+`;
 /** Réglages partagés par toute la scène : lanterne, masque des cases éclairées, encre de l'étage. */
 export const shared = {
   uLamp: { value: new THREE.Vector4(0, 1.2, 0, 1) }, uMask: { value: null }, uBoard: { value: new THREE.Vector2(7, 9) },
   uHue: { value: new THREE.Color(VERDIGRIS) }, uBone: { value: new THREE.Color(BONE) }, uEmber: { value: new THREE.Color(EMBER) }, uTime: { value: 0 },
+  uPave: { value: null }, uWall: { value: null }, uCut: { value: 0 }, // gravures des dalles et des façades, une fois chargées
 };
 
-/** Chaque sommet porte aInk = (clarté propre, nature, finesse). Nature : 0 matière, 0.3 œil qui luit dans le noir, 1 flamme, 2 sol. */
+/** Chaque sommet porte aInk = (clarté propre, nature, finesse). Nature : 0 matière, 0.3 œil qui luit dans le noir, 1 flamme, 2 sol, 3 façade. */
 export function scratch() {
   return new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
@@ -30,16 +37,13 @@ export function scratch() {
       precision highp float;
       layout(location=0) out vec4 oCol; layout(location=1) out vec4 oGeo;
       in vec3 vL, vN, vW, vInk; in float vZ;
-      uniform vec4 uLamp; uniform sampler2D uMask; uniform vec2 uBoard; uniform vec3 uHue, uBone, uEmber; uniform float uTime, uFade, uFlash, uShade;
+      uniform vec4 uLamp; uniform sampler2D uMask; uniform vec2 uBoard; uniform vec3 uHue, uBone, uEmber; uniform float uTime, uFade, uFlash, uShade, uCut; uniform sampler2D uPave, uWall;
       ${NOISE}
-      float hatch(float c, float d){
-        float w=fwidth(c)*1.3, f=abs(fract(c)-.5)*2., line=1.-smoothstep(d-w,d+w,f);
-        return mix(line,d,smoothstep(.6,1.4,w))*smoothstep(.03,.1,d);
-      }
+      ${HATCH}
       void main(){
         if(uFade>0. && noise(vL*9.)*.7+noise(vL*27.)*.3 < uFade) discard;
         vec3 N=normalize(vN), V=normalize(cameraPosition-vW); if(dot(N,V)<0.) N=-N;
-        float floorK=step(1.5,vInk.y), flame=step(.5,vInk.y)*(1.-floorK);
+        float wallK=step(2.5,vInk.y), floorK=step(1.5,vInk.y)*(1.-wallK), flame=step(.5,vInk.y)*(1.-floorK)*(1.-wallK);
         // Le bord de la lumière suit exactement les cases, avec une lisière grattée à la main.
         vec2 jit=(vec2(noise(vW*5.),noise(vW*5.+9.))-.5)*.34;
         float mask=texture(uMask,(vW.xz+jit*floorK+uBoard*.5)/uBoard).r;
@@ -60,16 +64,64 @@ export function scratch() {
           if(b>.55) ink=max(ink, hatch((vL.x*.8+vL.y*.55)*fr*.85+wob, (b-.55)*1.1));
           ink=max(ink, smoothstep(1.05,1.3,b));
         }
+        // Pierre gravée : les dalles au sol, la maçonnerie en façade. La lumière tombe en cercles, plus discrets.
+        float stone=0., cut=uCut*max(floorK,wallK);
+        if(cut>.5){
+          stone=floorK>.5 ? texture(uPave,vW.xz*.27+.13).r : texture(uWall,vec2(vW.x+vW.z,vW.y)*.34).r;
+          ink=stone*(floorK>.5 ? clamp(b*1.25,0.,1.05)+ink*.3 : clamp(b*1.1,0.,.8));
+        }
         vec3 col=uBone*ink;
         // Hors de la lumière : quelques traits rares, dans l'encre de l'étage.
         float dim=(1.-mask)*(.1+.22*key);
         float far=floorK>.5 ? hatch((vW.x+vW.z)*fr*.55+wob, dim*.35) : hatch((vL.y*.8+vL.x*.4)*fr*.7+wob, dim*1.1+rim*.3*(1.-mask));
+        if(cut>.5) far=stone*(floorK>.5?.42:.5)*(1.-mask);
         col+=uHue*far*.62;
         if(flame>.5) col=mix(uEmber,uBone,smoothstep(.55,1.,dot(N,V))*.35)*(.9+.1*sin(uTime*9.+vW.x*7.));
         if(vInk.y>.2&&vInk.y<.4) col=uBone*.95;
         col=mix(col,uBone,uFlash);
         oCol=vec4(col, max(mask,flame)*(floorK>.5?.45:1.)); oGeo=vec4(N*.5+.5,vZ);
       }`,
+  });
+}
+
+/** Figurine dessinée, dressée face à la caméra. Éclairée d'un bloc, selon la case où elle se tient. `hot` : ses flammes restent cuivre. */
+export function painted(tex, hot) {
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
+    uniforms: { ...shared, uArt: { value: tex }, uHot: { value: hot ? 1 : 0 }, uFade: { value: 0 }, uFlash: { value: 0 }, uShade: { value: 0 } },
+    vertexShader: /* glsl */`
+      out vec2 vU; out vec3 vL, vN; out float vZ; flat out vec3 vO;
+      void main(){ vU=uv; vL=position; vO=modelMatrix[3].xyz; vN=mat3(modelMatrix)*normal; vec4 mv=modelViewMatrix*vec4(position,1.); vZ=-mv.z; gl_Position=projectionMatrix*mv; }`,
+    fragmentShader: /* glsl */`
+      precision highp float; layout(location=0) out vec4 oCol; layout(location=1) out vec4 oGeo;
+      in vec2 vU; in vec3 vL, vN; in float vZ; flat in vec3 vO;
+      uniform sampler2D uArt, uMask; uniform vec4 uLamp; uniform vec2 uBoard; uniform vec3 uHue, uBone; uniform float uHot, uFade, uFlash;
+      ${NOISE}${HATCH}
+      void main(){
+        vec4 t=texture(uArt,vU);
+        if(t.a<.5 || (uFade>0. && noise(vL*9.)*.7+noise(vL*27.)*.3 < uFade)) discard;
+        float hi=max(t.r,max(t.g,t.b)), lo=min(t.r,min(t.g,t.b)), flame=smoothstep(.45,.65,(hi-lo)/max(hi,.01));
+        float l=mix(dot(t.rgb,vec3(.35,.45,.2)),hi*.8,flame);
+        float mask=smoothstep(.35,.65,texture(uMask,(vO.xz+uBoard*.5)/uBoard).r);
+        float D=distance(uLamp.xz,vO.xz), b=uLamp.w*(.5+.75/(1.+D*D*.06));
+        // Les ombres sont gravées, les clairs restent pleins.
+        float cut=hatch((vL.y+vL.x*.4)*24.+(noise(vL*3.)-.5),clamp(l*1.7,0.,1.));
+        vec3 day=uBone*l*b*mix(.45+.75*cut,1.08,smoothstep(.3,.62,l));
+        vec3 night=uHue*(l*.34+cut*l*.3);
+        vec3 col=mix(night,day,mask);
+        col=mix(col,t.rgb*1.1,flame*uHot);
+        col=mix(col,uBone,uFlash);
+        oCol=vec4(col,max(mask*.8,flame*uHot)); oGeo=vec4(normalize(vN)*.5+.5,vZ);
+      }`,
+  });
+}
+/** La ville à l'envers, très loin sous le plateau. */
+export function chasm(tex) {
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, uniforms: { uArt: { value: tex }, uHue: shared.uHue },
+    vertexShader: 'out vec2 vP; out float vZ; void main(){ vP=position.xz; vec4 m=modelViewMatrix*vec4(position,1.); vZ=-m.z; gl_Position=projectionMatrix*m; }',
+    fragmentShader: `precision highp float; layout(location=0) out vec4 oCol; layout(location=1) out vec4 oGeo; in vec2 vP; in float vZ; uniform sampler2D uArt; uniform vec3 uHue;
+      void main(){ float l=texture(uArt,vP/15.).r; oCol=vec4(uHue*l*.3*exp(-dot(vP,vP)/260.),0.); oGeo=vec4(0.); }`,
   });
 }
 

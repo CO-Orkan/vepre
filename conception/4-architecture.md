@@ -28,8 +28,9 @@ navigateur de l'hôte                                navigateur d'un invité
 | `bot.js` | L'automate : remplace un absent, et joue les simulations |
 | `room.js` | Sièges, choix des héros, pierre-feuille-ciseaux, reconnexion |
 | `net.js` | Hôte et invités, sauvegarde |
-| `ink.js`, `sculpt.js`, `scene.js` | Rendu carte à gratter, figurines, animation |
-| `main.js`, `icons.js`, `rules.js`, `audio.js` | Interface et son |
+| `ink.js`, `sculpt.js`, `scene.js` | Rendu carte à gratter, figurines dessinées (les sculptures servent de secours si une image manque), animation |
+| `docs/art/`, `docs/audio/*.m4a` | Images et musiques prêtes à servir, tirées de `assets/` (hors dépôt, à sauvegarder à part) |
+| `main.js`, `icons.js`, `rules.js`, `audio.js` | Interface et son. La musique passe par un filtre qui se ferme quand les braises baissent |
 
 ## Les règles à respecter
 
@@ -43,7 +44,7 @@ navigateur de l'hôte                                navigateur d'un invité
 ## Ajouter du contenu
 
 - **Une carte :** une entrée dans `CARDS`. Son effet s'écrit avec les outils du moteur (`k.attack`, `k.guard`, `k.push`…).
-- **Un ennemi :** une entrée dans `FOES`, avec sa règle de ciblage, et une figurine dans `sculpt.js`.
+- **Un ennemi :** une entrée dans `FOES`, avec sa règle de ciblage, une image `art/f-<id>.webp`, sa hauteur dans `TALL` (`scene.js`) et une figurine de secours dans `sculpt.js`.
 - **Une salle :** un plan en texte dans `PLANS`.
 
 Ensuite : `npm test`, puis `npm run sim` pour vérifier l'équilibre.
@@ -83,3 +84,9 @@ Une entrée dans `HEROES` (avec `res` s'il a une ressource propre), dix cartes d
 | Joueur lent | Pas de sablier | À décider après de vraies parties |
 | Héros à terre à la Remontée | On le relève, on ne le porte pas | Une règle de moins |
 | Passages secrets, marchand, version alternative des decks | Absents | Jalon 5 |
+
+## Images et musiques
+
+- `python tools/art.py` (Python, Pillow, numpy) découpe `assets/` vers `docs/art/`. L'ordre des cases est dans `CARDS`, en tête du script.
+- **Règle de l'orange :** une carte ne garde son orange que si elle s'embrase ou parle de feu. Le script le décide d'après `cards.js` ; les autres passent en os. À relancer si une carte gagne ou perd une ligne Embrasé.
+- Musique : `ffmpeg -i x.wav -c:a aac -b:a 112k -movflags +faststart docs/audio/nom.m4a`, puis une entrée dans `TUNES` (`audio.js`). Plusieurs versions d'un morceau s'enchaînent en fondu.

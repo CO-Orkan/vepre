@@ -161,7 +161,7 @@ const SOUNDS = {
 /** Ouvre la sortie audio à la demande. Renvoie null si le navigateur n'en a pas. */
 export function boot() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!ctx && Ctx) setup(new Ctx({ latencyHint: 'interactive' })).then(() => ambience(warmth));
+  if (!ctx && Ctx) setup(new Ctx({ latencyHint: 'interactive' })).then(() => ambience(warmth, tune));
   return ctx ?? null;
 }
 export function play(name, arg) {
@@ -171,9 +171,35 @@ export function play(name, arg) {
 addEventListener('pointerdown', () => { try { boot(); } catch { /* pas de son */ } }, { once: true });
 
 // --- Nappe : un bourdon, et des voix qui s'éteignent une à une quand la lanterne baisse ---------
-let pad = null, warmth = 1;
-export function ambience(light) {
-  warmth = light;
+let pad = null, warmth = 1, tune = null;
+// Morceaux : plusieurs versions qui s'enchaînent en fondu, lues au fil de l'eau pour ménager la mémoire des téléphones.
+const TUNES = { accueil: ['accueil'], exploration: ['exploration'], combat: ['combat1', 'combat2'], concierge: ['concierge'] }, FADE = 5;
+const paused = {}; // ces morceaux reprennent là où un combat les a coupés, au lieu de toujours rejouer leur début
+let deck = null;
+function cue(name) {
+  const el = new Audio(new URL(`../audio/${name}.m4a`, import.meta.url)), g = ctx.createGain();
+  el.preload = 'auto'; g.gain.value = 0;
+  ctx.createMediaElementSource(el).connect(g).connect(deck.lamp);
+  const t = { el, g, stop: () => { clearTimeout(t.timer); g.gain.cancelScheduledValues(ctx.currentTime); g.gain.setTargetAtTime(0, ctx.currentTime, 0.8); setTimeout(() => { el.pause(); el.removeAttribute('src'); el.load(); g.disconnect(); }, 5000); } };
+  el.addEventListener('timeupdate', () => { if (deck.now === t && el.duration - el.currentTime < FADE) next(); });
+  el.addEventListener('ended', () => { if (deck.now === t) next(); });
+  el.play().then(() => g.gain.setTargetAtTime(1, ctx.currentTime, 1.3)).catch(() => { if (deck.now === t) deck.now = deck.name = null; }); // refusé par le navigateur, ou fichier absent : on garde la nappe
+  return t;
+}
+function next(from = 0) { const l = TUNES[deck.name]; deck.now?.stop(); deck.i = (deck.i + 1) % l.length; deck.now = cue(l[deck.i]); if (from) deck.now.el.currentTime = from; }
+/** Lance, change ou coupe le morceau, puis l'étouffe à mesure que la lanterne baisse. */
+function score(name, light) {
+  if (!deck) {
+    const lamp = ctx.createBiquadFilter(), level = ctx.createGain(); lamp.type = 'lowpass'; lamp.Q.value = 0.4; level.gain.value = levels.music * 0.6;
+    lamp.connect(level).connect(ctx.destination); deck = { lamp, level, name: null, now: null, i: Math.floor(Math.random() * 2) };
+  }
+  if (!levels.music) name = null;
+  if (deck.name !== name) { if (deck.now && ['accueil', 'exploration'].includes(deck.name)) paused[deck.name] = deck.now.el.currentTime; deck.now?.stop(); deck.now = null; deck.name = name; if (name) next(paused[name]); }
+  deck.lamp.frequency.setTargetAtTime(260 * 62 ** Math.min(1, light * 1.25), ctx.currentTime, 1.2); // 0 braise : 260 Hz ; 8 et plus : tout le spectre
+}
+export const playing = () => deck?.now && { name: deck.name, at: deck.now.el.currentTime, gain: deck.now.g.gain.value, cut: deck.lamp.frequency.value }; // pour les essais
+export function ambience(light, name = null) {
+  warmth = light; tune = name;
   if (!ctx || !master) return;
   if (!pad) {
     pad = { out: ctx.createGain(), voices: [] };
@@ -187,11 +213,12 @@ export function ambience(light) {
       pad.voices.push({ g, from, vol });
     }
   }
-  for (const v of pad.voices) v.g.gain.setTargetAtTime(light >= v.from ? v.vol : 0, ctx.currentTime, 1.6);
+  score(name, light);
+  for (const v of pad.voices) v.g.gain.setTargetAtTime(light < v.from || (deck.now && v.from) ? 0 : deck.now ? v.vol * (light < 0.3 ? 0.8 : 0.35) : v.vol, ctx.currentTime, 1.6);
 }
 /** Règle un volume ('fx' ou 'music'), de 0 à 1, et le mémorise. */
 export function setVolume(kind, v) {
   levels[kind] = v;
-  if (ctx) { if (kind === 'fx') master.gain.setTargetAtTime(v, ctx.currentTime, 0.02); else pad?.out.gain.setTargetAtTime(v * 0.5, ctx.currentTime, 0.1); }
+  if (ctx) { if (kind === 'fx') master.gain.setTargetAtTime(v, ctx.currentTime, 0.02); else { pad?.out.gain.setTargetAtTime(v * 0.5, ctx.currentTime, 0.1); deck?.level.gain.setTargetAtTime(v * 0.6, ctx.currentTime, 0.1); if (deck && !v !== !deck.now) ambience(warmth, tune); } }
   try { localStorage.setItem('vp-levels', JSON.stringify(levels)); } catch { /* stockage indisponible */ }
 }

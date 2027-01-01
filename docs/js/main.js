@@ -82,22 +82,29 @@ const nameOf = (id) => { const u = G()?.combat && unit(G().combat, id); return i
 // --- Petits messages ---------------------------------------------------------------------
 function toast(text, cls = '') { const d = document.createElement('div'); d.className = `toast ${cls}`; d.textContent = text; $('#toasts').append(d); setTimeout(() => d.remove(), 4200); while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove(); }
 function float(id, text, cls) { const d = document.createElement('div'), p = stage.project(id, stage.height(id) + 0.1); d.className = `float ${cls}`; d.textContent = text; d.style.left = `${p.x}px`; d.style.top = `${p.y}px`; tags.append(d); setTimeout(() => d.remove(), 1100); }
-function setHp(id, hp) { const t = $(`[data-tag="${id}"]`, tags); if (!t) return; $('b', t) && ($('b', t).textContent = hp); const bar = $('i', t); if (bar) bar.style.width = `${(100 * hp) / t.dataset.max}%`; }
+function setHp(id, hp) { const t = $(`[data-foot="${id}"]`, tags); if (!t) return; $('b', t) && ($('b', t).textContent = hp); const bar = $('i', t); if (bar) bar.style.width = `${(100 * hp) / t.dataset.max}%`; }
 function bubble(by, text) { const row = $(`[data-seat="${by}"]`, app); sound('alert'); if (!row) return toast(`${M?.seats[by]?.name} : ${text}`); const r = row.getBoundingClientRect(), d = document.createElement('div'); d.className = 'bubble'; d.textContent = text; d.style.left = `${Math.min(innerWidth - 170, r.left + 20)}px`; d.style.top = `${r.bottom - 6}px`; document.body.append(d); setTimeout(() => d.remove(), 3200); }
 function ping(by, cell) { if (stage.mode !== 'board') return; const p = stage.project(cell, 0), d = document.createElement('div'); d.className = 'ping'; d.textContent = M?.seats[by]?.name ?? ''; d.style.left = `${p.x}px`; d.style.top = `${p.y}px`; tags.append(d); sound('tap'); setTimeout(() => d.remove(), 1600); }
+
+// --- Images ----
+const pic = (name, cls = '') => `<img class="pic ${cls}" src="art/${name}.webp" alt="" decoding="sync">`;
+const ROOM_PIC = { entree: 'x-entree', brasero: 'x-brasero', coffre: 'x-coffre', bivouac: 'x-bivouac', gardien: 'x-gardien' };
+/** Illustration d'un récit, retrouvée par son titre. */
+const TALE_PIC = { Brasero: 'x-brasero', 'Ce qui brille dans le noir': 'x-coffre', 'La Concierge': 'x-gardien', 'La Remontée': 'x-remontee', ...Object.fromEntries([...Object.entries(SCHEMES).map(([k, s]) => [s.name, `s-${k}`]), ...Object.entries(EVENTS).map(([k, e]) => [e.name, `e-${k}`])]) };
+const lead = (name, html) => `<div class="lead">${name ? pic(name) : ''}<div>${html}</div></div>`;
 
 // --- Cartes ---------------------------------------------------------------------------------
 const RAR = { base: 'de départ', commune: 'commune', rare: 'rare', epique: 'épique', legendaire: 'légendaire', maudite: 'maudite', wound: 'blessure' };
 function cardText(ref) { const K = card(ref), line = (k, n) => (K[k] ? `<span class="l ${k}"><b>${n}</b> ${esc(fill(ref, K[k]))}</span>` : ''); return `<span class="t">${esc(fill(ref, K.text))}</span>${line('relay', 'Relais :')}${line('sly', 'Sournois :')}${line('dose', 'Dosé :')}${line('boost', 'Embrasé :')}`; }
 function cardHtml(ref, { tag = 'button', attrs = '', cls = '' } = {}) {
   const K = card(ref);
-  return `<${tag} class="card ${K.rar} ${cls}" ${attrs} ${tag === 'button' ? 'type="button"' : ''}><span class="cost">${K.dead ? '✕' : K.cost}</span><span class="n">${esc(K.name)}${ref.endsWith('+') ? '<em>+</em>' : ''}</span>${icon(K.art, 'art')}<span class="d">${cardText(ref)}</span>${['base', 'wound'].includes(K.rar) ? '' : `<span class="rar">${RAR[K.rar]}</span>`}</${tag}>`;
+  return `<${tag} class="card ${K.rar} ${cls}" ${attrs} ${tag === 'button' ? 'type="button"' : ''}><span class="cost">${K.dead ? '✕' : K.cost}</span>${pic(K.id, 'art')}<span class="n">${esc(K.name)}${ref.endsWith('+') ? '<em>+</em>' : ''}</span><span class="d">${cardText(ref)}</span>${['base', 'wound'].includes(K.rar) ? '' : `<span class="rar">${RAR[K.rar]}</span>`}</${tag}>`;
 }
 
 // --- Accueil -----------------------------------------------------------------------------------
 function home(msg = '') {
   document.body.className = 'home'; tags.innerHTML = over.innerHTML = '';
-  stage.home(); ambience(1);
+  stage.home(); ambience(1, 'accueil');
   const saved = savedGame(), code = location.hash.slice(1).toUpperCase().replace(/[^A-Z]/g, '');
   app.innerHTML = `<section class="title"><h1>Vêpre</h1><p class="sub">La dernière expédition</p>
     <p class="pitch">Le soleil est tombé sous terre. Vous descendez le chercher, à quatre au plus, avec une seule lanterne. Chaque braise que vous brûlez revient au donjon.</p>
@@ -127,10 +134,10 @@ app.addEventListener('submit', async (ev) => {
 function lobby() {
   document.body.className = 'lobby'; tags.innerHTML = '';
   const me = M.seats[M.me], alone = M.seats.length === 1, ready = alone ? me.locks.length === 2 : M.seats.every((s) => s.locks.length);
-  stage.home(); ambience(1);
+  stage.home(); ambience(1, 'accueil');
   const heroes = Object.entries(HEROES).map(([cls, H]) => {
     const by = M.seats.find((s) => s.locks.includes(cls)), want = M.seats.filter((s) => s.want === cls), mine = me.locks.includes(cls);
-    return `<article class="hero ${by ? 'taken' : ''} ${mine ? 'mine' : ''} ${me.want === cls ? 'want' : ''}"><button class="face" data-want="${cls}" ${by ? 'disabled' : ''} aria-label="Convoiter ${esc(H.name)}"><img src="${stage.portrait(cls)}" alt=""></button>
+    return `<article class="hero ${by ? 'taken' : ''} ${mine ? 'mine' : ''} ${me.want === cls ? 'want' : ''}"><button class="face" data-want="${cls}" ${by ? 'disabled' : ''} aria-label="Convoiter ${esc(H.name)}">${pic(`f-${cls}`)}</button>
       <h3>${esc(H.name)}</h3><p class="ti">${esc(H.title)}</p><p class="ro">${H.roles.join(', ')} · ${H.hp} vie</p><p class="li">${esc(H.line)}</p><p class="po"><b>${H.power}.</b> ${esc(H.powerText)}</p>
       <p class="who">${by ? `Avec ${esc(by.name)}` : want.length ? `Convoité par ${want.map((s) => esc(s.name)).join(', ')}` : '&nbsp;'}</p>
       <div class="row">${mine ? `<button data-free="${cls}">Libérer</button>` : `<button class="main" data-lock="${cls}" ${by ? 'disabled' : ''}>Choisir</button>`}<button class="quiet" data-deck="${cls}">Son deck</button></div></article>`;
@@ -146,7 +153,7 @@ function duel() {
   if (!d) { if ($('.duel', over)) over.innerHTML = ''; return; }
   const inIt = d.in.includes(M.me) || (d.shown && d.shown[M.me]), H = HEROES[d.cls];
   const people = d.all.map((i) => `<li class="${d.in.includes(i) ? '' : 'out'} ${d.winner === i ? 'win' : ''}">${d.shown?.[i] ? icon(d.shown[i], 'sign') : `<span class="sign wait">${d.chosen.includes(i) ? '✓' : '…'}</span>`}<b>${esc(M.seats[i].name)}</b></li>`).join('');
-  over.innerHTML = `<div class="veil"><section class="duel sheet" role="dialog" aria-label="Duel"><h2>${d.winner !== null ? `${esc(M.seats[d.winner].name)} part avec ${esc(H.name)}` : `Qui part avec ${esc(H.name)} ?`}</h2>
+  over.innerHTML = `<div class="veil"><section class="duel sheet" role="dialog" aria-label="Duel">${d.shown || d.winner !== null ? '' : pic('x-duel')}<h2>${d.winner !== null ? `${esc(M.seats[d.winner].name)} part avec ${esc(H.name)}` : `Qui part avec ${esc(H.name)} ?`}</h2>
     <p>${d.winner !== null ? 'Les autres gagnent 1 point de Rancune : +2 à leur prochain jet de butin.' : d.shown ? 'Égalité. On recommence.' : inIt ? 'Choisis en secret.' : 'Le duel est en cours.'}</p><ul class="fighters">${people}</ul>
     ${!d.shown && d.in.includes(M.me) ? `<div class="signs">${SIGNS.map((s) => `<button data-sign="${s}" class="${d.mine === s ? 'on' : ''}" ${d.mine ? 'disabled' : ''}>${icon(s)}<span>${s}</span></button>`).join('')}</div><div class="fuse" style="animation-duration:${d.ms}ms"></div>` : ''}</section></div>`;
 }
@@ -163,7 +170,7 @@ function party() {
   const g = G(), C = g.combat;
   return `<ul class="party">${g.heroes.map((h, i) => {
     const u = C && unit(C, `h${i}`), s = M.seats[h.seat], hp = u ? u.hp : h.hp, bearer = C ? C.lantern.on === `h${i}` : g.bearer === i;
-    return `<li data-seat="${h.seat}" data-hero="${i}" class="${ours(i) && C && i === cur ? 'cur' : ''} ${u?.down ? 'down' : ''} ${u?.ready ? 'rdy' : ''}"><img src="${stage.portrait(h.cls)}" alt=""><div><b>${esc(first(h.name))}</b>${bearer ? icon('lantern', 'hold') : ''}<small>${esc(s?.name ?? '')}${s && !s.online ? (s.auto ? ', automate' : ', absent') : ''}</small>
+    return `<li data-seat="${h.seat}" data-hero="${i}" class="${ours(i) && C && i === cur ? 'cur' : ''} ${u?.down ? 'down' : ''} ${u?.ready ? 'rdy' : ''}">${pic(`h-${h.cls}`)}<div><b>${esc(first(h.name))}</b>${bearer ? icon('lantern', 'hold') : ''}<small>${esc(s?.name ?? '')}${s && !s.online ? (s.auto ? ', automate' : ', absent') : ''}</small>
       <span class="hp"><i style="width:${(100 * hp) / h.max}%"></i></span><small class="st">${hp}/${h.max}${u ? (u.out ? ' · sorti' : u.down ? ' · à terre' : ` · ${u.pa} PA<span class="held"> · ${u.held} cartes</span>`) : ''}${h.wounds ? ` · ${h.wounds} Blessure${h.wounds > 1 ? 's' : ''}` : ''}${h.grudge ? ` · Rancune ${h.grudge}` : ''}</small></div>
       ${s?.vacant && !s.auto ? `<button data-auto="${h.seat}">Confier à l’automate</button>` : ''}</li>`;
   }).join('')}</ul>`;
@@ -177,7 +184,7 @@ const sim = () => ({ light: G().light, heroes: G().heroes, combat: G().combat })
 function combat() {
   const g = G(), C = g.combat;
   document.body.className = 'fight';
-  stage.arena(C, `c${C.id}`); stage.sync(C); ambience(g.light / 10);
+  stage.arena(C, `c${C.id}`); stage.sync(C); ambience(g.light / 10, C.kind === 'boss' ? 'concierge' : 'combat');
   const title = { fight: 'Combat', elite: 'Salle maudite', boss: 'La Concierge', ascent: 'La Remontée' }[C.kind];
   const limit = C.kind === 'ascent' ? `Sortez avant la fin de la manche ${C.limit}` : C.round >= C.limit ? 'L’obscurité mord' : C.round >= 7 && C.kind !== 'boss' ? 'Le bruit attire le donjon' : '';
   app.innerHTML = `${topbar(`<b>${title}</b><span>Manche ${C.round}${limit ? ` · ${limit}` : ''}${C.reinforce ? ' · renforts à la manche 2' : ''}</span>`)}${party()}<aside id="info"></aside><section class="table">${table(C)}</section>`;
@@ -228,19 +235,22 @@ function tagsFor(C) {
   const hits = {};
   for (const u of C.units) if (u.intent?.hit) hits[u.intent.hit] = (hits[u.intent.hit] ?? 0) + u.intent.dmg;
   if (C.slam.length) { const b = C.units.find((u) => u.intent?.act === 'slam'); for (const h of C.units) if (h.side === 'hero' && C.slam.includes(h.c)) hits[h.id] = (hits[h.id] ?? 0) + (b?.intent.dmg ?? 0); }
-  for (const t of [...tags.querySelectorAll('[data-tag]')]) t.remove();
+  for (const t of [...tags.querySelectorAll('[data-tag], [data-foot]')]) t.remove();
   tags.insertAdjacentHTML('beforeend', C.units.filter((u) => !u.out).map((u) => {
     if (u.hidden) return `<div class="tag foe lurk" data-tag="${u.id}"><span class="it">?</span></div>`;
     const st = [u.guard && `<span class="s g">${icon('shield')}${u.guard}</span>`, u.fire && `<span class="s f">Feu ${u.fire}</span>`, u.rift && '<span class="s">Faille</span>', u.root && '<span class="s">Entravé</span>', u.plates && `<span class="s">${icon('shard')}${u.plates}</span>`, u.bonus && `<span class="s">+${u.bonus}</span>`, u.mark && `<span class="s">Marqué +${u.mark}</span>`, u.veil && '<span class="s">Caché</span>', u.firm && '<span class="s">Inébranlable</span>', u.thorn && `<span class="s">Riposte ${u.thorn}</span>`, u.undying && '<span class="s">Tient bon</span>'].filter(Boolean).join('');
     const it = u.intent, tgt = it?.aim ? first(nameOf(it.aim)) : '';
     const why = u.side === 'hero' ? (hits[u.id] ? `<span class="in" title="Dégâts annoncés">−${hits[u.id]}</span>` : '') : it ? (it.act === 'none' ? '<span class="it">étourdi</span>' : `<span class="it ${it.hit || it.act === 'slam' ? 'hot' : ''}">${icon(ACTS[it.act])}${it.dmg || ''}${it.hit ? ` ${esc(tgt)}` : it.aim ? ` → ${esc(tgt)}` : ''}</span>`) : '<span class="it">?</span>';
-    return `<div class="tag ${u.side} ${u.id === `h${cur}` ? 'me' : ''} ${u.dark ? 'dark' : ''} ${u.down ? 'down' : ''}" data-tag="${u.id}" data-max="${u.max}">${why}<span class="bar"><i style="width:${(100 * u.hp) / u.max}%"></i><b>${u.hp}</b></span>${st ? `<span class="sts">${st}</span>` : ''}</div>`;
+    const cls = `tag ${u.side} ${u.id === `h${cur}` ? 'me' : ''} ${u.dark ? 'dark' : ''} ${u.down ? 'down' : ''}`; // l'intention au-dessus de la tête, la vie au pied du socle
+    return `${why || st ? `<div class="${cls}" data-tag="${u.id}">${why}${st ? `<span class="sts">${st}</span>` : ''}</div>` : ''}<div class="${cls}" data-foot="${u.id}" data-max="${u.max}"><span class="bar"><i style="width:${(100 * u.hp) / u.max}%"></i><b>${u.hp}</b></span></div>`;
   }).join(''));
 }
 stage.onFrame = () => {
-  const l = [...tags.children].filter((t) => t.dataset.tag).map((t) => ({ t, w: (t.w ??= t.offsetWidth), h: (t.h ??= t.offsetHeight), ...stage.project(t.dataset.tag, stage.height(t.dataset.tag) + 0.08) })).sort((a, b) => b.y - a.y), set = [];
+  const set = [];
+  for (const t of tags.children) if (t.dataset.foot) { t.hidden = !stage.units.has(t.dataset.foot); const p = stage.project(t.dataset.foot, 0); t.w ??= t.offsetWidth; t.h ??= t.offsetHeight; p.y += innerHeight * 0.012; t.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,0)`; if (!t.hidden) set.push({ x: p.x, y: p.y + t.h, w: t.w, h: t.h }); }
+  const l = [...tags.children].filter((t) => t.dataset.tag).map((t) => ({ t, w: (t.w ??= t.offsetWidth), h: (t.h ??= t.offsetHeight), ...stage.project(t.dataset.tag, stage.height(t.dataset.tag) + 0.08) })).sort((a, b) => b.y - a.y);
   for (const k of l) { // de l'avant vers le fond : une étiquette qui en couvre une autre monte d'un cran
-    for (const o of set) if (Math.abs(o.x - k.x) < (o.w + k.w) / 2 && k.y > o.y - o.h - 1 && k.y - k.h < o.y) k.y = o.y - o.h - 2;
+    for (let n = 0; n < 2; n++) for (const o of set) if (Math.abs(o.x - k.x) < (o.w + k.w) / 2 && k.y > o.y - o.h - 1 && k.y - k.h < o.y) k.y = o.y - o.h - 2;
     set.push(k); k.t.style.transform = `translate(${k.x}px,${k.y}px) translate(-50%,-100%)`;
   }
 };
@@ -290,21 +300,21 @@ function inspect(id) {
   if (!box || !u) return box?.classList.remove('on');
   box.classList.add('on');
   if (u.hidden) { box.innerHTML = '<h3>Silhouette</h3><p>Éclaire-la pour savoir ce que c’est. Dans le noir, on ne la vise qu’au contact.</p>'; return; }
-  if (u.side === 'foe') { const F = FOES[u.type]; box.innerHTML = `<h3>${F.name}${u.trait ? ` <small>${TRAITS[u.trait].name}</small>` : ''}</h3><p>${u.hp}/${u.max} vie · ${F.mv} cases · ${F.dmg} dégâts</p><p>${esc(F.rule)}</p>${u.trait ? `<p>${TRAITS[u.trait].text}</p>` : ''}`; return; }
+  if (u.side === 'foe') { const F = FOES[u.type]; box.innerHTML = `${pic(`f-${u.type}`)}<h3>${F.name}${u.trait ? ` <small>${TRAITS[u.trait].name}</small>` : ''}</h3><p>${u.hp}/${u.max} vie · ${F.mv} cases · ${F.dmg} dégâts</p><p>${esc(F.rule)}</p>${u.trait ? `<p>${TRAITS[u.trait].text}</p>` : ''}`; return; }
   const h = G().heroes[u.h];
   box.innerHTML = `<h3>${esc(h.name)}</h3><p><b>${HEROES[h.cls].power}.</b> ${esc(HEROES[h.cls].powerText)}</p>${h.relics.map((r) => `<p><b>${RELICS[r].name}.</b> ${relicText(r, h.cls)}</p>`).join('')}`;
 }
 const relicText = (r, cls) => `${esc(RELICS[r].text)}${RELICS[r].full && RELICS[r].aff.includes(cls) ? ` ${esc(RELICS[r].full)}` : ''}`;
 
 // --- Exploration -----------------------------------------------------------------------------------------------
-const panel = (title, body, cls = '') => { const g = G(); document.body.className = 'camp'; for (const t of [...tags.children]) t.remove(); stage.home(g.heroes.map((h) => h.cls), 0.35 + g.light * 0.07); ambience(g.light / 10); app.innerHTML = `${topbar(title)}${party()}<section class="panel ${cls}">${body}</section>`; frame(); };
+const panel = (title, body, cls = '') => { const g = G(); document.body.className = 'camp'; for (const t of [...tags.children]) t.remove(); stage.home(g.heroes.map((h) => h.cls), 0.35 + g.light * 0.07); ambience(g.ended?.won ? 1 : g.light / 10, g.ended ? (g.ended.won ? 'accueil' : null) : 'exploration'); app.innerHTML = `${topbar(title)}${party()}<section class="panel ${cls}">${body}</section>`; frame(); };
 function map() {
   const g = G(), f = g.floor, lead = ours(g.bearer), N = 5;
   const rows = f.rooms.map((r) => Math.floor(r.c / N)), top = Math.min(...rows), h = Math.max(...rows) - top + 1, X = (c) => ((c % N) + 0.5) * 20, Y = (c) => ((Math.floor(c / N) - top + 0.5) * 100) / h;
   const links = f.rooms.flatMap((r) => r.doors.filter((d) => d > r.c && f.rooms.some((o) => o.c === d)).map((d) => `<line x1="${X(r.c)}" y1="${Y(r.c)}" x2="${X(d)}" y2="${Y(d)}"/>`)).join('');
   if (roomPick !== null && !f.rooms.find((r) => r.c === roomPick && r.open)) roomPick = null;
   const p = f.rooms.find((r) => r.c === roomPick);
-  const info = p ? `<div class="pick"><p>${p.type ? `<b>${ROOMS[p.type].name}.</b> ${p.fled ? 'Ce que vous avez fui attend encore.' : roomHint(p.type)}` : `Derrière cette porte : <b>${p.sign}</b>.`}</p>${lead ? `<div class="row"><button class="main" data-do="go">Entrer <small>${p.visited ? 'gratuit' : g.light ? '1 braise' : '+2 ombres'}</small></button>${p.type ? '' : `<button data-do="peek" ${g.light ? '' : 'disabled'}>Éclairer la porte <small>1 braise</small></button>`}</div>` : ''}</div>` : `<div class="pick"><p>${lead ? 'Tu portes la lanterne. Choisis une porte.' : `${esc(first(g.heroes[g.bearer].name))} porte la lanterne et choisit la porte.`}</p>${g.curses.length ? `<p class="curse">À l’œuvre : ${g.curses.map((c) => SCHEMES[c].name).join(', ')}.</p>` : ''}</div>`;
+  const info = p ? `<div class="pick ${ROOM_PIC[p.type] ? 'seen' : ''}">${ROOM_PIC[p.type] ? pic(ROOM_PIC[p.type]) : ''}<p>${p.type ? `<b>${ROOMS[p.type].name}.</b> ${p.fled ? 'Ce que vous avez fui attend encore.' : roomHint(p.type)}` : `Derrière cette porte : <b>${p.sign}</b>.`}</p>${lead ? `<div class="row"><button class="main" data-do="go">Entrer <small>${p.visited ? 'gratuit' : g.light ? '1 braise' : '+2 ombres'}</small></button>${p.type ? '' : `<button data-do="peek" ${g.light ? '' : 'disabled'}>Éclairer la porte <small>1 braise</small></button>`}</div>` : ''}</div>` : `<div class="pick"><p>${lead ? 'Tu portes la lanterne. Choisis une porte.' : `${esc(first(g.heroes[g.bearer].name))} porte la lanterne et choisit la porte.`}</p>${g.curses.length ? `<p class="curse">À l’œuvre : ${g.curses.map((c) => SCHEMES[c].name).join(', ')}.</p>` : ''}</div>`;
   const hand = lead && g.heroes.length > 1 ? `<div class="row give"><span>Confier la lanterne à</span>${g.heroes.map((x, i) => (i === g.bearer ? '' : `<button data-bearer="${i}">${esc(first(x.name))}</button>`)).join('')}</div>` : '';
   panel(`<b>Les Faubourgs renversés</b><span>${g.treasure} vestige${g.treasure > 1 ? 's' : ''}</span>`, `<div class="map" style="--h:${h}"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${links}</svg>${f.rooms.map((r) => `<button class="room ${r.done ? 'done' : ''} ${r.open ? 'open' : ''} ${f.at === r.c ? 'at' : ''} ${roomPick === r.c ? 'on' : ''} ${r.type ?? 'veiled'}" style="left:${X(r.c)}%;top:${Y(r.c)}%" ${r.open ? `data-room="${r.c}"` : 'disabled'}>${icon(r.type ? ROOM_ICON[r.type] : 'unknown')}<span>${r.type ? ROOMS[r.type].name : r.sign}</span></button>`).join('')}</div>${info}${hand}`, 'wide');
 }
@@ -315,7 +325,7 @@ function reward() {
   if (h === undefined) return panel(`<b>${esc(s.title)}</b>`, waiting(names((_, i) => !s.done[i])));
   panel(`<b>${esc(s.title)}</b>`, `<h2>${esc(s.title)}</h2><p>Pour ${esc(G().heroes[h].name)}. Son deck compte ${G().heroes[h].size} cartes.</p><div class="cards">${s.picks[h].map((c, i) => cardHtml(c, { attrs: `data-take="${i}" data-h="${h}"` })).join('')}</div><div class="row"><button data-take="none" data-h="${h}">Ne rien prendre</button><button class="quiet" data-list="${h}">Revoir son deck</button></div>`);
 }
-const relicCard = (id) => `<div class="relic">${icon(RELIC_ICON[id])}<h3>${RELICS[id].name}</h3><p>${esc(RELICS[id].text)}</p>${RELICS[id].full ? `<p class="aff"><b>${RELICS[id].aff.map((c) => first(HEROES[c].name)).join(', ')} :</b> ${esc(RELICS[id].full)}</p>` : '<p class="aff">Sans affinité.</p>'}</div>`;
+const relicCard = (id) => `<div class="relic">${pic(`r-${id}`)}<h3>${RELICS[id].name}</h3><p>${esc(RELICS[id].text)}</p>${RELICS[id].full ? `<p class="aff"><b>${RELICS[id].aff.map((c) => first(HEROES[c].name)).join(', ')} :</b> ${esc(RELICS[id].full)}</p>` : '<p class="aff">Sans affinité.</p>'}</div>`;
 function loot() {
   const g = G(), s = g.step, h = own().find((i) => !s.votes[i]);
   if (g.solo) return panel('<b>Butin</b>', `<h2>Qui le prend ?</h2>${relicCard(s.relic)}<div class="row">${g.heroes.map((x, i) => `<button class="main" data-give="${i}">${esc(first(x.name))}</button>`).join('')}</div>`);
@@ -326,7 +336,7 @@ function loot() {
 function event() {
   const g = G(), s = g.step, E = EVENTS[s.id], h = E.secret ? own().find((i) => !s.votes[i]) : ours(g.bearer) ? g.bearer : undefined;
   const body = h === undefined ? (E.secret ? waiting(names((_, i) => !s.votes[i])) : `<p class="wait">${esc(first(g.heroes[g.bearer].name))} décide. Donne ton avis.</p>`) : `<p>${E.secret ? `${esc(first(g.heroes[h].name))} choisit en secret.` : 'Tu portes la lanterne, tu décides.'}</p>`;
-  panel(`<b>${E.name}</b>`, `<h2>${E.name}</h2><p class="tale">${esc(E.text)}</p>${body}<div class="opts">${E.options.map(([k, n, d]) => `<button data-choose="${k}" data-h="${h}" ${h === undefined ? 'disabled' : ''}><b>${esc(n)}</b><span>${esc(d)}</span></button>`).join('')}</div>`);
+  panel(`<b>${E.name}</b>`, `${lead(`e-${s.id}`, `<h2>${E.name}</h2><p class="tale">${esc(E.text)}</p>`)}${body}<div class="opts">${E.options.map(([k, n, d]) => `<button data-choose="${k}" data-h="${h}" ${h === undefined ? 'disabled' : ''}><b>${esc(n)}</b><span>${esc(d)}</span></button>`).join('')}</div>`);
 }
 function camp() {
   const g = G(), s = g.step, l = own().filter((i) => !s.ready[i]), h = l.includes(campPick?.h) ? campPick.h : l[0];
@@ -335,15 +345,15 @@ function camp() {
   const deck = what ? `<h3>${what === 'hone' ? 'Quelle carte affûter ?' : 'Quelle carte oublier ?'}</h3><div class="cards small">${H.deck.map((c, i) => (what === 'hone' ? (c.endsWith('+') || card(c).dead ? '' : cardHtml(`${c}+`, { attrs: `data-deckcard="${i}"` })) : cardHtml(c, { attrs: `data-deckcard="${i}"` }))).join('')}</div><button data-camp="back">Retour</button>` : `<div class="opts">
       ${g.heroes.map((x, i) => (x.hp < x.max ? `<button data-rest="${i}"><b>Soigner ${esc(first(x.name))}${cost}</b><span>${x.hp} → ${Math.min(x.max, x.hp + 10)} vie</span></button>` : '')).join('')}
       <button data-camp="hone"><b>Affûter une carte${cost}</b><span>Elle devient plus forte pour toute l’expédition.</span></button><button data-camp="forget" ${H.deck.length > 8 ? '' : 'disabled'}><b>Oublier une carte${cost}</b><span>Retire une carte faible, ou une Blessure.</span></button><button data-camp="watch"><b>Veiller${cost}</b><span>Le donjon abandonne « ${SCHEMES[g.scheme].name} » et change de Dessein.</span></button></div><button class="main" data-camp="leave">${esc(first(H.name))} est prêt à repartir</button>`;
-  panel('<b>Bivouac</b>', `<h2>Bivouac</h2><p>${esc(H.name)} : ${s.acted[h] ? 'une action de plus coûte 1 braise.' : 'une action offerte.'}</p>${deck}`, what ? 'wide' : '');
+  panel('<b>Bivouac</b>', `${lead(what ? '' : 'x-bivouac', `<h2>Bivouac</h2><p>${esc(H.name)} : ${s.acted[h] ? 'une action de plus coûte 1 braise.' : 'une action offerte.'}</p>`)}${deck}`, what ? 'wide' : '');
 }
 function climb() {
   const g = G(), lead = ours(g.bearer);
-  panel('<b>Le seuil de l’étage</b>', `<h2>Il faut remonter</h2><p class="tale">La Concierge est tombée, et l’escalier s’ouvre vers le bas. Ce sera pour une autre fois : cette première descente s’arrête ici. Reste à sortir vivants.</p><p>Traversez une salle déjà vue et atteignez l’autre bout en 4 manches. Ensuite, l’obscurité mord. Les ${g.shadow} ombres du donjon paieront vos poursuivants.</p>${lead ? '<button class="main big" data-do="climb">Remonter</button>' : `<p class="wait">${esc(first(g.heroes[g.bearer].name))} ouvre la marche.</p>`}`);
+  panel('<b>Le seuil de l’étage</b>', `${lead('x-remontee', '<h2>Il faut remonter</h2><p class="tale">La Concierge est tombée, et l’escalier s’ouvre vers le bas. Ce sera pour une autre fois : cette première descente s’arrête ici. Reste à sortir vivants.</p>')}<p>Traversez une salle déjà vue et atteignez l’autre bout en 4 manches. Ensuite, l’obscurité mord. Les ${g.shadow} ombres du donjon paieront vos poursuivants.</p>${lead ? '<button class="main big" data-do="climb">Remonter</button>' : `<p class="wait">${esc(first(g.heroes[g.bearer].name))} ouvre la marche.</p>`}`);
 }
 function end() {
   const g = G(), e = g.ended, s = g.stats;
-  panel('<b>Fin de l’expédition</b>', `<h2>${e.won ? (e.lost.length ? 'Certains sont remontés' : 'Vous êtes remontés') : 'Personne n’est remonté'}</h2>
+  panel('<b>Fin de l’expédition</b>', `${pic(e.won ? 'x-victoire' : 'x-defaite', 'last')}<h2>${e.won ? (e.lost.length ? 'Certains sont remontés' : 'Vous êtes remontés') : 'Personne n’est remonté'}</h2>
     <p class="tale">${e.won ? 'Dehors, il fait toujours nuit. Mais un peu moins, autour de vous.' : 'La lanterne brûle encore un moment, toute seule, puis quelqu’un la ramasse.'}</p>
     <dl class="tally"><div><dt>Vestiges</dt><dd>${e.treasure}</dd></div><div><dt>Braises rapportées</dt><dd>${e.won ? e.light : 0}</dd></div><div><dt>Salles</dt><dd>${s.rooms}</dd></div><div><dt>Ennemis tués</dt><dd>${s.kills}</dd></div><div><dt>Cartes jouées</dt><dd>${s.cards}</dd></div><div><dt>Desseins subis</dt><dd>${s.schemes}</dd></div></dl>
     ${e.lost.concat(s.deaths.map((d) => d.name)).length ? `<p>Restés en bas : ${[...new Set(e.lost.concat(s.deaths.map((d) => d.name)))].map(esc).join(', ')}.</p>` : ''}
@@ -357,7 +367,7 @@ function scene() {
   if (over.dataset.now === String(s.uid ??= Math.random())) return;
   over.dataset.now = s.uid;
   const next = '<button class="main" data-do="next">Continuer</button>';
-  if (s.kind === 'tale') { const v = s.votes ? `<ul class="said">${s.votes.map((k, i) => `<li><b>${esc(first(s.names[i]))}</b> ${esc(k)}</li>`).join('')}</ul>` : ''; over.innerHTML = `<div class="veil"><section class="sheet ${s.dark ? 'dark' : ''}" role="dialog">${s.dark ? '<p class="lab">Le donjon agit</p>' : ''}<h2>${esc(s.title)}</h2><p class="tale">${esc(s.text)}</p>${v}${next}</section></div>`; } else {
+  if (s.kind === 'tale') { const v = s.votes ? `<ul class="said">${s.votes.map((k, i) => `<li><b>${esc(first(s.names[i]))}</b> ${esc(k)}</li>`).join('')}</ul>` : ''; over.innerHTML = `<div class="veil"><section class="sheet ${s.dark ? 'dark' : ''}" role="dialog">${s.dark ? '<p class="lab">Le donjon agit</p>' : ''}${lead(TALE_PIC[s.title], `<h2>${esc(s.title)}</h2><p class="tale">${esc(s.text)}</p>`)}${v}${next}</section></div>`; } else {
     const say = { need: 'Besoin', greed: 'Cupidité', pass: 'Ne pas prendre' };
     const who = s.winner === null ? 'Personne n’en veut. Le groupe en tire 1 vestige.' : `${esc(s.names[s.winner])} l’emporte${s.mode === 'greed' ? ' par Cupidité, et le donjon gagne 1 ombre' : ''}.`;
     over.innerHTML = `<div class="veil"><section class="sheet" role="dialog">${relicCard(s.relic)}${s.votes ? `<ul class="said">${s.votes.map((k, i) => `<li><b>${esc(first(s.names[i]))}</b> ${say[k]}</li>`).join('')}</ul>` : ''}<div class="dice"></div><p class="res" hidden>${who}</p>${next}</section></div>`;
@@ -397,8 +407,8 @@ function openBook(html) { book.innerHTML = `<form method="dialog"><button class=
 const deckHtml = (l) => `<div class="cards small">${l.map((c) => cardHtml(c, { tag: 'div' })).join('')}</div>`;
 const DO = {
   rules: () => openBook(RULES),
-  sound: () => openBook(`<h2>Le son</h2>${[['fx', 'Bruitages'], ['music', 'Ambiance']].map(([k, n]) => `<label class="vol">${n}<input type="range" min="0" max="1" step="0.05" value="${levels[k]}" data-vol="${k}"></label>`).join('')}`),
-  scheme: () => { const g = G(), s = SCHEMES[g.scheme]; openBook(`<h2>${s.name}</h2><p>${s.text}</p><p>Il se déclenche après la salle en cours, dès que le donjon possède ${s.cost} ombres. Il en a ${g.shadow}. Chaque braise que vous dépensez lui en donne une.</p>${g.next ? `<p>Ensuite : <b>${SCHEMES[g.next].name}</b>. ${SCHEMES[g.next].text}</p>` : ''}${g.curses.length ? `<h3>Déjà à l’œuvre</h3>${g.curses.map((c) => `<p><b>${SCHEMES[c].name}.</b> ${SCHEMES[c].text}</p>`).join('')}` : ''}`); },
+  sound: () => openBook(`<h2>Le son</h2>${[['fx', 'Bruitages'], ['music', 'Musique']].map(([k, n]) => `<label class="vol">${n}<input type="range" min="0" max="1" step="0.05" value="${levels[k]}" data-vol="${k}"></label>`).join('')}`),
+  scheme: () => { const g = G(), s = SCHEMES[g.scheme]; openBook(`${lead(`s-${g.scheme}`, `<h2>${s.name}</h2><p>${s.text}</p>`)}<p>Il se déclenche après la salle en cours, dès que le donjon possède ${s.cost} ombres. Il en a ${g.shadow}. Chaque braise que vous dépensez lui en donne une.</p>${g.next ? `<p>Ensuite : <b>${SCHEMES[g.next].name}</b>. ${SCHEMES[g.next].text}</p>` : ''}${g.curses.length ? `<h3>Déjà à l’œuvre</h3>${g.curses.map((c) => `<p><b>${SCHEMES[c].name}.</b> ${SCHEMES[c].text}</p>`).join('')}` : ''}`); },
   menu: () => openBook(`<h2>Menu</h2>${M?.game ? `<h3>Dire aux autres</h3><div class="emotes">${EMOTES.map((e, i) => `<button data-emote="${i}">${esc(e)}</button>`).join('')}</div>` : ''}<h3>Le reste</h3><div class="row"><button data-do="rules">Les règles</button><button data-do="sound">Le son</button>${net.solitary || !M ? '' : '<button data-do="copy">Copier le lien</button>'}<button data-do="leave">Quitter la table</button></div><p>${M?.me === 0 ? 'Tu es l’hôte : la partie vit dans cet onglet et se sauvegarde à chaque action. Ferme-le quand tu veux, puis « Reprendre l’expédition » depuis l’accueil.' : 'Si tu te déconnectes, ta place t’attend.'}</p>`),
   copy: async () => { const url = `${location.origin}${location.pathname}#${M.code}`; try { await navigator.clipboard.writeText(url); toast('Lien copié. Envoie-le à tes amis.'); } catch { openBook(`<h2>Le lien de la table</h2><p><code>${esc(url)}</code></p>`); } },
   start: () => net.send({ t: 'start' }),
@@ -471,5 +481,6 @@ addEventListener('keydown', (ev) => {
   if (/^[1-9]$/.test(ev.key)) pickCard(+ev.key - 1);
   else if (ev.key === 'Escape') { sel = null; render(); } else if (sel && ev.key === 'm') $('[data-mode=step]:not([disabled])')?.click(); else if (sel && ev.key === 'e') $('[data-mode=boost]:not([disabled])')?.click();
 });
+for (const c of Object.keys(HEROES)) new Image().src = `art/h-${c}.webp`; // prêts avant le premier écran de jeu
 window.vepre = { stage, get state() { return M; }, get busy() { return busy || queue.length > 0; } }; // pour les essais automatiques
 home();

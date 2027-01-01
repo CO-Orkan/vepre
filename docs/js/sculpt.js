@@ -203,6 +203,9 @@ export function lantern() {
 }
 // Objets posés sur le plateau.
 const PROPS = {
+  // Obstacles : une colonne dont le chapiteau est en bas, elle descend du plafond ; un tas de maçonnerie.
+  colonne(k) { k.add(box(0.74, 0.12, 0.74), { at: [0, 0.06, 0], fine: 15 }); k.add(turned([[0.36, 0.12], [0.34, 0.2], [0.25, 0.28], [0.23, 0.95]], { folds: -0.05, count: 12, smooth: false }), { fine: 15 }); },
+  eboulis(k) { for (let i = 0; i < 6; i++) k.add(box(0.42, 0.22, 0.4), { at: [i < 4 ? (i % 2 - 0.5) * 0.44 : 0, i < 4 ? 0.12 : 0.34 + (i - 4) * 0.2, i < 4 ? (Math.floor(i / 2) - 0.5) * 0.44 : 0], rot: [0, i * 0.3, 0], fine: 15 }); },
   taper(k) { k.add(turned([[0.13, 0], [0.09, 0.03], [0.06, 0.06], [0.055, 0.3]], { smooth: false }), { lift: 0.3 }); flame(k, [0, 0.3, 0], 1.1); },
   jaws(k) {
     k.add(ring(0.26, 0.022), { at: [0, 0.03, 0], rot: [Math.PI / 2, 0, 0], lift: 0.25 }); k.add(rod(0.08, 0.08, 0.03), { at: [0, 0.03, 0], lift: 0.4 });
@@ -212,20 +215,11 @@ const PROPS = {
 };
 export function prop(name) { const k = new Kit(); PROPS[name](k); return k.build(); }
 
-/** Le plateau : dalles inégales, obstacles, et dessous la ville bâtie à l'envers. */
-export function slab({ w, h, walls = [], doors = [], seed = 1 }) {
+/** Le plateau : dalles inégales, et dessous la ville bâtie à l'envers. */
+export function slab({ w, h, doors = [], seed = 1 }) {
   let s = seed; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   const k = new Kit(), X = (c) => (c % w) - (w - 1) / 2, Z = (c) => Math.floor(c / w) - (h - 1) / 2;
   for (let c = 0; c < w * h; c++) k.add(box(0.965, 0.16, 0.965), { at: [X(c), -0.08 - rnd() * 0.025, Z(c)], rot: [0, (rnd() - 0.5) * 0.02, 0], kind: FLOOR, fine: 7.5 });
-  for (const c of walls) {
-    const x = X(c), z = Z(c), t = rnd();
-    if (t < 0.45) { // colonne dont le chapiteau est en bas : elle descend du plafond
-      const H = 0.7 + rnd() * 0.45;
-      k.add(box(0.74, 0.12, 0.74), { at: [x, 0.06, z], fine: 15 }); k.add(turned([[0.36, 0.12], [0.34, 0.2], [0.25, 0.28], [0.23, H]], { folds: -0.05, count: 12, smooth: false }), { at: [x, 0, z], fine: 15 }); k.add(rod(0.2, 0.23, 0.07, 7), { at: [x, H + 0.02, z], rot: [0.14, rnd() * 3, 0.1], fine: 15 });
-    } else { // maçonnerie éboulée
-      for (let i = 0; i < 6; i++) k.add(box(0.34 + rnd() * 0.18, 0.2 + rnd() * 0.06, 0.34 + rnd() * 0.16), { at: [x + (i < 4 ? (i % 2 - 0.5) * 0.44 : (rnd() - 0.5) * 0.3), i < 4 ? 0.12 : 0.34 + (i - 4) * 0.2, z + (i < 4 ? (Math.floor(i / 2) - 0.5) * 0.44 : (rnd() - 0.5) * 0.25)], rot: [0, (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.08], fine: 15 });
-    }
-  }
   for (const c of doors) {
     const x = X(c), z = Z(c), side = Math.abs(x) > Math.abs(z) || z === 0, ox = side ? Math.sign(x) * 0.62 : 0, oz = side ? 0 : Math.sign(z) * 0.62, r = [0, side ? Math.PI / 2 : 0, 0];
     for (const d of [-1, 1]) k.add(box(0.16, 1.15, 0.18), { at: [x + ox + (side ? 0 : d * 0.5), 0.5, z + oz + (side ? d * 0.5 : 0)], rot: r, fine: 15 });
@@ -234,7 +228,7 @@ export function slab({ w, h, walls = [], doors = [], seed = 1 }) {
   // Façades renversées, accrochées sous le bord avant.
   for (let i = 0; i < w; i++) {
     const x = i - (w - 1) / 2, H = 0.9 + rnd() * 1.3, z = h / 2 - 0.35 - rnd() * 0.2;
-    k.add(box(0.86, H, 0.6), { at: [x, -0.18 - H / 2, z], lift: -0.1, fine: 11 }); k.add(cone(0.62, 0.55, 4), { at: [x, -0.18 - H - 0.27, z], rot: [Math.PI, Math.PI / 4, 0], scale: [1, 1, 0.72], lift: -0.1, fine: 11 });
+    k.add(box(0.86, H, 0.6), { at: [x, -0.18 - H / 2, z], kind: 3, lift: -0.1, fine: 11 }); k.add(cone(0.62, 0.55, 4), { at: [x, -0.18 - H - 0.27, z], rot: [Math.PI, Math.PI / 4, 0], scale: [1, 1, 0.72], kind: 3, lift: -0.1, fine: 11 });
     for (let j = 0; j < Math.floor(H / 0.5); j++) if (rnd() < 0.8) k.add(box(0.16, 0.24, 0.02), { at: [x + (rnd() - 0.5) * 0.35, -0.45 - j * 0.48, z + 0.305], lift: -0.9 });
   }
   return k.build();
