@@ -614,7 +614,7 @@ Use only black and bone in this image. No text, no watermark.
 
 ## D. Étage 2 : figurines de la Nef (8 images)
 
-Elles remplacent les images provisoires gravées par le code. Joins la figurine de la Concierge (`figurine-14.png`) comme référence de style. **Ces prompts n'ont pas été essayés.** Commence par les trois voix du Chœur : ce sont les plus visibles.
+Faites et intégrées. Référence de style : la figurine de la Concierge (`figurine-14.png`).
 
 ### Choriste
 

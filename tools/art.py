@@ -22,6 +22,8 @@ CARDS = [
     'r-gant r-diapason r-verre r-meche r-dent r-suaire r-cle r-bouche -',
     's-courant s-faim s-renfort s-embuscade s-mue - - - -',
     'x-entree x-brasero x-coffre x-bivouac x-gardien e-puits e-table e-morts x-remontee',
+    '- - - - - - - - -',  # planche 15 : décor, détouré plus bas
+    'x-choeur x-nef e-confession e-tronc e-enfant x-escalier r-encensoir r-psautier -',
 ]
 JS = """import('./docs/js/cards.js').then(({CARDS})=>console.log(JSON.stringify({all:Object.keys(CARDS),hot:Object.entries(CARDS)
  .filter(([,c])=>c.boost||/Feu \\{|braise|cierge|lanterne/i.test([c.text,c.relay,c.sly,c.dose].join(' '))).map(([k])=>k)})))"""
@@ -48,6 +50,7 @@ def bands(line):
 
 seen = []
 for i, names in enumerate(CARDS, 1):
+    if not names.strip('- '): continue
     im = Image.open(f'assets/planche-{i:02}.png').convert('RGB')
     g = np.asarray(im.convert('L')).astype(float)
     xs, ys = bands(g.mean(0)), bands(g.mean(1))
@@ -65,8 +68,8 @@ for i, names in enumerate(CARDS, 1):
 assert sorted(seen) == sorted(info['all']), set(seen) ^ set(info['all'])
 
 # Figurines : fond gris retiré par la couleur (le fond est neutre, l'argile est chaude), puis teinte rapprochée de l'os.
-for i, name in enumerate('aldric nyra ezekiel seraphine brom morrigan silas vesper rampant veilleur mouchette arbaletrier portebraise concierge'.split(), 1):
-    im = Image.open(f'assets/figurine-{i:02}.png').convert('RGB'); a = np.asarray(im).astype(float)
+for i, name in enumerate('aldric nyra ezekiel seraphine brom morrigan silas vesper rampant veilleur mouchette arbaletrier portebraise concierge choriste penitent reliquaire bedeau ossuaire basse tenor soprano'.split(), 1):
+    im = Image.open(next(Path('assets').glob(f'figur*-{i:02}.png'))).convert('RGB'); a = np.asarray(im).astype(float)
     bg = np.median(np.concatenate([a[:40].reshape(-1, 3), a[:, :40].reshape(-1, 3)]), 0)
     d = np.sqrt((((a - bg) - (a - bg).mean(2, keepdims=True)) ** 2).sum(2)) + np.maximum(0, bg.mean() - a.mean(2) - 45) * .5 + np.maximum(0, a.mean(2) - bg.mean() - 25)
     m = Image.fromarray((step(9, 17, d) * 255).astype('uint8')).filter(ImageFilter.MedianFilter(5))
@@ -92,7 +95,7 @@ for i, name in enumerate('aldric nyra ezekiel seraphine brom morrigan silas vesp
     r.save(OUT / f'f-{name}.webp', quality=80, method=6)
 
 # Objets sur fond noir, détourés depuis les bords : décor du plateau, et la lanterne du bandeau.
-for name, sheet, k in [('f-colonne', 15, 1), ('f-eboulis', 15, 2), ('f-cierge', 15, 6), ('lanterne', 12, 8)]:
+for name, sheet, k in [('f-colonne', 15, 1), ('f-eboulis', 15, 2), ('f-cierge', 15, 6), ('f-pilier', 16, 8), ('lanterne', 12, 8)]:
     deco = Image.open(f'assets/planche-{sheet}.png').convert('RGB'); n = deco.width // 3
     t = deco.crop((k % 3 * n + 8, k // 3 * n + 8, k % 3 * n + n - 8, k // 3 * n + n - 8))
     a = np.asarray(t).astype(float).max(2)

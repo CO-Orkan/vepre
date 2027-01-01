@@ -311,7 +311,7 @@ const sim = () => ({ light: G().light, heroes: G().heroes, combat: G().combat })
 function combat() {
   const g = G(), C = g.combat;
   document.body.className = 'fight';
-  stage.arena(C, `c${C.id}`, g.depth); stage.sync(C); ambience(g.light / 10, C.kind !== 'boss' ? 'combat' : g.depth > 1 ? 'choeur' : 'concierge');
+  stage.arena(C, `c${C.id}`, g.depth); stage.sync(C); ambience(g.light / 10, C.kind !== 'boss' ? (g.depth > 1 ? 'nef' : 'combat') : g.depth > 1 ? 'choeur' : 'concierge');
   const title = { fight: 'Combat', elite: 'Salle maudite', boss: FLOORS[g.depth].bossName, ascent: 'La Remontée' }[C.kind];
   const limit = C.kind === 'ascent' ? `Sortez avant la fin de la manche ${C.limit}` : C.round >= C.limit ? 'L’obscurité blesse tout le monde' : C.round >= 7 && C.kind !== 'boss' ? 'Bruit : +1 ombre par manche' : '';
   app.innerHTML = `${topbar(`<b>${title}</b><span>Manche ${C.round}${limit ? ` · ${limit}` : ''}${C.reinforce ? ' · renforts à la manche 2' : ''}</span>${score(C)}`)}${party()}<div class="cam" role="group" aria-label="Caméra"><button data-do="left" title="Tourner à gauche (←)" aria-label="Tourner à gauche">${icon('turnl')}</button><button data-do="recenter" title="Vue de départ (R)" aria-label="Vue de départ">${icon('target')}</button><button data-do="right" title="Tourner à droite (→)" aria-label="Tourner à droite">${icon('turnr')}</button></div><aside id="info"></aside><section class="table">${table(C)}</section>`;
@@ -321,7 +321,7 @@ function combat() {
 function score(C) {
   if (!C.score) return '';
   const left = C.units.filter((u) => FOES[u.type]?.voice), by = (s) => left.find((u) => FOES[u.type].voice === s) ?? left[0];
-  return `<ol class="score" aria-label="Partition du Chœur">${C.score.slice(0, C.sung + 2).map((s, i) => `<li class="${i < C.sung ? 'now' : ''}" title="${esc(SONGS[s].text)}">${icon(SONGS[s].icon)}<div><b>${SONGS[s].name}</b><small>${i < C.sung ? esc(FOES[by(s)?.type]?.name ?? '') : i === C.sung ? 'ensuite' : 'puis'}</small></div></li>`).join('')}</ol>`;
+  return `<ol class="score" aria-label="Partition du Chœur">${C.score.slice(0, C.sung + 2).map((s, i) => `<li class="${i < C.sung ? 'now' : ''}" title="${esc(SONGS[s].text)}">${icon(SONGS[s].icon)}<div><b>${SONGS[s].name}${i < C.sung && by(s)?.intent?.need ? ` <i class="rest" title="Dégâts à faire pour briser le chant">${by(s).intent.took}/${by(s).intent.need}</i>` : ''}</b><small>${i < C.sung ? esc(FOES[by(s)?.type]?.name ?? '') : i === C.sung ? 'ensuite' : 'puis'}</small></div></li>`).join('')}</ol>`;
 }
 /** Cartes de la main qu'on n'avait pas encore montrées : elles arrivent de la pioche. */
 const shown = {};
@@ -378,7 +378,7 @@ function tagsFor(C) {
     if (u.hidden) return `<div class="tag foe lurk" data-tag="${u.id}"><span class="it">?</span></div>`;
     const st = [u.guard && `<span class="s g">${icon('shield')}${u.guard}</span>`, u.fire && `<span class="s f">Feu ${u.fire}</span>`, u.rift && '<span class="s">Faille</span>', u.root && '<span class="s">Entravé</span>', u.plates && `<span class="s">${icon('shard')}${u.plates}</span>`, u.bonus && `<span class="s">+${u.bonus}</span>`, u.mark && `<span class="s">Marqué +${u.mark}</span>`, u.veil && '<span class="s">Caché</span>', u.firm && '<span class="s">Inébranlable</span>', u.thorn && `<span class="s">Riposte ${u.thorn}</span>`, u.undying && '<span class="s">Tient bon</span>'].filter(Boolean).join('');
     const it = u.intent, tgt = it?.aim ? first(nameOf(it.aim)) : '';
-    const why = u.side === 'hero' ? (hits[u.id] ? `<span class="in" title="Dégâts annoncés">−${hits[u.id]}</span>` : '') : it ? (STILL[it.act] ? `<span class="it">${STILL[it.act]}</span>` : it.act === 'song' ? `<span class="it hot" title="Dégâts à faire pour briser le chant">${it.songs.map((x) => icon(SONGS[x].icon)).join('')}${it.dmg || ''} briser ${it.took}/${it.need}</span>` : `<span class="it ${it.hit || it.act === 'slam' ? 'hot' : ''}">${icon(ACTS[it.act])}${it.dmg || ''}${it.hit ? ` ${esc(tgt)}` : it.aim ? ` → ${esc(tgt)}` : ''}</span>`) : '<span class="it">?</span>';
+    const why = u.side === 'hero' ? (hits[u.id] ? `<span class="in" title="Dégâts annoncés">−${hits[u.id]}</span>` : '') : it ? (STILL[it.act] ? `<span class="it">${STILL[it.act]}</span>` : it.act === 'song' ? `<span class="it hot" title="Dégâts à faire pour briser le chant">${it.songs.map((x) => icon(SONGS[x].icon)).join('')}${it.dmg || ''}<span class="brk"> briser ${it.took}/${it.need}</span></span>` : `<span class="it ${it.hit || it.act === 'slam' ? 'hot' : ''}">${icon(ACTS[it.act])}${it.dmg || ''}${it.hit ? ` ${esc(tgt)}` : it.aim ? ` → ${esc(tgt)}` : ''}</span>`) : '<span class="it">?</span>';
     const cls = `tag ${u.side} ${u.id === `h${cur}` ? 'me' : ''} ${u.dark ? 'dark' : ''} ${u.down ? 'down' : ''}`; // l'intention au-dessus de la tête, la vie au pied du socle
     return `${why || st ? `<div class="${cls}" data-tag="${u.id}">${why}${st ? `<span class="sts">${st}</span>` : ''}</div>` : ''}<div class="${cls}" data-foot="${u.id}" data-max="${u.max}"><span class="bar"><i style="width:${(100 * u.hp) / u.max}%"></i><b>${u.hp}</b></span></div>`;
   }).join(''));
@@ -445,7 +445,7 @@ function inspect(id) {
 const relicText = (r, cls) => `${esc(RELICS[r].text)}${RELICS[r].full && RELICS[r].aff.includes(cls) ? ` ${esc(RELICS[r].full)}` : ''}`;
 
 // --- Exploration -----------------------------------------------------------------------------------------------
-const panel = (title, body, cls = '') => { const g = G(); document.body.className = 'camp'; for (const t of [...tags.children]) t.remove(); stage.home(g.heroes.map((h) => h.cls), 0.35 + g.light * 0.07, g.ended ? 1 : g.depth); ambience(g.ended?.won ? 1 : g.light / 10, g.ended ? (g.ended.won ? 'accueil' : null) : g.depth > 1 ? 'nef' : 'exploration'); app.innerHTML = `${topbar(title)}${party()}<section class="panel ${cls}">${body}</section>`; frame(); };
+const panel = (title, body, cls = '') => { const g = G(); document.body.className = 'camp'; for (const t of [...tags.children]) t.remove(); stage.home(g.heroes.map((h) => h.cls), 0.35 + g.light * 0.07, g.ended ? 1 : g.depth); ambience(g.ended?.won ? 1 : g.light / 10, g.ended ? (g.ended.won ? 'accueil' : null) : 'exploration'); app.innerHTML = `${topbar(title)}${party()}<section class="panel ${cls}">${body}</section>`; frame(); };
 const ARCH = 'M10 110V47C10 23 28 9 50 9S90 23 90 47V110Z';
 /** Une salle du plan : arche de pierre, avec son illustration si on la connaît, sinon une porte close. */
 const arch = (type) => { const art = roomPic(type); return `<svg class="arch" viewBox="0 0 100 114" aria-hidden="true"><clipPath id="arch"><path d="${ARCH}"/></clipPath><path d="${ARCH}" fill="#0b0a0d"/>${type
@@ -497,7 +497,7 @@ function climb() {
   const way = `Vous retraversez une salle déjà vue. Atteignez la sortie en 4 manches : après, l’obscurité blesse tout le monde.${more}`;
   if (s.down) {
     const me = mine ? undefined : own()[0], wish = s.wishes, go = (k) => (mine ? `data-do="${k}"` : `data-wish="${k}" data-h="${me}" aria-pressed="${wish[me] === k}"`);
-    return panel('<b>L’escalier</b>', `${lead('x-remontee', '<h2>Plus bas, ou dehors ?</h2><p class="tale">La Concierge est morte. Derrière sa loge, l’escalier continue dans les deux sens. D’en bas monte une odeur de cire, et des voix.</p>')}<p>${mine ? `Tu portes la lanterne, tu décides.${g.solo ? '' : ' Les portraits montrent ce que les autres préfèrent.'}` : `${name} porte la lanterne et décide. Touche le choix que tu préfères : ton portrait s’y affichera pour tout le monde.`}</p>
+    return panel('<b>L’escalier</b>', `${lead('x-escalier', '<h2>Plus bas, ou dehors ?</h2><p class="tale">La Concierge est morte. Derrière sa loge, l’escalier continue dans les deux sens. D’en bas monte une odeur de cire, et des voix.</p>')}<p>${mine ? `Tu portes la lanterne, tu décides.${g.solo ? '' : ' Les portraits montrent ce que les autres préfèrent.'}` : `${name} porte la lanterne et décide. Touche le choix que tu préfères : ton portrait s’y affichera pour tout le monde.`}</p>
       <div class="opts stairs"><button ${go('descend')}><b>Descendre dans la Nef</b><span>Chaque héros regagne un tiers de sa vie. Les combats rapportent deux fois plus de vestiges. Il y aura deux étages à remonter.</span><span class="fans">${fans(wish, 'descend')}</span></button><button ${go('climb')}><b>Remonter</b><span>Une salle à retraverser, puis la sortie, avec ${g.treasure} vestige${g.treasure > 1 ? 's' : ''}.</span><span class="fans">${fans(wish, 'climb')}</span></button></div>
       <p class="hint">Si personne ne rentre, la moitié des vestiges est perdue.${more}</p>`);
   }
@@ -558,7 +558,7 @@ function placeEffects() {
 function frame() {
   placeEffects();
   const w = innerWidth, h = innerHeight, b = (s) => $(s, app)?.getBoundingClientRect(), c = document.body.className;
-  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; const roomy = w >= 1200; stage.frame({ top: tall ? p.bottom + ($('.score', app) ? 92 : 32) : roomy || $('.score', app) ? b('.where').bottom + 18 : b('.hud').bottom + 6, bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right + 26, right: tall ? 0 : roomy ? p.right : 120 }); } else if (c === 'camp') stage.frame(w < 900 && h > 520 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
+  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; const roomy = w >= 1200; stage.frame({ head: tall ? ($('.score', app) ? 2.5 : 1.6) : 1, top: tall ? p.bottom + ($('.score', app) ? 92 : 32) : roomy || $('.score', app) ? b('.where').bottom + 18 : b('.hud').bottom + 6, bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right + 26, right: tall ? 0 : roomy ? p.right : 120 }); } else if (c === 'camp') stage.frame(w < 900 && h > 520 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
   else if (c === 'home') stage.frame(w < 900 ? { top: 0, bottom: h * 0.62, left: 0, right: 0 } : { top: 40, bottom: 40, left: w * 0.4, right: 0 });
   else stage.frame({ top: 0, bottom: 0, left: 0, right: 0 });
 }

@@ -201,7 +201,7 @@ addEventListener('pointerdown', () => { try { boot(); } catch { /* pas de son */
 let pad = null, warmth = 1, tune = null;
 // Morceaux : plusieurs versions qui s'enchaînent en fondu, lues au fil de l'eau pour ménager la mémoire des téléphones.
 const TUNES = { accueil: ['accueil'], exploration: ['exploration'], combat: ['combat1', 'combat2'], concierge: ['concierge'],
-  nef: ['exploration'], choeur: ['concierge'] }, FADE = 5;
+  nef: ['nef'], choeur: ['choeur'] }, FADE = 5;
 const paused = {}; // ces morceaux reprennent là où un combat les a coupés, au lieu de toujours rejouer leur début
 let deck = null;
 function cue(name) {
@@ -222,7 +222,7 @@ function score(name, light) {
     lamp.connect(level).connect(ctx.destination); deck = { lamp, level, name: null, now: null, i: Math.floor(Math.random() * 2) };
   }
   if (!levels.music) name = null;
-  if (deck.name !== name) { if (deck.now && ['accueil', 'exploration', 'nef'].includes(deck.name)) paused[deck.name] = deck.now.el.currentTime; deck.now?.stop(); deck.now = null; deck.name = name; if (name) next(paused[name]); }
+  if (deck.name !== name) { if (deck.now && ['accueil', 'exploration'].includes(deck.name)) paused[deck.name] = deck.now.el.currentTime; deck.now?.stop(); deck.now = null; deck.name = name; if (name) next(paused[name]); }
   deck.lamp.frequency.setTargetAtTime(260 * 62 ** Math.min(1, light * 1.25), ctx.currentTime, 1.2); // 0 braise : 260 Hz ; 8 et plus : tout le spectre
 }
 export const playing = () => deck?.now && { name: deck.name, at: deck.now.el.currentTime, gain: deck.now.g.gain.value, cut: deck.lamp.frequency.value }; // pour les essais

@@ -72,7 +72,7 @@ Lecture : descendre coûte à un groupe distrait près de la moitié de ses chan
 
 - `S.depth` : étage courant. `S.floors` : étages quittés, gardés en l'état pour la Remontée. `S.rising` : on remonte, on ne redescend plus. Une partie enregistrée avant l'étage 2 reçoit ces champs à sa première action.
 - **Le Chœur** : trois unités qui ne bougent pas (`mv: 0`), chacune avec sa `voice`. `C.score` est la partition, `C.sung` le nombre de chants de la manche. `threats(S)` calcule les dégâts annoncés qui ne visent pas un seul héros ; l'écran ne recalcule rien.
-- **Images provisoires :** `node tools/vignettes.mjs` les grave à partir de `sculpt.js`. Pour passer aux vraies : figurine dans `art/f-<id>.webp` et sa hauteur dans `TALL` (sans cette ligne, la figurine sculptée reste sur le plateau) ; illustrations sous le même nom.
+- **Images :** chaque figurine est dans `art/f-<id>.webp`, avec sa hauteur dans `TALL` (sans cette ligne, la figurine sculptée reste sur le plateau). `LIT` liste celles dont les flammes se voient dans le noir.
 
 ## Ajouter un héros
 

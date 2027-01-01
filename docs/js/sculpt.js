@@ -298,5 +298,3 @@ export function slab({ w, h, doors = [], seed = 1, nave = false }) {
   }
   return k.build();
 }
-/** Pour les outils : de quoi composer d'autres scènes (voir tools/vignettes.mjs). */
-export const workshop = { Kit, FIGURES, PROPS, ball, rod, cone, box, ring, turned, limb, point, flame };
