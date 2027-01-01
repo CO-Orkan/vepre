@@ -85,6 +85,10 @@ Une entrée dans `HEROES` (avec `res` s'il a une ressource propre), dix cartes d
 | Héros à terre à la Remontée | On le relève, on ne le porte pas | Une règle de moins |
 | Passages secrets, marchand, version alternative des decks | Absents | Jalon 5 |
 
+## Caméra de combat
+
+`Stage.#aim()` cadre le plateau dans la zone libre, puis ajoute les écarts du joueur (`view` affiché, `goal` visé : angle, inclinaison, zoom, décalage). Écran large : vue de côté, héros à gauche ; téléphone debout : vue dans la longueur. Les figurines dessinées pivotent avec la caméra. L'angle choisi est gardé d'un combat à l'autre, pas le zoom.
+
 ## Images et musiques
 
 - `python tools/art.py` (Python, Pillow, numpy) découpe `assets/` vers `docs/art/`. L'ordre des cases est dans `CARDS`, en tête du script.

@@ -225,11 +225,11 @@ export function slab({ w, h, doors = [], seed = 1 }) {
     for (const d of [-1, 1]) k.add(box(0.16, 1.15, 0.18), { at: [x + ox + (side ? 0 : d * 0.5), 0.5, z + oz + (side ? d * 0.5 : 0)], rot: r, fine: 15 });
     k.add(box(1.2, 0.18, 0.22), { at: [x + ox, 1.14, z + oz], rot: r, fine: 15 });
   }
-  // Façades renversées, accrochées sous le bord avant.
-  for (let i = 0; i < w; i++) {
-    const x = i - (w - 1) / 2, H = 0.9 + rnd() * 1.3, z = h / 2 - 0.35 - rnd() * 0.2;
-    k.add(box(0.86, H, 0.6), { at: [x, -0.18 - H / 2, z], kind: 3, lift: -0.1, fine: 11 }); k.add(cone(0.62, 0.55, 4), { at: [x, -0.18 - H - 0.27, z], rot: [Math.PI, Math.PI / 4, 0], scale: [1, 1, 0.72], kind: 3, lift: -0.1, fine: 11 });
-    for (let j = 0; j < Math.floor(H / 0.5); j++) if (rnd() < 0.8) k.add(box(0.16, 0.24, 0.02), { at: [x + (rnd() - 0.5) * 0.35, -0.45 - j * 0.48, z + 0.305], lift: -0.9 });
+  // Façades renversées, accrochées sous les quatre bords : la caméra tourne autour.
+  for (const [n, half, turn] of [[w, h / 2, 0], [h, w / 2, Math.PI / 2], [w, h / 2, Math.PI], [h, w / 2, -Math.PI / 2]]) for (let i = 0; i < n; i++) {
+    const x = i - (n - 1) / 2, H = 0.9 + rnd() * 1.3, z = half - 0.35 - rnd() * 0.2, at = (a, y, b) => [a * Math.cos(turn) + b * Math.sin(turn), y, b * Math.cos(turn) - a * Math.sin(turn)];
+    k.add(box(0.86, H, 0.6), { at: at(x, -0.18 - H / 2, z), rot: [0, turn, 0], kind: 3, lift: -0.1, fine: 11 }); k.add(cone(0.62, 0.55, 4), { at: at(x, -0.18 - H - 0.27, z), rot: [Math.PI, Math.PI / 4, 0], scale: [1, 1, 0.72], kind: 3, lift: -0.1, fine: 11 });
+    for (let j = 0; j < Math.floor(H / 0.5); j++) if (rnd() < 0.8) k.add(box(0.16, 0.24, 0.02), { at: at(x + (rnd() - 0.5) * 0.35, -0.45 - j * 0.48, z + 0.305), rot: [0, turn, 0], lift: -0.9 });
   }
   return k.build();
 }

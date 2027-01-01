@@ -6,7 +6,7 @@ import { figure, lantern, slab, prop } from './sculpt.js';
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Une figurine ne tourne jamais tout à fait le dos à la caméra : on doit la reconnaître. */
-const front = (a) => a * 0.62;
+const front = (a, yaw) => yaw + Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)) * 0.62;
 const smooth = (t) => t * t * (3 - 2 * t);
 const MARKS = { go: [VERDIGRIS, 0], foe: [BONE, 1], danger: [DANGER, 2], door: [DANGER, 3], exit: [VERDIGRIS, 4], chosen: [EMBER, 1], path: [DANGER, 0] };
 
@@ -37,6 +37,8 @@ export class Stage {
     this.scene.add(this.lampMesh);
     this.lamp = new THREE.Vector3(0, 1.1, 0);
     this.stats = { shake: 0 };
+    this.view = { yaw: 0, tilt: 0, zoom: 1, pan: new THREE.Vector3() }; this.goal = { ...this.view, pan: new THREE.Vector3() }; // écarts choisis par le joueur : affichés, visés
+    this.yaw = 0;
     this.insets = { top: 0, right: 0, bottom: 0, left: 0 };
     this.quality = 1; this.slow = 0; this.pace = 1;
     const stone = ['dalles', 'maconnerie'].map((n, i) => new Promise((ok) => picture(n, (t) => { if (t) { t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; shared[i ? 'uWall' : 'uPave'].value = t; } ok(t); })));
@@ -97,6 +99,7 @@ export class Stage {
   arena(C, key) {
     if (this.key === key) return;
     this.key = key; this.mode = 'board'; this.lampHome = null; this.power = 1;
+    this.goal.zoom = this.view.zoom = 1; this.goal.pan.set(0, 0, 0); this.view.pan.set(0, 0, 0); // l'angle choisi reste d'un combat à l'autre
     this.#clear();
     this.#board({ w: C.w, h: C.h, walls: C.walls, doors: C.doors.map((d) => d.c), seed: 1 + C.walls.reduce((s, c) => s * 7 + c, 3) % 9999 });
     this.sync(C, true);
@@ -112,7 +115,7 @@ export class Stage {
       const old = k.mesh.material.uniforms; k.flat = !!d?.tex;
       k.mesh.geometry = k.flat ? d.geo : ['colonne', 'eboulis'].includes(look) ? prop(look) : look === 'cierge' ? prop('taper') : figure(look); k.mesh.material = k.flat ? painted(d.tex, look === 'portebraise' || look === 'cierge') : scratch();
       if (old?.uFade) k.mesh.material.uniforms.uFade.value = old.uFade.value;
-      k.mesh.scale.setScalar(k.size); if (flip && k.flat) k.mesh.scale.x *= -1; if (!k.down) k.mesh.rotation.x = this.#lean(k);
+      k.mesh.rotation.order = 'YXZ'; k.mesh.userData.flat = k.flat; k.mesh.scale.setScalar(k.size); if (flip && k.flat) k.mesh.scale.x *= -1; if (!k.down) k.mesh.rotation.x = this.#lean(k);
     };
     put(); if (d && !d.tex) d.wait.then(put);
   }
@@ -124,7 +127,7 @@ export class Stage {
     if (!k) {
       const mesh = new THREE.Mesh();
       k = { mesh, c: u.c, size: u.type === 'concierge' ? 1.1 : u.trait ? 1.36 : 1.2 }; this.#skin(k, look);
-      mesh.position.copy(this.at(u.c)); mesh.rotation.y = u.side === 'hero' ? front(u.h % 2 ? -3 : 3) : 0;
+      mesh.position.copy(this.at(u.c)); k.turn = u.side === 'hero' ? 3 : 0;
       this.scene.add(mesh);
       this.units.set(u.id, k);
     }
@@ -153,7 +156,7 @@ export class Stage {
   }
   #face(k, u, C) {
     const near = C.units.filter((o) => o.side === 'foe').sort((a, b) => this.at(a.c).distanceTo(this.at(u.c)) - this.at(b.c).distanceTo(this.at(u.c)))[0];
-    if (near) { const d = this.at(near.c).sub(this.at(u.c)); k.turn = front(Math.atan2(d.x, d.z)); }
+    if (near) { const d = this.at(near.c).sub(this.at(u.c)); k.turn = Math.atan2(d.x, d.z); }
   }
 
   /** Marques au sol : { go: [cases], foe: [...], danger: [...], ... } */
@@ -165,31 +168,67 @@ export class Stage {
   // --- Cadrage ------------------------------------------------------------------------
   frame(insets) { Object.assign(this.insets, insets); this.resize(); }
   resize() {
-    const w = innerWidth, h = innerHeight, i = this.insets, c = this.camera;
     this.dpr = Math.min(devicePixelRatio || 1, 2) * this.quality;
     this.renderer.setPixelRatio(1);
-    this.renderer.setSize(Math.round(w * this.dpr), Math.round(h * this.dpr), false);
-    const vw = Math.max(120, w - i.left - i.right), vh = Math.max(120, h - i.top - i.bottom);
-    c.aspect = w / h;
-    const home = this.mode === 'home', pitch = home ? 0.3 : w / h < 0.8 ? 1.02 : 0.86;
-    // On s'approche jusqu'à ce que les coins du décor touchent les bords de la zone libre.
-    const X = home ? 2.35 : this.w / 2 + 0.1, Z = home ? 1.3 : this.h / 2 + 0.1, pts = [[-X, 0, Z], [X, 0, Z], [-X, home ? 1.5 : 1, -Z], [X, home ? 1.5 : 1, -Z]].map((p) => new THREE.Vector3(...p)), p = new THREE.Vector3();
-    c.clearViewOffset();
-    let lo = 4, hi = 60, mid = 0, look = new THREE.Vector3();
-    for (let n = 0; n < 26; n++) {
+    this.renderer.setSize(Math.round(innerWidth * this.dpr), Math.round(innerHeight * this.dpr), false);
+    this.#aim();
+  }
+  /** Angle de départ : sur un écran large, un plateau tout en longueur se regarde de côté. */
+  get #rest() { const wide = innerWidth / innerHeight > 1.05; return { yaw: wide && this.h > this.w ? Math.PI / 2 - 0.05 : 0, tilt: wide ? 0.76 : 1 }; }
+  /** Cadre le plateau dans la zone libre, puis applique l'angle et le zoom du joueur. */
+  #aim() {
+    const w = innerWidth, h = innerHeight, i = this.insets, c = this.camera, v = this.view, home = this.mode === 'home', rest = this.#rest;
+    const yaw = this.yaw = home ? 0 : rest.yaw + v.yaw, pitch = home ? 0.3 : Math.min(1.35, Math.max(0.42, rest.tilt + v.tilt));
+    const vw = Math.max(120, w - i.left - i.right), vh = Math.max(120, h - i.top - i.bottom), dir = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
+    c.aspect = w / h; c.clearViewOffset();
+    // On s'approche jusqu'à ce que les coins du décor, et les têtes du fond, touchent les bords de la zone libre.
+    const X = home ? 2.35 : this.w / 2 + 0.1, Z = home ? 1.3 : this.h / 2 + 0.1, pts = [[-X, Z], [X, Z], [-X, -Z], [X, -Z]].map(([x, z]) => new THREE.Vector3(x, 0, z)), p = new THREE.Vector3(), look = new THREE.Vector3();
+    for (const q of pts.slice()) if (q.dot(dir) < 0) pts.push(q.clone().setY(home ? 1.5 : 1));
+    const place = (d) => { c.position.copy(look).addScaledVector(dir, Math.cos(pitch) * d); c.position.y += Math.sin(pitch) * d; c.lookAt(look); c.updateMatrixWorld(); };
+    c.updateProjectionMatrix();
+    let lo = 4, hi = 60, mid = 0;
+    for (let n = 0; n < 20; n++) {
       const d = (lo + hi) / 2;
       let box;
       for (let m = 0; m < 3; m++) { // recentre verticalement, puis mesure
-        look.set(0, home ? 0.5 : 0, mid); c.position.set(0, look.y + Math.sin(pitch) * d, look.z + Math.cos(pitch) * d); c.lookAt(look); c.updateMatrixWorld(); c.updateProjectionMatrix();
+        look.copy(dir).multiplyScalar(mid).setY(home ? 0.5 : 0); place(d);
         box = [9, -9, 9, -9];
         for (const q of pts) { p.copy(q).project(c); box = [Math.min(box[0], p.x), Math.max(box[1], p.x), Math.min(box[2], p.y), Math.max(box[3], p.y)]; }
         if (!home) mid -= ((box[2] + box[3]) / 2) * d * 0.24 / Math.sin(pitch);
       }
       if (box[1] - box[0] > (2 * vw) / w || box[3] - box[2] > (2 * vh) / h) lo = d; else hi = d;
     }
+    look.copy(dir).multiplyScalar(mid).setY(home ? 0.5 : 0); this.base = look.clone();
+    if (!home) look.add(v.pan);
+    place(home ? hi : hi / v.zoom);
     this.lookAt = look;
     c.setViewOffset(w, h, (i.right - i.left) / 2, (i.bottom - i.top) / 2, w, h);
     this.eye = c.position.clone();
+  }
+
+  // --- Caméra du joueur ------------------------------------------------------------------
+  /** Point du sol sous un point de l'écran. */
+  #ground(x, y) { this.ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera); return this.ray.ray.intersectPlane(this.floor, new THREE.Vector3()); }
+  #pan(v) { const g = this.goal; g.pan.copy(v).setY(0).clampLength(0, (g.zoom - 1) * 3.2); }
+  /** Tourne et incline, en radians. `now` : suit le doigt, sans glissement. */
+  turn(yaw, tilt = 0, now = false) {
+    const g = this.goal, r = this.#rest.tilt;
+    g.yaw += yaw; g.tilt = Math.min(1.35 - r, Math.max(0.42 - r, g.tilt + tilt));
+    if (now || calm.matches) { this.view.yaw = g.yaw; this.view.tilt = g.tilt; this.#aim(); }
+  }
+  /** Zoome en gardant sous le pointeur le point qui s'y trouve. */
+  zoom(f, x = innerWidth / 2, y = innerHeight / 2) {
+    const g = this.goal, was = g.zoom, at = this.#ground(x, y); g.zoom = Math.min(2.6, Math.max(1, was * f));
+    if (at) this.#pan(this.base.clone().add(g.pan).sub(at).multiplyScalar(was / g.zoom).add(at).sub(this.base));
+  }
+  slide(x0, y0, x1, y1) { const a = this.#ground(x0, y0), b = this.#ground(x1, y1); if (a && b) { this.#pan(this.goal.pan.clone().add(a).sub(b)); this.view.pan.copy(this.goal.pan); this.#aim(); } }
+  recenter() { const g = this.goal; this.view.yaw = Math.atan2(Math.sin(this.view.yaw), Math.cos(this.view.yaw)); g.yaw = g.tilt = 0; g.zoom = 1; g.pan.set(0, 0, 0); }
+  #glide(dt) {
+    const v = this.view, g = this.goal, off = Math.abs(g.yaw - v.yaw) + Math.abs(g.tilt - v.tilt) + Math.abs(g.zoom - v.zoom) + g.pan.distanceTo(v.pan);
+    if (this.mode !== 'board' || !off) return;
+    const k = calm.matches || off < 0.002 ? 1 : 1 - Math.exp(-dt / 90);
+    v.yaw += (g.yaw - v.yaw) * k; v.tilt += (g.tilt - v.tilt) * k; v.zoom += (g.zoom - v.zoom) * k; v.pan.lerp(g.pan, k);
+    this.#aim();
   }
   /** Position à l'écran d'un point au-dessus d'une case ou d'une unité. */
   project(c, y = 0) { const p = (typeof c === 'number' ? this.at(c) : this.units.get(c)?.mesh.position.clone().setY(0) ?? new THREE.Vector3()); p.y = y; p.project(this.camera); return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight }; }
@@ -214,14 +253,14 @@ export class Stage {
     switch (e.t) {
       case 'move': {
         if (!k) return;
-        for (const c of e.path) { const a = k.mesh.position.clone(), b = this.at(c); if (!e.forced) k.turn = front(Math.atan2(b.x - a.x, b.z - a.z)); await this.#tween(e.forced ? 90 : 125, (t) => { k.mesh.position.lerpVectors(a, b, smooth(t)); k.mesh.position.y = e.forced ? 0 : Math.sin(t * Math.PI) * 0.12; }); }
+        for (const c of e.path) { const a = k.mesh.position.clone(), b = this.at(c); if (!e.forced) k.turn = Math.atan2(b.x - a.x, b.z - a.z); await this.#tween(e.forced ? 90 : 125, (t) => { k.mesh.position.lerpVectors(a, b, smooth(t)); k.mesh.position.y = e.forced ? 0 : Math.sin(t * Math.PI) * 0.12; }); }
         k.c = e.path.at(-1);
         return;
       }
       case 'strike': {
         const o = this.units.get(e.to);
         if (!k || !o) return;
-        const a = k.mesh.position.clone(), d = o.mesh.position.clone().sub(a); k.turn = front(Math.atan2(d.x, d.z)); d.normalize().multiplyScalar(e.act === 'shoot' ? -0.18 : 0.42);
+        const a = k.mesh.position.clone(), d = o.mesh.position.clone().sub(a); k.turn = Math.atan2(d.x, d.z); d.normalize().multiplyScalar(e.act === 'shoot' ? -0.18 : 0.42);
         await this.#tween(230, (t) => k.mesh.position.copy(a).addScaledVector(d, t < 0.6 ? -0.35 * smooth(t / 0.6) : -0.35 + 1.35 * ((t - 0.6) / 0.4)));
         this.#tween(200, (t) => k.mesh.position.copy(a).addScaledVector(d, 1 - smooth(t)));
         return;
@@ -229,7 +268,7 @@ export class Stage {
       case 'slam': this.shake = 0.5; this.mark({ danger: e.cells }); return wait(260 * this.pace);
       case 'play': {
         const t = typeof e.to === 'string' ? this.units.get(e.to) : null;
-        if (k && t && t !== k) { const a = k.mesh.position.clone(), d = t.mesh.position.clone().sub(a); k.turn = front(Math.atan2(d.x, d.z)); d.normalize().multiplyScalar(0.25); await this.#tween(120, (q) => k.mesh.position.copy(a).addScaledVector(d, smooth(q))); this.#tween(160, (q) => k.mesh.position.copy(a).addScaledVector(d, 1 - smooth(q))); }
+        if (k && t && t !== k) { const a = k.mesh.position.clone(), d = t.mesh.position.clone().sub(a); k.turn = Math.atan2(d.x, d.z); d.normalize().multiplyScalar(0.25); await this.#tween(120, (q) => k.mesh.position.copy(a).addScaledVector(d, smooth(q))); this.#tween(160, (q) => k.mesh.position.copy(a).addScaledVector(d, 1 - smooth(q))); }
         return;
       }
       case 'hit': {
@@ -257,17 +296,21 @@ export class Stage {
     this.slow = document.visibilityState === 'visible' && dt > 34 ? this.slow + 1 : Math.max(0, this.slow - 2);
     if (this.slow > 70 && this.quality > 0.65) { this.quality *= 0.8; this.slow = 0; this.resize(); }
     for (const t of this.tweens) { t.t += dt; const p = Math.min(1, t.t / t.ms); t.fn(p); if (p === 1) { this.tweens.delete(t); t.done(); } }
+    this.#glide(dt);
     const s = now / 1000; shared.uTime.value = s;
+    for (const k of this.blocks) if (k.flat) k.mesh.rotation.y = this.yaw;
+    for (const m of this.props.values()) if (m.userData.flat) m.rotation.y = this.yaw;
     for (const k of this.units.values()) {
+      if (k.flat && k.down) k.mesh.rotation.y = this.yaw;
       if (k.turn === undefined || k.down) continue;
       if (k.flat) { // un dessin se retourne comme une carte
-        const to = Math.sin(k.turn) < -0.2 ? -1 : 1; k.side = (k.side ?? to) + (to - (k.side ?? to)) * Math.min(1, dt / 80);
-        k.mesh.rotation.y = 0; k.mesh.scale.x = k.size * (Math.abs(k.side) < 0.06 ? 0.06 : k.side); continue;
+        const to = Math.sin(k.turn - this.yaw) < -0.2 ? -1 : 1; k.side = (k.side ?? to) + (to - (k.side ?? to)) * Math.min(1, dt / 80);
+        k.mesh.rotation.y = this.yaw; k.mesh.scale.x = k.size * (Math.abs(k.side) < 0.06 ? 0.06 : k.side); continue;
       }
-      let d = k.turn - k.mesh.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); k.mesh.rotation.y += d * Math.min(1, dt / 110);
+      let d = front(k.turn, this.yaw) - k.mesh.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); k.mesh.rotation.y += d * Math.min(1, dt / 110);
     }
     if (this.mode === 'board') {
-      const k = this.units.get(this.lampOn), p = k ? k.mesh.position.clone().add(new THREE.Vector3(Math.cos(k.mesh.rotation.y) * -0.38, 0.5, k.flat ? 0.5 : 0.18)) : this.at(this.lampAt ?? 0);
+      const k = this.units.get(this.lampOn), p = k ? k.mesh.position.clone().add(new THREE.Vector3(-0.38, 0.5, k.flat ? 0.5 : 0.18).applyAxisAngle(this.scene.up, this.yaw)) : this.at(this.lampAt ?? 0);
       this.lampMesh.position.lerp(p, Math.min(1, dt / 90));
     }
     this.flicker += (1 - this.flicker) * Math.min(1, dt / 260);

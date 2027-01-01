@@ -187,7 +187,7 @@ function combat() {
   stage.arena(C, `c${C.id}`); stage.sync(C); ambience(g.light / 10, C.kind === 'boss' ? 'concierge' : 'combat');
   const title = { fight: 'Combat', elite: 'Salle maudite', boss: 'La Concierge', ascent: 'La Remontée' }[C.kind];
   const limit = C.kind === 'ascent' ? `Sortez avant la fin de la manche ${C.limit}` : C.round >= C.limit ? 'L’obscurité mord' : C.round >= 7 && C.kind !== 'boss' ? 'Le bruit attire le donjon' : '';
-  app.innerHTML = `${topbar(`<b>${title}</b><span>Manche ${C.round}${limit ? ` · ${limit}` : ''}${C.reinforce ? ' · renforts à la manche 2' : ''}</span>`)}${party()}<aside id="info"></aside><section class="table">${table(C)}</section>`;
+  app.innerHTML = `${topbar(`<b>${title}</b><span>Manche ${C.round}${limit ? ` · ${limit}` : ''}${C.reinforce ? ' · renforts à la manche 2' : ''}</span>`)}${party()}<div class="cam" role="group" aria-label="Caméra"><button data-do="left" title="Tourner à gauche (←)" aria-label="Tourner à gauche">${icon('turnl')}</button><button data-do="recenter" title="Vue de départ (R)" aria-label="Vue de départ">${icon('target')}</button><button data-do="right" title="Tourner à droite (→)" aria-label="Tourner à droite">${icon('turnr')}</button></div><aside id="info"></aside><section class="table">${table(C)}</section>`;
   tagsFor(C); marks(); frame();
 }
 function table(C) {
@@ -247,7 +247,7 @@ function tagsFor(C) {
 }
 stage.onFrame = () => {
   const set = [];
-  for (const t of tags.children) if (t.dataset.foot) { t.hidden = !stage.units.has(t.dataset.foot); const p = stage.project(t.dataset.foot, 0); t.w ??= t.offsetWidth; t.h ??= t.offsetHeight; p.y += innerHeight * 0.012; t.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,0)`; if (!t.hidden) set.push({ x: p.x, y: p.y + t.h, w: t.w, h: t.h }); }
+  for (const t of tags.children) if (t.dataset.foot) { t.hidden = !stage.units.has(t.dataset.foot); const p = stage.project(t.dataset.foot, 0); t.w ??= t.offsetWidth; t.h ??= t.offsetHeight; p.y -= t.h * 0.3; t.style.transform = `translate(${p.x}px,${p.y}px) translate(-50%,0)`; if (!t.hidden) set.push({ x: p.x, y: p.y + t.h, w: t.w, h: t.h }); }
   const l = [...tags.children].filter((t) => t.dataset.tag).map((t) => ({ t, w: (t.w ??= t.offsetWidth), h: (t.h ??= t.offsetHeight), ...stage.project(t.dataset.tag, stage.height(t.dataset.tag) + 0.08) })).sort((a, b) => b.y - a.y);
   for (const k of l) { // de l'avant vers le fond : une étiquette qui en couvre une autre monte d'un cran
     for (let n = 0; n < 2; n++) for (const o of set) if (Math.abs(o.x - k.x) < (o.w + k.w) / 2 && k.y > o.y - o.h - 1 && k.y - k.h < o.y) k.y = o.y - o.h - 2;
@@ -396,7 +396,7 @@ function render() {
 }
 function frame() {
   const w = innerWidth, h = innerHeight, b = (s) => $(s, app)?.getBoundingClientRect(), c = document.body.className;
-  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; stage.frame({ top: (tall ? p.bottom : b('.hud').bottom) + 26, bottom: h - t.top + 4, left: tall ? 0 : p.right, right: tall ? 0 : Math.min(p.right, 120) }); } else if (c === 'camp') stage.frame(w < 900 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
+  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; stage.frame({ top: (tall ? p.bottom : b('.hud').bottom) + (tall ? 26 : 12), bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right, right: tall ? 0 : Math.min(p.right, 120) }); } else if (c === 'camp') stage.frame(w < 900 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
   else if (c === 'home') stage.frame(w < 900 ? { top: 0, bottom: h * 0.62, left: 0, right: 0 } : { top: 40, bottom: 40, left: w * 0.4, right: 0 });
   else stage.frame({ top: 0, bottom: 0, left: 0, right: 0 });
 }
@@ -421,6 +421,7 @@ const DO = {
   pause: () => { location.hash = ''; location.reload(); },
   quit: () => { book.open && book.close(); net.leave(); M = null; queue.length = scenes.length = 0; history.replaceState(null, '', location.pathname); home(); },
   again: () => net.send({ t: 'lobby' }),
+  left: () => stage.turn(-Math.PI / 4), right: () => stage.turn(Math.PI / 4), recenter: () => stage.recenter(),
   next: () => { scenes.shift(); over.dataset.now = ''; scene(); },
   go: () => { act({ t: 'go', room: roomPick }); roomPick = null; }, peek: () => act({ t: 'peek', room: roomPick }), climb: () => act({ t: 'climb' }),
   ready: () => { act({ t: 'ready', h: cur, keep: keep[cur] ?? null }); sel = null; }, unready: () => act({ t: 'ready', h: cur, v: false }),
@@ -470,15 +471,32 @@ document.addEventListener('click', (ev) => {
 });
 function showHero(i) { const h = G().heroes[i]; openBook(`<h2>${esc(h.name)}</h2><p><b>${HEROES[h.cls].power}.</b> ${esc(HEROES[h.cls].powerText)}</p>${h.relics.map((r) => `<p>${icon(RELIC_ICON[r])} <b>${RELICS[r].name}.</b> ${relicText(r, h.cls)}</p>`).join('')}${h.deck ? `<h3>${h.deck.length} cartes</h3>${deckHtml(h.deck)}` : `<p>${h.size} cartes dans son deck.</p>`}`); }
 document.addEventListener('input', (ev) => { if (ev.target.dataset.vol) { setVolume(ev.target.dataset.vol, +ev.target.value); if (ev.target.dataset.vol === 'fx') sound('card'); } });
-$('#stage').addEventListener('click', (ev) => clickBoard(ev.clientX, ev.clientY));
+// Caméra : glisser pour tourner, molette ou deux doigts pour zoomer. Un vrai glissement n'est jamais un clic.
+const touches = new Map(); let dragged = false;
+$('#stage').addEventListener('pointerdown', (ev) => { if (!touches.size) dragged = false; touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, x0: ev.clientX, y0: ev.clientY }); });
+addEventListener('pointermove', (ev) => {
+  const t = touches.get(ev.pointerId);
+  if (!t || !G()?.combat) return;
+  const was = [...touches.values()].map((q) => ({ ...q })), px = t.x, py = t.y;
+  if (!dragged && touches.size === 1 && Math.hypot(ev.clientX - t.x0, ev.clientY - t.y0) < 9) return;
+  if (!dragged) { dragged = true; $('#info')?.classList.remove('on'); }
+  t.x = ev.clientX; t.y = ev.clientY;
+  if (touches.size === 1) return stage.turn((px - t.x) * 0.006, (t.y - py) * 0.004, true);
+  const [a, b] = was, [c, d] = [...touches.values()], mid = (u, v) => [(u.x + v.x) / 2, (u.y + v.y) / 2], ang = (u, v) => Math.atan2(v.y - u.y, v.x - u.x), da = ang(c, d) - ang(a, b);
+  stage.zoom(Math.hypot(c.x - d.x, c.y - d.y) / Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), ...mid(c, d)); stage.slide(...mid(a, b), ...mid(c, d)); stage.turn(Math.atan2(Math.sin(da), Math.cos(da)), 0, true);
+});
+for (const e of ['pointerup', 'pointercancel']) addEventListener(e, (ev) => touches.delete(ev.pointerId));
+$('#stage').addEventListener('wheel', (ev) => { if (G()?.combat) { ev.preventDefault(); stage.zoom(Math.exp(-Math.max(-120, Math.min(120, ev.deltaY)) * 0.0016), ev.clientX, ev.clientY); } }, { passive: false });
+$('#stage').addEventListener('click', (ev) => { if (!dragged) clickBoard(ev.clientX, ev.clientY); });
 $('#stage').addEventListener('pointermove', (ev) => {
-  if (ev.pointerType !== 'mouse' || !G()?.combat || busy) return;
+  if (ev.pointerType !== 'mouse' || !G()?.combat || busy || touches.size) return;
   const p = stage.pick(ev.clientX, ev.clientY), C = G().combat, u = p && ((p.units[0] && unit(C, p.units[0])) || C.units.find((x) => x.c === p.cell && !x.out));
   if (u) inspect(u.id); else $('#info')?.classList.remove('on');
 });
 addEventListener('keydown', (ev) => {
   if (!G()?.combat || book.open || scenes.length || ev.target.matches('input')) return;
-  if (/^[1-9]$/.test(ev.key)) pickCard(+ev.key - 1);
+  if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.preventDefault(); stage.turn(ev.key === 'ArrowLeft' ? -Math.PI / 4 : Math.PI / 4); } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); stage.turn(0, ev.key === 'ArrowUp' ? 0.15 : -0.15); } else if (ev.key === 'r') stage.recenter();
+  else if (/^[1-9]$/.test(ev.key)) pickCard(+ev.key - 1);
   else if (ev.key === 'Escape') { sel = null; render(); } else if (sel && ev.key === 'm') $('[data-mode=step]:not([disabled])')?.click(); else if (sel && ev.key === 'e') $('[data-mode=boost]:not([disabled])')?.click();
 });
 for (const c of Object.keys(HEROES)) new Image().src = `art/h-${c}.webp`; // prêts avant le premier écran de jeu
