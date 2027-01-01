@@ -331,7 +331,7 @@ test('escalier : avis visibles, seul le Porteur décide, on descend une fois pui
   S = perform(S, 0, { t: 'descend' }).state;
   assert.equal(S.depth, 2); assert.equal(S.phase, 'map'); assert.deepEqual(S.floors, [top]); assert.ok(S.heroes[0].hp > 5); assert.equal(viewFor(S, 1).depth, 2);
   S.phase = 'climb'; S.step = { down: false, wishes: [null, null] }; assert.throws(() => perform(S, 0, { t: 'descend' }));
-  const out = () => { for (const h of [0, 1]) { const u = unit(S.combat, `h${h}`); u.c = S.combat.exit.find((c) => !S.combat.units.some((o) => o !== u && !o.out && o.c === c)) ?? S.combat.exit[0]; S = perform(S, h, { t: 'exit', h }).state; } };
+  const out = () => { const g = S.combat.gate; assert.throws(() => perform(S, 0, { t: 'exit', h: 0 }), /herse/); g.done = g.need; for (const h of [0, 1]) { const u = unit(S.combat, `h${h}`); u.c = S.combat.exit.find((c) => !S.combat.units.some((o) => o !== u && !o.out && o.c === c)) ?? S.combat.exit[0]; S = perform(S, h, { t: 'exit', h }).state; } };
   S = perform(S, 0, { t: 'climb' }).state; assert.equal(S.combat.kind, 'ascent'); out();
   assert.equal(S.phase, 'climb'); assert.equal(S.depth, 1); assert.equal(S.step.down, false, 'on ne redescend pas'); assert.deepEqual(S.floor, top);
   S = perform(S, S.heroes[S.bearer].seat, { t: 'climb' }).state; out(); assert.equal(S.phase, 'end'); assert.ok(S.ended.won); assert.equal(S.ended.depth, 2);
@@ -381,4 +381,22 @@ test('automate : il contourne un mur pour sortir, au lieu d’attendre derrière
   begin(S, [], { kind: 'ascent', foes: [], plan: 0 }); const C = S.combat; C.walls = [23, 24, 25]; C.exit = [2, 3, 4]; C.traps = []; unit(C, 'h0').c = 31; unit(C, 'h1').c = 30;
   let T = S, n = 0; while (T.combat && T.combat.round <= 4 && n++ < 200) { let a, s = -1; while (!a && ++s < 2) a = botMove(T, s); T = perform(T, s, a).state; }
   assert.equal(T.combat, null); assert.ok(T.ended.won);
+});
+
+test('Remontée : sacrifier sa main ne suffit plus, la herse prend un cran par héros et par manche', () => {
+  let S = createExpedition(team('aldric', 'seraphine'), 1); S.phase = 'combat'; S.floor.rooms.find((r) => r.type === 'combat').done = true;
+  begin(S, [], { kind: 'ascent', foes: [], plan: 0 }); const C = S.combat; assert.deepEqual(C.gate, { done: 0, need: 6 }); C.exit = [2, 3, 4]; unit(C, 'h0').c = 2; unit(C, 'h1').c = 11;
+  for (const h of [0, 1]) { S = perform(S, h, { t: 'gate', h }).state; assert.equal(unit(S.combat, `h${h}`).pa, 2); assert.throws(() => perform(S, h, { t: 'gate', h }), /cran/); }
+  assert.throws(() => perform(S, 0, { t: 'exit', h: 0 }), /herse/); S = perform(S, 0, { t: 'ready', h: 0 }).state; S = perform(S, 1, { t: 'ready', h: 1 }).state;
+  assert.equal(S.combat.round, 2); assert.equal(foesOf(S.combat).length, 1, 'un renfort arrive'); S = perform(S, 0, { t: 'gate', h: 0 }).state; assert.equal(S.combat.gate.done, 3);
+  S.combat.gate.done = 6; S = perform(S, 0, { t: 'exit', h: 0 }).state; assert.ok(unit(S.combat, 'h0').out);
+  const old = createExpedition(team('aldric', 'seraphine'), 1); old.phase = 'combat'; begin(old, [], { kind: 'ascent', foes: [], plan: 0 }); delete old.combat.gate; unit(old.combat, 'h0').c = old.combat.exit[0]; assert.ok(perform(old, 0, { t: 'exit', h: 0 }).state, 'une partie d’avant la herse continue');
+});
+
+test('Le Chœur : le crescendo monte après chaque chant, retombe quand on en brise un, et deux voix chantent ensemble', () => {
+  let S = fight(below(createExpedition(team('aldric', 'nyra'), 6)), ['basse', 'tenor', 'soprano'], 'boss');
+  const turn = () => { for (const h of [0, 1]) { Object.assign(unit(S.combat, `h${h}`), { hp: 60, max: 60, down: false }); } for (const h of [0, 1]) S = perform(S, h, { t: 'ready', h }).state; };
+  turn(); assert.equal(S.combat.cresc, 1); turn(); turn(); turn(); assert.equal(S.combat.cresc, 3, 'plafond');
+  const u = foesOf(S.combat).find((x) => x.intent.act === 'song'); u.c = unit(S.combat, 'h0').c - 7; u.hp = 30; u.intent.took = u.intent.need - 1; give(S, 0, 'frapper'); S = perform(S, 0, { t: 'card', h: 0, i: 0, to: u.id, boost: false }).state; assert.equal(S.combat.cresc, 0);
+  S.combat.units.splice(S.combat.units.findIndex((x) => x.id === u.id), 1); turn(); assert.equal(S.combat.sung, 2); assert.equal(foesOf(S.combat).filter((x) => x.intent.act === 'song').length, 2, 'un chant chacun');
 });

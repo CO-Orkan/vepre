@@ -35,6 +35,6 @@ function combatView(S, C, mine) {
     const p = plan(S, u);
     return { ...pub, dark: !see, intent: { ...(intent.songs ? { songs: intent.songs, need: intent.need, took: intent.took } : {}), act: u.stun ? 'none' : intent.act, dmg: p.dmg, hit: p.hit ?? null, aim: p.hit ?? p.aim ?? null, path: p.path } };
   });
-  return { id: C.id, dim: C.dim, glow: C.glow, bright: C.bright, w: C.w, h: C.h, kind: C.kind, round: C.round, limit: C.limit, walls: C.walls, lamps: C.lamps ?? [], score: C.score?.slice(0, 4) ?? null, sung: C.sung, threat: threats(S), exit: C.exit, candles: C.candles, traps: C.traps, clouds: C.clouds, lantern: C.lantern, doors: C.doors, slam: C.slam, rage: !!C.rage,
+  return { id: C.id, dim: C.dim, glow: C.glow, bright: C.bright, w: C.w, h: C.h, kind: C.kind, round: C.round, limit: C.limit, walls: C.walls, lamps: C.lamps ?? [], score: C.score?.slice(0, 4) ?? null, sung: C.sung, cresc: C.cresc ?? 0, gate: C.gate ?? null, threat: threats(S), exit: C.exit, candles: C.candles, traps: C.traps, clouds: C.clouds, lantern: C.lantern, doors: C.doors, slam: C.slam, rage: !!C.rage,
     radius: radius(S), black: C.black, lit: Array.from({ length: C.w * C.h }, (_, c) => lit(S, c)), passed: C.passed === C.round, reinforce: C.reinforce, last: C.last, wall: C.wall, units, left: foesOf(C).length };
 }

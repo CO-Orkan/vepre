@@ -1,6 +1,6 @@
 // Automate : remplace un joueur absent, et joue des milliers de parties pour régler le jeu.
 // En combat, il essaie chaque coup sur une copie, laisse les ennemis répondre, et garde le meilleur résultat.
-import { act, canPlay, destinations, dist, foesOf, foesTurn, standing, steps, targets, unit, walkMap } from './combat.js';
+import { act, atGate, canPlay, destinations, dist, foesOf, foesTurn, opened, standing, steps, targets, unit, walkMap } from './combat.js';
 import { card } from './cards.js';
 import { EVENTS, FOES, RELICS } from './content.js';
 import { doorsOf, room } from './floor.js';
@@ -22,7 +22,8 @@ function score(S, careless) {
   if (C.over === 'won') v += 60;
   v += S.light * 2.6 - S.shadow * 0.4;
   const foes = foesOf(C), climb = C.kind === 'ascent';
-  for (const f of foes) { const F = FOES[f.type]; v -= climb ? 0.3 * f.hp : ((f.type === 'ossuaire' ? 34 : 0) + f.hp * (F.boss ? 1.4 : 1) + 4 + F.dmg + (f.fed ? 3 : 0)) * (0.9 + C.round * 0.15); v += Math.min(f.fire, 4) * 0.8 + (f.rift ? 1 : 0) + f.mark * 1.5 + Math.min(f.hp, C.clouds.reduce((s, k) => s + (dist(C, k.c, f.c) <= 1 ? k.n * k.left : 0), 0)) * 0.6; }
+  for (const f of foes) { const F = FOES[f.type]; v -= climb ? (opened(C) ? 0.3 : 0.8) * f.hp : ((f.type === 'ossuaire' ? 34 : 0) + f.hp * (F.boss ? 1.4 : 1) + 4 + F.dmg + (f.fed ? 3 : 0)) * (0.9 + C.round * 0.15); v += Math.min(f.fire, 4) * 0.8 + (f.rift ? 1 : 0) + f.mark * 1.5 + Math.min(f.hp, C.clouds.reduce((s, k) => s + (dist(C, k.c, f.c) <= 1 ? k.n * k.left : 0), 0)) * 0.6; }
+  if (C.gate) v += 16 * Math.min(C.gate.done, C.gate.need);
   v += Math.min(4, C.traps.length) * 2.5;
   for (const u of C.units) {
     if (u.side !== 'hero') continue;
@@ -59,7 +60,8 @@ function options(S, me) {
   if (!me.down) {
     if (!C.lantern.on && me.pa > 0 && dist(C, C.lantern.at, me.c) <= 1) out.push({ t: 'grab' });
     for (const u of C.units) if (u.down && !u.out && dist(C, u.c, me.c) <= 1 && me.pa >= (S.light ? 1 : 2)) out.push({ t: 'lift', to: u.id });
-    if (C.kind === 'ascent' && C.exit.includes(me.c)) out.push({ t: 'exit' });
+    if (C.gate && !opened(C) && me.pa > 0 && me.heaved !== C.round && atGate(C, me)) out.push({ t: 'gate' });
+    if (C.kind === 'ascent' && opened(C) && C.exit.includes(me.c)) out.push({ t: 'exit' });
   }
   return out;
 }

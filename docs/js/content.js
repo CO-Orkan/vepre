@@ -139,10 +139,10 @@ export const CHOIR_PLAN = ['..B.S..', '...T...', '.......', '.#...#.', 'L.....L'
 
 /** Ce qui change d'un étage à l'autre. `pool` : ennemis ordinaires, un nom répété sort plus souvent. */
 export const FLOORS = {
-  1: { name: 'Les Faubourgs renversés', plans: PLANS, bossPlan: BOSS_PLAN, boss: ['concierge'], bossName: 'La Concierge', pool: ['rampant', 'rampant', 'veilleur', 'mouchette', 'arbaletrier', 'portebraise'], elite: ['veilleur', 'rampant', 'arbaletrier'], filler: 'rampant',
+  1: { name: 'Les Faubourgs renversés', plans: PLANS, bossPlan: BOSS_PLAN, boss: ['concierge'], bossName: 'La Concierge', pool: ['rampant', 'rampant', 'veilleur', 'mouchette', 'arbaletrier', 'portebraise'], elite: ['veilleur', 'rampant', 'arbaletrier'], chase: ['rampant', 'rampant', 'veilleur'], filler: 'rampant',
     events: ['puits', 'table', 'morts'], lair: 'Loge de la Concierge', lairSign: 'cliquetis de clés', lairHint: 'La Concierge garde la sortie de l’étage.',
     tale: 'Elle avance pliée en deux, un trousseau de clés gros comme une tête à la ceinture. Elle ferme la porte derrière vous et donne deux tours. « Personne ne sort après l’heure. »' },
-  2: { name: 'La Nef inverse', plans: NAVES, bossPlan: CHOIR_PLAN, boss: ['basse', 'tenor', 'soprano'], bossName: 'Le Chœur', pool: ['penitent', 'penitent', 'choriste', 'reliquaire', 'reliquaire', 'bedeau', 'ossuaire', 'mouchette', 'portebraise'], elite: ['penitent', 'bedeau', 'ossuaire'], filler: 'penitent',
+  2: { name: 'La Nef inverse', plans: NAVES, bossPlan: CHOIR_PLAN, boss: ['basse', 'tenor', 'soprano'], bossName: 'Le Chœur', pool: ['penitent', 'penitent', 'choriste', 'reliquaire', 'reliquaire', 'bedeau', 'ossuaire', 'mouchette', 'portebraise'], elite: ['penitent', 'bedeau', 'ossuaire'], chase: ['penitent', 'reliquaire'], filler: 'penitent',
     events: ['confession', 'tronc', 'enfant'], lair: 'La tribune du Chœur', lairSign: 'trois voix', lairHint: 'Le Chœur chante au fond de la Nef. La sortie est derrière lui.',
     arrive: 'L’escalier débouche sous une voûte couchée au sol. Les bancs pendent au plafond, en rangs, et les lustres tombés brûlent encore. Au loin, on chante.',
     tale: 'Ils sont trois, cousus dans la même robe. La couture passe dans la peau. Ils prennent leur souffle ensemble, et la partition se tourne toute seule.' },

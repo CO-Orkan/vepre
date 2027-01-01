@@ -302,7 +302,7 @@ function onClimb(S, ev, a, mine) {
   const hunters = recruit(S, heroBudget(S.heroes.length, 'ascent', S.depth) + Math.floor(S.shadow / 2)).filter((f) => f.type !== 'portebraise');
   S.shadow = 0;
   S.floor.at = r.c; S.phase = 'combat'; S.step = null;
-  ev.push({ t: 'tale', title: 'La Remontée', text: fled.length ? 'Vous repassez par la salle que vous aviez fuie. Ils y sont encore, et d’autres les ont rejoints.' : 'Vous aviez vidé cette salle. Entre-temps, d’autres sont arrivés.' });
+  ev.push({ t: 'tale', title: 'La Remontée', text: fled.length ? 'Vous repassez par la salle que vous aviez fuie. Ils y sont encore, et d’autres les ont rejoints. Au fond, la herse est baissée.' : 'Vous aviez vidé cette salle. Entre-temps, d’autres sont arrivés. Au fond, la herse est baissée.' });
   begin(S, ev, { kind: 'ascent', foes: [...(r.foes ?? []), ...hunters], plan: r.plan, flip: r.flip });
 }
 /** Un étage plus bas. Celui qu'on quitte reste en l'état : on y repassera en remontant. */

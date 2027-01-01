@@ -430,7 +430,8 @@ Leurs grandes attaques sont annoncées une manche à l'avance, cases marquées a
   - *Le Ténor, Appel :* relève un mort, deux à quatre héros.
   - *La Soprano, Cri :* blesse chaque héros éclairé et souffle une braise. Se mettre dans le noir est donc une réponse.
 - *Phase 2, au premier mort :* les survivants reprennent ses mesures. L'ordre des morts change donc le combat.
-- *Phase 3 :* le dernier chante seul, deux mesures par manche.
+- *Dès le premier mort :* deux chants par manche.
+- *Crescendo :* chaque chant mené au bout ajoute 1 dégât aux suivants, jusqu'à 3. Briser un chant le ramène à zéro.
 - *Ce qu'il enseigne :* lire l'avenir et concentrer ses coups.
 
 **L'Allumeur (étage 3).** Celui qui a suivi le soleil jusqu'au bout. Une perche d'allumeur de réverbères, pas de visage.
@@ -459,7 +460,7 @@ Deux formats : **collectif**, tranché par le Porteur après discussion, et **di
 Après chaque gardien, le groupe vote : descendre ou remonter. Chacun montre son avis, le Porteur tranche. Descendre rend un tiers de la vie. Après l'étage 3, on remonte.
 
 - On traverse **une salle par étage descendu**, choisie parmi celles déjà visitées, **dans l'état où on l'a laissée** : ennemis fuis, pièges intacts, cierges, corps.
-- Le but est de **sortir**, pas de tuer : tous les héros debout doivent atteindre la sortie en 4 manches. Ensuite, l'obscurité inflige des dégâts croissants.
+- Le but est de **sortir**, pas de tuer : la sortie est fermée par une herse, à lever de 2 crans par héros plus 2. Un cran coûte 1 PA, un seul par héros et par manche. Des renforts arrivent par les côtés. À partir de la fin de la 6e manche, l'obscurité inflige des dégâts croissants.
 - L'ombre restante du donjon paie les poursuivants.
 - On peut porter un allié à terre, ou l'abandonner. Un abandonné devient un Précédent.
 - Chaque braise encore allumée à la surface vaut des vestiges.

@@ -63,7 +63,7 @@ async function fight(p) {
       if (m.boost) await tap('[data-mode=boost]');
       if (a.to) { await at(a.to); if (a.cell) await at(await p.evaluate((c) => window.vepre.stage.project(c, 0), m.cell)); } else await tap('[data-do=confirm]');
     }
-  } else if (m.t === 'lift') await tap(`[data-lift="${m.to}"]`); else if (m.t === 'grab') await tap('[data-do=grab]'); else if (m.t === 'exit') await tap('[data-do=exit]');
+  } else if (m.t === 'lift') await tap(`[data-lift="${m.to}"]`); else if (m.t === 'grab') await tap('[data-do=grab]'); else if (m.t === 'gate') await tap('[data-do=gate]'); else if (m.t === 'exit') await tap('[data-do=exit]');
   const ok = await p.waitForFunction((x) => { const g = window.vepre.state.game; return window.vepre.busy || !g?.combat || JSON.stringify(g.combat) !== x; }, before, { timeout: 2500 }).catch(() => null);
   if (!ok) { misses++; if (misses < 4) { say('geste sans effet', JSON.stringify(m)); await shot(p, `rate-${misses}`); } await p.keyboard.press('Escape'); if (misses % 3 === 0) await tap('[data-do=ready]').catch(() => {}); }
   return true;

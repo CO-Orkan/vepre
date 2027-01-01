@@ -52,26 +52,28 @@ Ensuite : `npm test`, puis `npm run sim` pour vérifier l'équilibre.
 
 ## Mesures du prototype
 
-Deux profils d'automate encadrent un groupe humain : l'un calcule parfaitement la réponse des ennemis, l'autre ne l'anticipe pas. Mesures refaites avec l'étage 2, après correction de l'automate : il restait parfois bloqué derrière un mur pendant la Remontée, ce qui faussait les anciens chiffres.
+Deux profils d'automate encadrent un groupe humain : l'un calcule parfaitement la réponse des ennemis, l'autre ne l'anticipe pas. Mesures refaites après le durcissement du Chœur et l'ajout de la herse. Un premier groupe réel (Aldric et Seraphine) trouvait les deux trop faciles : on sortait de la Remontée en une manche, en sacrifiant toute sa main.
 
 Part des groupes qui rentrent vivants :
 
 | Héros | S'arrête à l'étage 1, distrait | Descend à l'étage 2, distrait | Étage 1, parfait | Étage 2, parfait |
 |---|---|---|---|---|
-| 2 | 64 % (420 parties) | 38 % (300) | 90 % (150) | 86 % (110) |
-| 3 | 54 % (250) | 28 % (160) | 93 % (70) | 94 % (50) |
-| 4 | 60 % (140) | 34 % (90) | 100 % (40) | 100 % (30) |
+| 2 | 40 % (300 parties) | 15 % (300) | 88 % (100) | 79 % (100) |
+| 3 | 41 % (150) | 15 % (150) | 90 % (40) | 89 % (45) |
+| 4 | 53 % (80) | 20 % (80) | 100 % (16) | 83 % (18) |
 
 Pour refaire ces mesures : `node tools/sim.js 300 2 distrait`, avec `surface` en plus pour remonter dès l'étage 1.
 
-Lecture : descendre coûte à un groupe distrait près de la moitié de ses chances, pour des vestiges doublés. Un groupe parfait ne craint presque rien ; la marge est de 5 à 10 points selon la ligne.
+Lecture : l'étage 2 s'adresse à un groupe qui lit les intentions ennemies. Un groupe distrait y laisse le plus souvent sa peau. Les petits échantillons à trois et quatre héros ont une marge de 10 points ou plus.
 
-À surveiller : à deux héros distraits, Aldric ne ressort de l'étage 2 que dans 14 % des cas, contre 61 % pour Morrigan. L'automate n'accorde aucune valeur à la Garde, ce qui le défavorise ; avec le parfait il est à 71 %. Seules de vraies parties trancheront.
+À surveiller : à deux héros distraits, Aldric ressortait rarement de l'étage 2 (14 % avant le durcissement, contre 61 % pour Morrigan). L'automate n'accorde aucune valeur à la Garde, ce qui le défavorise ; avec le parfait il est à 71 %. Seules de vraies parties trancheront.
 
 ## Comment tient l'étage 2
 
 - `S.depth` : étage courant. `S.floors` : étages quittés, gardés en l'état pour la Remontée. `S.rising` : on remonte, on ne redescend plus. Une partie enregistrée avant l'étage 2 reçoit ces champs à sa première action.
-- **Le Chœur** : trois unités qui ne bougent pas (`mv: 0`), chacune avec sa `voice`. `C.score` est la partition, `C.sung` le nombre de chants de la manche. `threats(S)` calcule les dégâts annoncés qui ne visent pas un seul héros ; l'écran ne recalcule rien.
+- **Le Chœur** : trois unités qui ne bougent pas (`mv: 0`), chacune avec sa `voice`. `C.score` est la partition, `C.sung` le nombre de chants de la manche, `C.cresc` le crescendo en cours.
+- **La herse** : `C.gate = { done, need }` à la Remontée ; action `gate`. Une partie enregistrée avant elle n'en a pas, sa sortie reste ouverte.
+- `threats(S)` calcule les dégâts annoncés qui ne visent pas un seul héros ; l'écran ne recalcule rien.
 - **Images :** chaque figurine est dans `art/f-<id>.webp`, avec sa hauteur dans `TALL` (sans cette ligne, la figurine sculptée reste sur le plateau). `LIT` liste celles dont les flammes se voient dans le noir.
 
 ## Ajouter un héros
@@ -89,6 +91,7 @@ Une entrée dans `HEROES` (avec `res` s'il a une ressource propre), dix cartes d
 | Dégâts et vie des ennemis | Plus de dégâts, moins de vie | Combats plus courts et plus tendus |
 | Rescapé | Un héros libre au hasard, pas encore celui d'une ancienne expédition | Le Registre arrive au jalon 7 |
 | Joueur lent | Pas de sablier | À décider après de vraies parties |
+| Remontée | Une herse à lever, 6 manches au lieu de 4 | Courir suffisait |
 | Héros à terre à la Remontée | On le relève, on ne le porte pas | Une règle de moins |
 | Le Chœur | La partition montre trois chants, pas quatre ; les voix se tiennent en triangle | Lisible au téléphone ; alignées, elles se cachaient |
 | Passages secrets, marchand, version alternative des decks | Absents | Jalon 5 |

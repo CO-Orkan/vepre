@@ -2,7 +2,7 @@
 import { Net, local, savedGame } from './net.js';
 import { Stage } from './scene.js';
 import { EMOTES, SIGNS } from './room.js';
-import { canPlay, destinations, dist, boostCost, steps, targets, unit } from './combat.js';
+import { atGate, canPlay, destinations, dist, boostCost, opened, steps, targets, unit } from './combat.js';
 import { CARDS, card, fill } from './cards.js';
 import { EVENTS, FLOORS, FOES, HEROES, RELICS, SCHEMES, SONGS, TRAITS, lair, starter } from './content.js';
 import { icon, RELIC_ICON, ROOM_ICON } from './icons.js';
@@ -145,6 +145,7 @@ async function animate(e, C) {
     if (e.song === 'appel') { fx.sigil({ x: p.x, y: p.y - 30 * s }, 'bell', '#ff6079', 1.5 * s); fx.smoke(p, '#b184c2', s); }
     return wait((fx.calm.matches ? 60 : 620) * stage.pace);
   }
+  if (e.t === 'gate' && stage.mode === 'board') { sound('heave'); float(e.id, e.done < e.need ? `Herse ${e.done}/${e.need}` : 'Ouverte !', 'good'); fx.sparks(chest(e.id), '#a99c80', 10, { s: scaleOf(e.id), up: 110 }); if (e.done >= e.need) toast('La herse est levée. Sortez.'); }
   if (e.t === 'hush') { sound('choke'); const s = scaleOf(e.id), p = chest(e.id); fx.pace = stage.pace; fx.cut(p, '#fff6dc', -0.5); fx.sigil({ x: p.x, y: p.y - 30 * s }, 'wind', '#f1e7d0', 1.3 * s); fx.sparks(p, '#fffaf0', 22, { s: 1.3 * s }); float(e.id, 'Chant brisé', 'good'); return wait((fx.calm.matches ? 60 : 380) * stage.pace); }
   if (e.id && stage.mode === 'board' && stage.units.has(e.id)) {
     const s = scaleOf(e.id), p = chest(e.id);
@@ -313,14 +314,14 @@ function combat() {
   document.body.className = 'fight';
   stage.arena(C, `c${C.id}`, g.depth); stage.sync(C); ambience(g.light / 10, C.kind !== 'boss' ? (g.depth > 1 ? 'nef' : 'combat') : g.depth > 1 ? 'choeur' : 'concierge');
   const title = { fight: 'Combat', elite: 'Salle maudite', boss: FLOORS[g.depth].bossName, ascent: 'La Remontée' }[C.kind];
-  const limit = C.kind === 'ascent' ? `Sortez avant la fin de la manche ${C.limit}` : C.round >= C.limit ? 'L’obscurité blesse tout le monde' : C.round >= 7 && C.kind !== 'boss' ? 'Bruit : +1 ombre par manche' : '';
-  app.innerHTML = `${topbar(`<b>${title}</b><span>Manche ${C.round}${limit ? ` · ${limit}` : ''}${C.reinforce ? ' · renforts à la manche 2' : ''}</span>${score(C)}`)}${party()}<div class="cam" role="group" aria-label="Caméra"><button data-do="left" title="Tourner à gauche (←)" aria-label="Tourner à gauche">${icon('turnl')}</button><button data-do="recenter" title="Vue de départ (R)" aria-label="Vue de départ">${icon('target')}</button><button data-do="right" title="Tourner à droite (→)" aria-label="Tourner à droite">${icon('turnr')}</button></div><aside id="info"></aside><section class="table">${table(C)}</section>`;
+  const limit = C.kind === 'ascent' ? (C.round > C.limit ? 'L’obscurité blesse tout le monde' : opened(C) ? 'Sortie ouverte' : `Herse ${C.gate.done}/${C.gate.need}`) : C.cresc ? `Crescendo : +${C.cresc} aux chants` : C.round >= C.limit ? 'L’obscurité blesse tout le monde' : C.round >= 7 && C.kind !== 'boss' ? 'Bruit : +1 ombre par manche' : '';
+  app.innerHTML = `${topbar(`<b>${title}</b><span>Manche ${C.round}${C.kind === 'ascent' && C.round <= C.limit ? ` sur ${C.limit}` : ''}${limit ? ` · ${limit}` : ''}${C.reinforce ? ' · renforts à la manche 2' : ''}</span>${score(C)}`)}${party()}<div class="cam" role="group" aria-label="Caméra"><button data-do="left" title="Tourner à gauche (←)" aria-label="Tourner à gauche">${icon('turnl')}</button><button data-do="recenter" title="Vue de départ (R)" aria-label="Vue de départ">${icon('target')}</button><button data-do="right" title="Tourner à droite (→)" aria-label="Tourner à droite">${icon('turnr')}</button></div><aside id="info"></aside><section class="table">${table(C)}</section>`;
   tagsFor(C); marks(); frame();
 }
 /** La partition du Chœur : qui chante quoi cette manche, et la suite. */
 function score(C) {
   if (!C.score) return '';
-  const left = C.units.filter((u) => FOES[u.type]?.voice), by = (s) => left.find((u) => FOES[u.type].voice === s) ?? left[0];
+  const left = C.units.filter((u) => FOES[u.type]?.voice), by = (s) => left.find((u) => u.intent?.songs?.includes(s)) ?? left.find((u) => FOES[u.type].voice === s) ?? left[0];
   return `<ol class="score" aria-label="Partition du Chœur">${C.score.slice(0, C.sung + 2).map((s, i) => `<li class="${i < C.sung ? 'now' : ''}" title="${esc(SONGS[s].text)}">${icon(SONGS[s].icon)}<div><b>${SONGS[s].name}${i < C.sung && by(s)?.intent?.need ? ` <i class="rest" title="Dégâts à faire pour briser le chant">${by(s).intent.took}/${by(s).intent.need}</i>` : ''}</b><small>${i < C.sung ? esc(FOES[by(s)?.type]?.name ?? '') : i === C.sung ? 'ensuite' : 'puis'}</small></div></li>`).join('')}</ol>`;
 }
 /** Cartes de la main qu'on n'avait pas encore montrées : elles arrivent de la pioche. */
@@ -338,7 +339,8 @@ function table(C) {
       for (const o of near((x) => x.down)) does.push(`<button class="glow" data-lift="${o.id}">${icon('hand')}Relever ${first(nameOf(o.id))} <small>${g1(S.light)}</small></button>`);
       if (C.lantern.on === u.id && !C.passed) for (const o of near((x) => !x.down)) does.push(`<button data-pass="${o.id}">${icon('lantern')}Donner à ${first(nameOf(o.id))}</button>`);
       if (!C.lantern.on && dist(C, C.lantern.at, u.c) <= 1) does.push(`<button class="glow" data-do="grab">${icon('lantern')}Ramasser <small>1 PA</small></button>`);
-      if (C.exit.includes(u.c) && C.kind !== 'boss') does.push(`<button class="${C.kind === 'ascent' ? 'glow' : ''}" data-do="exit">${C.kind === 'ascent' ? 'Sortir !' : 'Fuir par la porte'}</button>`);
+      if (!opened(C) && atGate(C, u)) does.push(`<button class="glow" data-do="gate" ${u.heaved === C.round || u.pa < 1 ? 'disabled' : ''}>${icon('push')}${u.heaved === C.round ? 'Cran levé' : 'Lever la herse'} <small>${u.heaved === C.round ? 'un par manche' : '1 PA'}</small></button>`);
+      if (opened(C) && C.exit.includes(u.c) && C.kind !== 'boss') does.push(`<button class="${C.kind === 'ascent' ? 'glow' : ''}" data-do="exit">${C.kind === 'ascent' ? 'Sortir !' : 'Fuir par la porte'}</button>`);
     }
   }
   const fresh = freshIn(u.id, u.hand);
@@ -362,6 +364,7 @@ function table(C) {
 const g1 = (light) => (light > 0 ? '1 PA, 1 braise' : '2 PA');
 function tipFor(C, u) {
   const n = Math.floor(local.get('vp-tips') ?? 0);
+  if (C.gate) return opened(C) ? 'La herse est levée : gagne la sortie.' : atGate(C, u) ? 'Lève la herse d’un cran, puis tiens la porte.' : 'Rejoins la herse. Il faut la lever pour sortir.';
   if (!C.round || n > 3) return u.relay && u.hand.some((r) => card(r).relay) ? 'Relais actif : un allié vient de jouer.' : '';
   return [
     'Choisis une carte, puis sa cible. Une carte sacrifiée fait marcher de 2 cases.',
@@ -494,7 +497,7 @@ function camp() {
 }
 function climb() {
   const g = G(), s = g.step, mine = ours(g.bearer), name = esc(first(g.heroes[g.bearer].name)), deep = g.depth > 1, more = g.shadow > 1 ? ` Le donjon dépense ses ${g.shadow} ombres pour vous envoyer plus d’ennemis.` : '';
-  const way = `Vous retraversez une salle déjà vue. Atteignez la sortie en 4 manches : après, l’obscurité blesse tout le monde.${more}`;
+  const way = `Vous retraversez une salle déjà vue. Une herse ferme la sortie : chaque héros peut la lever d’un cran par manche, pour 1 PA. D’autres ennemis arriveront pendant ce temps. À la fin de la 6e manche, l’obscurité blesse tout le monde.${more}`;
   if (s.down) {
     const me = mine ? undefined : own()[0], wish = s.wishes, go = (k) => (mine ? `data-do="${k}"` : `data-wish="${k}" data-h="${me}" aria-pressed="${wish[me] === k}"`);
     return panel('<b>L’escalier</b>', `${lead('x-escalier', '<h2>Plus bas, ou dehors ?</h2><p class="tale">La Concierge est morte. Derrière sa loge, l’escalier continue dans les deux sens. D’en bas monte une odeur de cire, et des voix.</p>')}<p>${mine ? `Tu portes la lanterne, tu décides.${g.solo ? '' : ' Les portraits montrent ce que les autres préfèrent.'}` : `${name} porte la lanterne et décide. Touche le choix que tu préfères : ton portrait s’y affichera pour tout le monde.`}</p>
@@ -558,7 +561,7 @@ function placeEffects() {
 function frame() {
   placeEffects();
   const w = innerWidth, h = innerHeight, b = (s) => $(s, app)?.getBoundingClientRect(), c = document.body.className;
-  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; const roomy = w >= 1200; stage.frame({ head: tall ? ($('.score', app) ? 2.5 : 1.6) : 1, top: tall ? p.bottom + ($('.score', app) ? 92 : 32) : roomy || $('.score', app) ? b('.where').bottom + 18 : b('.hud').bottom + 6, bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right + 26, right: tall ? 0 : roomy ? p.right : 120 }); } else if (c === 'camp') stage.frame(w < 900 && h > 520 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
+  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; const roomy = w >= 1200; stage.frame({ head: tall ? ($('.score', app) ? 2.5 : 1.6) : G()?.depth > 1 ? 1.5 : 1, top: tall ? p.bottom + ($('.score', app) ? 92 : 32) : roomy || $('.score', app) ? b('.where').bottom + 18 : b('.hud').bottom + 6, bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right + 26, right: tall ? 0 : roomy ? p.right : 120 }); } else if (c === 'camp') stage.frame(w < 900 && h > 520 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
   else if (c === 'home') stage.frame(w < 900 ? { top: 0, bottom: h * 0.62, left: 0, right: 0 } : { top: 40, bottom: 40, left: w * 0.4, right: 0 });
   else stage.frame({ top: 0, bottom: 0, left: 0, right: 0 });
 }
@@ -639,7 +642,7 @@ const DO = {
   go: () => { act({ t: 'go', room: roomPick }); roomPick = null; }, peek: () => act({ t: 'peek', room: roomPick }), climb: () => act({ t: 'climb' }), descend: () => act({ t: 'descend' }),
   ready: () => { act({ t: 'ready', h: cur, keep: keep[cur] ?? null }); sel = null; }, unready: () => act({ t: 'ready', h: cur, v: false }),
   keep: () => { if (keep[cur] === sel.i) delete keep[cur]; else keep[cur] = sel.i; render(); },
-  confirm: () => useCard({}), grab: () => act({ t: 'grab', h: cur }), exit: () => { act({ t: 'exit', h: cur }); sel = null; },
+  confirm: () => useCard({}), grab: () => act({ t: 'grab', h: cur }), gate: () => act({ t: 'gate', h: cur }), exit: () => { act({ t: 'exit', h: cur }); sel = null; },
   piles: () => { const u = unit(G().combat, `h${cur}`); openBook(`<h2>Pioche</h2><p>Triée : l’ordre reste secret.</p>${deckHtml(u.draw)}<h2>Défausse</h2>${u.disc.length ? deckHtml(u.disc) : '<p>Vide.</p>'}`); },
 };
 function pickCard(i) {

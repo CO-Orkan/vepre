@@ -1,17 +1,18 @@
-// Simule des expéditions entières jouées par l'automate. Usage : node tools/sim.js [parties] [héros] [distrait] [surface]
+// Simule des expéditions entières jouées par l'automate. Usage : node tools/sim.js [parties] [héros] [distrait] [surface] [equipe=aldric+seraphine]
 // « surface » : remonte dès l'étage 1 au lieu de descendre.
 import { createExpedition, perform } from '../docs/js/expedition.js';
 import { botMove } from '../docs/js/bot.js';
 import { HEROES } from '../docs/js/content.js';
 
 const N = Number(process.argv[2]) || 40, only = Number(process.argv[3]) || 0, careless = process.argv.includes('distrait'), shallow = process.argv.includes('surface'), cls = Object.keys(HEROES);
+const chosen = process.argv.find((a) => a.startsWith('equipe='))?.slice(7).split('+');
 const combos = (k, l = cls) => (k === 0 ? [[]] : l.flatMap((c, i) => combos(k - 1, l.slice(i + 1)).map((r) => [c, ...r])));
 const pct = (a, b) => `${Math.round((100 * a) / (b || 1))} %`;
-for (const n of only ? [only] : [2, 3, 4]) {
-  const teams = combos(n), sum = { won: 0, light: 0, falls: 0, deaths: 0, schemes: 0, spent: 0, rooms: 0 }, per = {}, fights = {}, lostAt = {}, by = Object.fromEntries(cls.map((c) => [c, [0, 0]]));
+for (const n of chosen ? [chosen.length] : only ? [only] : [2, 3, 4]) {
+  const teams = chosen ? [chosen] : combos(n), sum = { won: 0, light: 0, falls: 0, deaths: 0, schemes: 0, spent: 0, rooms: 0 }, per = {}, fights = {}, lostAt = {}, by = Object.fromEntries(cls.map((c) => [c, [0, 0]]));
   const t0 = performance.now(), reach = { two: 0 };
   for (let g = 0; g < N; g++) {
-    const team = teams[g % teams.length], turn = g % n; team.unshift(...team.splice(turn)); // chacun porte la lanterne à son tour
+    const team = [...teams[g % teams.length]], turn = g % n; team.unshift(...team.splice(turn)); // chacun porte la lanterne à son tour
     let S = createExpedition(team.map((c, i) => ({ seat: i, cls: c })), 1000 * n + g), guard = 0, rounds = 0, kind = null, hp0 = 0;
     while (S.phase !== 'end') {
       if (++guard > 6000) throw new Error(`partie bloquée : graine ${1000 * n + g}, phase ${S.phase}`);

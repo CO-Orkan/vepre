@@ -83,7 +83,7 @@ function charge(S, ev, u, n) { const r = HEROES[u.cls].res, was = u.res; if (!r)
 const relic = (S, u, id) => S.heroes[u.h].relics.includes(id);
 const fullOf = (S, u, id) => relic(S, u, id) && RELICS[id].aff.includes(u.cls); // effet complet
 
-export const heroBudget = (n, kind, depth = 1) => Math.round(({ fight: 4 * n - 1.8, elite: 4 * n - 1.8, ascent: 2.4 * n }[kind] ?? 0) * (depth > 1 && n > 2 ? 1.15 : 1));
+export const heroBudget = (n, kind, depth = 1) => Math.round(({ fight: 4 * n - 1.8, elite: 4 * n - 1.8, ascent: (depth > 1 ? 2.4 : 2) * n }[kind] ?? 0) * (depth > 1 && n > 2 ? 1.15 : 1));
 
 /** Compose un groupe d'ennemis pour un budget. */
 export function recruit(S, budget, { elite = false } = {}) {
@@ -101,7 +101,7 @@ export function recruit(S, budget, { elite = false } = {}) {
   return out;
 }
 
-export const foeMax = (S, f) => (f.type === 'concierge' ? 41 * S.heroes.length - 21 : FOES[f.type].voice ? 15 * S.heroes.length - 4 : Math.round(FOES[f.type].hp * (f.trait ? 1.5 : 1)));
+export const foeMax = (S, f) => (f.type === 'concierge' ? 41 * S.heroes.length - 21 : FOES[f.type].voice ? 17 * S.heroes.length - 4 : Math.round(FOES[f.type].hp * (f.trait ? 1.5 : 1)));
 function addFoe(S, f, c) {
   const C = S.combat, max = foeMax(S, f);
   const u = { id: `f${C.nextId++}`, side: 'foe', type: f.type, trait: f.trait ?? null, c, hp: f.hp ?? max, max, guard: 0, fire: 0, rift: false, root: false, stun: false, weak: 0, late: false, lure: null, mark: 0, intent: null, seen: !!FOES[f.type].boss, fresh: true };
@@ -120,11 +120,12 @@ export function begin(S, ev, { kind, foes, plan = null, flip = false }) {
   const C = S.combat = {
     id: (S.fights = (S.fights ?? 0) + 1), w, h, kind, round: 0, walls: at('#L'), lamps: at('LBTS'), exit: at('E'), back: at('X'), units: [], candles: [], traps: [], clouds: [], lantern: null,
     dim: S.curses.courant ? 1 : 0, glow: 0, black: false, bright: false, wall: null,
-    last: null, slam: [], doors: kind === 'boss' ? at('D').map((c) => ({ c, state: 'shut' })) : [], reinforce: !!S.curses.renfort, limit: { ascent: 4, boss: 13 }[kind] ?? 9, nextId: 1, over: null,
+    last: null, slam: [], doors: kind === 'boss' ? at('D').map((c) => ({ c, state: 'shut' })) : [], reinforce: !!S.curses.renfort, limit: { ascent: 6, boss: 13 }[kind] ?? 9, nextId: 1, over: null,
   };
   delete S.curses.courant; delete S.curses.renfort;
   // À la Remontée, la sortie est en face : on traverse la salle dans l'autre sens.
   if (kind === 'ascent') C.exit = [C.back[0], C.back[0] - 1, C.back[0] + 1].filter((c) => !C.walls.includes(c));
+  if (kind === 'ascent') C.gate = { done: 0, need: 2 * S.heroes.length + 2 };
   const spots = at('h');
   S.heroes.forEach((H, i) => {
     C.units.push({ id: `h${i}`, side: 'hero', h: i, cls: H.cls, c: spots[i], hp: H.hp, max: H.max, guard: 0, plates: H.cls === 'aldric' ? 3 : 0, res: HEROES[H.cls].res?.start ?? 0, spell: null, thorn: 0, firm: false, undying: false, rift: false, fire: 0, root: false,
@@ -151,6 +152,10 @@ function startRound(S, ev) {
   if (C.reinforce && C.round === 2) {
     C.reinforce = false;
     for (let i = 0; i < 2 && foesOf(C).length < MAX_FOES; i++) { const c = freeNear(C, C.back[0] ?? 3); if (c >= 0) ev.push({ t: 'spawn', id: addFoe(S, { type: 'rampant' }, c).id }); }
+  }
+  if (C.gate && C.round <= C.limit && (S.heroes.length > 2 ? C.round > 1 : C.round % 2 === 0)) { // d'autres arrivent par les côtés tant que le groupe s'attarde
+    const edge = Array.from({ length: 3 }, (_, y) => [(y + 1) * C.w, (y + 2) * C.w - 1]).flat();
+    for (let i = 0; i < (S.heroes.length > 3 && C.round % 2 === 0 ? 2 : 1) && foesOf(C).length < MAX_FOES; i++) { const c = freeNear(C, pick(S, edge)); if (c >= 0) ev.push({ t: 'spawn', id: addFoe(S, { type: pick(S, FLOORS[S.depth ?? 1].chase) }, c).id }); }
   }
   for (const u of C.units) {
     if (u.side === 'foe') { Object.assign(u, { weak: 0, late: false, lure: null, stun: false, fresh: false }); intend(S, u); continue; }
@@ -198,18 +203,20 @@ function bossOmens(S, ev) {
 
 // --- Le Chœur ----------------------------------------------------------------------------
 const voices = (C) => foesOf(C).filter((u) => FOES[u.type].voice);
-const songDmg = (S, song) => ({ grondement: 7 + S.heroes.length, cri: 4 + Math.ceil(S.heroes.length / 2), appel: 0 })[song];
-/** Un mort laisse ses mesures aux autres ; le dernier en chante deux par manche. */
+const songDmg = (S, song) => (song === 'appel' ? 0 : { grondement: 7 + S.heroes.length, cri: 4 + Math.ceil(S.heroes.length / 2) }[song] + (S.combat.cresc ?? 0));
+export const CRESCENDO = 3;
+/** Un mort laisse ses mesures aux autres : dès lors, deux chants par manche. Chaque chant mené au bout renforce les suivants ; en briser un fait tout retomber. */
 function choir(S, ev) {
   const C = S.combat, left = voices(C);
   if (!left.length) return;
+  C.cresc = Math.min(CRESCENDO, (C.cresc ?? 0) + (C.rang ?? 0)); C.rang = 0;
   C.score ??= []; C.score.splice(0, C.sung ?? 0);
   while (C.score.length < 6) { const bag = shuffle(S, ['grondement', 'appel', 'cri']); if (bag[0] !== C.score.at(-1)) C.score.push(...bag); }
-  if (C.voices && left.length < C.voices) ev.push({ t: 'phase', text: left.length === 1 ? 'Le dernier chante pour les deux autres : deux chants par manche.' : 'Une voix s’est tue. Les deux autres reprennent son chant.' });
-  C.voices = left.length; C.sung = left.length === 1 ? 2 : 1;
+  if (C.voices && left.length < C.voices) ev.push({ t: 'phase', text: left.length === 1 ? 'Il n’en reste qu’un. Il chante pour les deux autres.' : 'Une voix s’est tue. Les deux autres chantent ensemble : deux chants par manche.' });
+  C.voices = left.length; C.sung = left.length < 3 ? 2 : 1;
   for (const song of C.score.slice(0, C.sung)) {
-    const u = left.find((x) => FOES[x.type].voice === song) ?? left[0];
-    if (u.intent.act === 'song') u.intent.songs.push(song); else u.intent = { act: 'song', songs: [song], dmg: 0, need: 5 * S.heroes.length + 1, took: 0 };
+    const u = left.find((x) => FOES[x.type].voice === song) ?? left.find((x) => x.intent.act !== 'song') ?? left[0];
+    if (u.intent.act === 'song') u.intent.songs.push(song); else u.intent = { act: 'song', songs: [song], dmg: 0, need: 5 * S.heroes.length + 2, took: 0 };
     if (song === 'grondement') { const x = pick(S, standing(C)).c % C.w; C.slam = Array.from({ length: C.w * C.h }, (_, c) => c).filter((c) => Math.abs((c % C.w) - x) <= 1 && !C.walls.includes(c)); }
   }
 }
@@ -218,6 +225,7 @@ function sing(S, ev, u, song) {
   const C = S.combat, n = sung(S, u, song), heard = standing(C).filter((h) => (song === 'grondement' ? C.slam.includes(h.c) : song === 'cri' && lit(S, h.c)));
   ev.push({ t: 'song', id: u.id, song, cells: song === 'grondement' ? C.slam : [], to: heard.map((h) => h.id) });
   for (const h of heard) hurt(S, ev, h, n, u);
+  C.rang = (C.rang ?? 0) + 1;
   if (song === 'grondement') C.candles = C.candles.filter((k) => !C.slam.includes(k.c));
   if (song === 'cri' && heard.length) spend(S, ev, 1);
   if (song === 'appel') for (let i = 0; i < (S.heroes.length > 3 ? 2 : 1) && foesOf(C).length - voices(C).length < S.heroes.length; i++) { const c = freeNear(C, pick(S, [3, 5]) * C.w + pick(S, [0, C.w - 1])); if (c >= 0) ev.push({ t: 'spawn', id: addFoe(S, { type: pick(S, ['rampant', 'reliquaire']) }, c).id }); }
@@ -256,7 +264,7 @@ function hurt(S, ev, u, n, src = null) {
   if (n > 0 && u.plates > 0 && src) { u.plates--; n = Math.max(0, n - 3); plate = true; }
   u.hp = Math.max(u.undying ? 1 : 0, u.hp - n);
   ev.push({ t: 'hit', id: u.id, by: src?.id ?? null, n, blocked, plate, hp: u.hp });
-  if (u.intent?.act === 'song' && src?.side === 'hero' && (u.intent.took += n) >= u.intent.need && u.hp > 0) { if (u.intent.songs.includes('grondement')) C.slam = []; u.intent = { act: 'hush', dmg: 0 }; ev.push({ t: 'hush', id: u.id }); }
+  if (u.intent?.act === 'song' && src?.side === 'hero' && (u.intent.took += n) >= u.intent.need && u.hp > 0) { if (u.intent.songs.includes('grondement')) C.slam = []; C.cresc = C.rang = 0; u.intent = { act: 'hush', dmg: 0 }; ev.push({ t: 'hush', id: u.id }); }
   if (u.hp > 0) { if (n > 0 && u.cls === 'brom') charge(S, ev, u, 1); return false; }
   if (u.side === 'foe') { kill(S, ev, u); return true; }
   const H = S.heroes[u.h];
@@ -418,6 +426,10 @@ export function canPlay(S, me, ref, boost = false) {
   return null;
 }
 
+/** La herse de la Remontée : chaque héros la lève d'un cran par manche. Une partie d'avant la herse n'en a pas. */
+export const opened = (C) => !C.gate || C.gate.done >= C.gate.need;
+export const atGate = (C, u) => C.exit.some((c) => dist(C, c, u.c) <= 1);
+
 // --- Actions des héros ------------------------------------------------------------------------------
 export function act(S, ev, me, a) {
   const C = S.combat;
@@ -458,7 +470,16 @@ export function act(S, ev, me, a) {
       ev.push({ t: 'lift', id: u.id, hp: u.hp });
       break;
     }
+    case 'gate': {
+      if (!C.gate || opened(C)) fail('Rien à lever ici.');
+      if (me.down || !atGate(C, me)) fail('Il faut être debout, près de la herse.');
+      if (me.heaved === C.round) fail('Un seul cran par héros et par manche.');
+      pay(me, 1); me.heaved = C.round; C.gate.done++;
+      ev.push({ t: 'gate', id: me.id, done: C.gate.done, need: C.gate.need });
+      break;
+    }
     case 'exit': {
+      if (!opened(C)) fail('La herse est encore baissée.');
       if (me.down || !C.exit.includes(me.c)) fail('Il faut être debout, devant la porte.');
       if (C.kind === 'boss') fail('La porte est fermée à clé.');
       if (C.kind !== 'ascent' && heroesOf(C).some((u) => u.down)) fail('Impossible : un héros est à terre.');

@@ -16,6 +16,7 @@ const TALL = { aldric: 1.46, nyra: 1.4, ezekiel: 1.52, seraphine: 1.46, brom: 1.
 const INKS = { 1: VERDIGRIS, 2: '#a678b8' }; // l'encre de chaque étage
 const BLOCKS = { colonne: 'colonne', eboulis: 'eboulis', pilier: 'pilier', bancs: 'bancs', lustre: 'lustre' };
 const LIT = new Set(['portebraise', 'cierge', 'basse', 'tenor', 'soprano']); // leurs flammes éclairent même dans le noir
+const lift = ({ done, need }) => 1.32 * Math.min(1, done / need); // hauteur de la herse
 const LEAN = -0.36; // penchées en arrière, vers la caméra
 const drawings = new Map();
 const picture = (name, ready) => { const img = new Image(); img.onload = () => { const t = new THREE.Texture(img); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; ready(t, img); }; img.onerror = () => ready(null); img.src = new URL(`../art/${name}.webp`, import.meta.url); };
@@ -84,7 +85,8 @@ export class Stage {
   #clear() {
     for (const u of this.units.values()) this.scene.remove(u.mesh);
     for (const m of this.props.values()) this.scene.remove(m);
-    this.units.clear(); this.props.clear(); this.mark({});
+    for (const m of this.gate ?? []) this.scene.remove(m);
+    this.gate = null; this.units.clear(); this.props.clear(); this.mark({});
   }
   /** Accueil et exploration : les héros autour de la lanterne posée au sol. */
   home(team = ['brom', 'seraphine', 'vesper', 'nyra'], power = 1, depth = 1) {
@@ -154,6 +156,10 @@ export class Stage {
     }
     C.lit.forEach((v, c) => { this.maskTo[c] = v ? 1 : 0; });
     if (now) this.mask.fill(0);
+    if (C.gate) {
+      if (!this.gate) { const p = C.exit.reduce((v, c) => v.add(this.at(c)), new THREE.Vector3()).divideScalar(C.exit.length); this.gate = ['porche', 'herse'].map((n) => { const m = new THREE.Mesh(prop(n), scratch()); m.position.set(Math.round(p.x), 0, p.z - 0.68); this.scene.add(m); return m; }); }
+      this.gate[1].position.y = lift(C.gate);
+    }
     // Objets posés : cierges dans un coin de la case, pièges au sol.
     const want = new Map([[C.candles, 'taper', 0.3], [C.traps, 'jaws', 0]].flatMap(([l, kind, off]) => l.map((x) => [`${kind}${x.c}`, { kind, c: x.c, off }])));
     for (const [id, m] of this.props) if (!want.has(id)) { this.scene.remove(m); this.props.delete(id); }
@@ -306,6 +312,7 @@ export class Stage {
         await this.#tween(230, (t) => at(t < 0.6 ? -0.15 * smooth(t / 0.6) : -0.15 + 0.57 * ((t - 0.6) / 0.4))); back(200, 0.42);
         return;
       }
+      case 'gate': { const m = this.gate?.[1], a = m?.position.y, b = lift(e); this.shake = 0.25; if (m) await this.#tween(380, (t) => { m.position.y = a + (b - a) * (1 - (1 - t) ** 3); }); return; }
       case 'slam': this.shake = 0.5; this.mark({ danger: e.cells }); return wait(260 * this.pace);
       case 'play': {
         const t = typeof e.to === 'string' ? this.units.get(e.to) : null;
