@@ -13,6 +13,8 @@ const MARKS = { go: [VERDIGRIS, 0], foe: [BONE, 1], danger: [DANGER, 2], door: [
 
 // Hauteur des figurines dessinées, en cases. Tant que l'image n'est pas là, ou si elle manque, la figurine sculptée la remplace.
 const TALL = { aldric: 1.46, nyra: 1.4, ezekiel: 1.52, seraphine: 1.46, brom: 1.42, morrigan: 1.46, silas: 1.46, vesper: 1.5, rampant: 0.82, veilleur: 1.62, mouchette: 1.2, arbaletrier: 1.28, portebraise: 1.34, concierge: 2.1, colonne: 1.35, eboulis: 0.8, cierge: 0.5 };
+const INKS = { 1: VERDIGRIS, 2: '#a678b8' }; // l'encre de chaque étage
+const BLOCKS = { colonne: 'colonne', eboulis: 'eboulis', pilier: 'pilier', bancs: 'bancs', lustre: 'lustre' };
 const LEAN = -0.36; // penchées en arrière, vers la caméra
 const drawings = new Map();
 const picture = (name, ready) => { const img = new Image(); img.onload = () => { const t = new THREE.Texture(img); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; ready(t, img); }; img.onerror = () => ready(null); img.src = new URL(`../art/${name}.webp`, import.meta.url); };
@@ -63,12 +65,13 @@ export class Stage {
     if (this.ground) { this.scene.remove(this.ground); this.ground.geometry.dispose(); }
     this.w = o.w; this.h = o.h;
     for (const k of this.blocks ?? []) this.scene.remove(k.mesh);
-    this.ground = new THREE.Mesh(slab(o), scratch());
+    shared.uHue.value.set(INKS[this.depth] ?? VERDIGRIS);
+    this.ground = new THREE.Mesh(slab({ ...o, nave: this.depth > 1 }), scratch());
     this.scene.add(this.ground);
     shared.uBoard.value.set(o.w, o.h);
     this.blocks = o.walls.map((c) => { // le même plan donne toujours le même décor
       const r = (o.seed * 31 + c * 47) % 97, k = { mesh: new THREE.Mesh(), size: 0.92 + (r % 7) * 0.03 };
-      this.#skin(k, r % 9 < 4 ? 'colonne' : 'eboulis', r % 2); k.mesh.position.copy(this.at(c)); this.scene.add(k.mesh); return k;
+      this.#skin(k, o.lamps?.includes(c) ? 'lustre' : this.depth > 1 ? (r % 9 < 5 ? 'pilier' : 'bancs') : r % 9 < 4 ? 'colonne' : 'eboulis', r % 2); k.mesh.position.copy(this.at(c)); this.scene.add(k.mesh); return k;
     });
     shared.uMask.value?.dispose();
     this.mask = new Float32Array(o.w * o.h); this.maskTo = new Float32Array(o.w * o.h);
@@ -83,9 +86,9 @@ export class Stage {
     this.units.clear(); this.props.clear(); this.mark({});
   }
   /** Accueil et exploration : les héros autour de la lanterne posée au sol. */
-  home(team = ['brom', 'seraphine', 'vesper', 'nyra'], power = 1) {
-    const key = `home:${team.join()}`;
-    this.power = power;
+  home(team = ['brom', 'seraphine', 'vesper', 'nyra'], power = 1, depth = 1) {
+    const key = `home:${depth}:${team.join()}`;
+    this.power = power; this.depth = depth;
     if (this.key === key) return;
     this.key = key; this.mode = 'home';
     this.#clear();
@@ -98,12 +101,13 @@ export class Stage {
     this.resize();
   }
   /** Installe un combat. */
-  arena(C, key) {
+  arena(C, key, depth = 1) {
     if (this.key === key) return;
+    this.depth = depth;
     this.key = key; this.mode = 'board'; this.lampHome = null; this.power = 1;
     this.goal.zoom = this.view.zoom = 1; this.goal.pan.set(0, 0, 0); this.view.pan.set(0, 0, 0); // l'angle choisi reste d'un combat à l'autre
     this.#clear();
-    this.#board({ w: C.w, h: C.h, walls: C.walls, doors: C.doors.map((d) => d.c), seed: 1 + C.walls.reduce((s, c) => s * 7 + c, 3) % 9999 });
+    this.#board({ w: C.w, h: C.h, walls: C.walls, lamps: C.lamps, doors: C.doors.map((d) => d.c), seed: 1 + C.walls.reduce((s, c) => s * 7 + c, 3) % 9999 });
     this.sync(C, true);
     this.resize();
   }
@@ -115,7 +119,7 @@ export class Stage {
     const d = drawing(look), put = () => {
       if (k.look !== look) return;
       const old = k.mesh.material.uniforms; k.flat = !!d?.tex;
-      k.mesh.geometry = k.flat ? d.geo : ['colonne', 'eboulis'].includes(look) ? prop(look) : look === 'cierge' ? prop('taper') : figure(look); k.mesh.material = k.flat ? painted(d.tex, look === 'portebraise' || look === 'cierge') : scratch();
+      k.mesh.geometry = k.flat ? d.geo : BLOCKS[look] ? prop(look) : look === 'cierge' ? prop('taper') : figure(look); k.mesh.material = k.flat ? painted(d.tex, look === 'portebraise' || look === 'cierge') : scratch();
       if (old?.uFade) k.mesh.material.uniforms.uFade.value = old.uFade.value;
       k.mesh.rotation.order = 'YXZ'; k.mesh.userData.flat = k.flat; k.mesh.scale.setScalar(k.size); if (flip && k.flat) k.mesh.scale.x *= -1; if (!k.down) k.mesh.rotation.x = this.#lean(k);
     };
@@ -128,7 +132,7 @@ export class Stage {
     if (k && k.look !== look) this.#skin(k, look);
     if (!k) {
       const mesh = new THREE.Mesh();
-      k = { mesh, c: u.c, size: u.type === 'concierge' ? 1.1 : u.trait ? 1.36 : 1.2 }; this.#skin(k, look);
+      k = { mesh, c: u.c, size: ['concierge', 'basse', 'tenor', 'soprano'].includes(u.type) ? 1.1 : u.trait ? 1.36 : 1.2 }; this.#skin(k, look);
       mesh.position.copy(this.at(u.c)); k.turn = u.side === 'hero' ? 3 : 0;
       this.scene.add(mesh);
       this.units.set(u.id, k);
@@ -288,13 +292,13 @@ export class Stage {
         if (!k || !o) return;
         const a = k.mesh.position.clone(), d = o.mesh.position.clone().sub(a), P = k.mesh.position, side = new THREE.Vector3(-d.z, 0, d.x).normalize(), far = d.length(); k.turn = Math.atan2(d.x, d.z); d.normalize();
         const at = (f, y = 0, w = 0) => { P.copy(a).addScaledVector(d, f).addScaledVector(side, w); P.y = a.y + y; }, back = (ms, f) => this.#tween(ms, (t) => at(f * (1 - smooth(t))));
-        if (e.act === 'shoot') { await this.#tween(70, (t) => at(-0.24 * t)); back(260, -0.24); return; } // recul de l'arbalète
+        if (['shoot', 'chant', 'hook'].includes(e.act)) { await this.#tween(70, (t) => at(-0.24 * t)); back(260, -0.24); return; } // recul de l'arbalète
         if (e.type === 'rampant') { // se ramasse, bondit, retombe chez lui
           const reach = Math.max(0.3, far - 0.45);
           await this.#tween(130, (t) => at(-0.22 * smooth(t))); await this.#tween(210, (t) => at(-0.22 + (reach + 0.22) * t, Math.sin(t * Math.PI) * 0.75));
           this.#tween(260, (t) => at(reach * (1 - t), Math.sin(t * Math.PI) * 0.35)); return;
         }
-        if (e.type === 'veilleur' || e.type === 'concierge') { // lent à lever, lourd à tomber
+        if (['veilleur', 'concierge', 'ossuaire', 'basse'].includes(e.type)) { // lent à lever, lourd à tomber
           await this.#tween(290, (t) => at(-0.2 * smooth(t), 0.3 * smooth(t))); await this.#tween(95, (t) => at(-0.2 + 0.72 * t, 0.3 * (1 - t))); this.shake = 0.4; back(320, 0.52); return;
         }
         if (e.type === 'mouchette') { await this.#tween(240, (t) => at(0.6 * t, 0.12 * Math.abs(Math.sin(t * 9)), 0.24 * Math.sin(t * Math.PI * 3) * (1 - t))); back(170, 0.6); return; }

@@ -44,6 +44,21 @@ export const FOES = {
   arbaletrier: { name: 'Arbalétrier emmuré', hp: 7, mv: 2, dmg: 5, range: 5, cost: 2, aim: 'farlit', act: 'shoot', rule: 'Tire sur le héros éclairé le plus éloigné, à 5 cases et sans obstacle.' },
   portebraise: { name: 'Porte-braise', hp: 7, mv: 2, dmg: 0, range: 0, cost: 1, aim: 'none', act: 'run', rule: 'N’attaque pas. Court vers la sortie. L’abattre rapporte 1 braise.' },
   concierge: { name: 'La Concierge', hp: 30, mv: 2, dmg: 8, range: 1, cost: 0, aim: 'near', act: 'strike', boss: true, rule: 'Une manche sur deux, abat son trousseau sur les cases marquées. Ses portes laissent entrer des Rampants : un héros devant la porte la bloque.' },
+  // Étage 2, la Nef inverse
+  choriste: { name: 'Choriste', hp: 8, mv: 2, dmg: 3, range: 3, cost: 3, aim: 'near', act: 'chant', rule: 'Tant qu’il vit, chaque autre ennemi fait +1 dégât. Crie sur le héros le plus proche, à 3 cases et sans obstacle.' },
+  penitent: { name: 'Pénitent', hp: 13, mv: 3, dmg: 5, range: 1, cost: 3, aim: 'near', act: 'strike', rule: 'Attaque le héros le plus proche. Le frapper au contact coûte 2 points de vie à chaque coup.' },
+  reliquaire: { name: 'Reliquaire', hp: 10, mv: 4, dmg: 3, range: 1, cost: 2, aim: 'last', act: 'strike', rule: 'Attaque le dernier héros à avoir joué, et lui vole la dernière carte de sa défausse. Le tuer la rend.' },
+  bedeau: { name: 'Bedeau', hp: 12, mv: 2, dmg: 4, range: 4, cost: 3, aim: 'farlit', act: 'hook', rule: 'Accroche le héros éclairé le plus éloigné, à 4 cases et sans obstacle, puis le tire de 3 cases vers lui.' },
+  ossuaire: { name: 'Ossuaire', hp: 12, mv: 2, dmg: 5, range: 1, cost: 4, aim: 'near', act: 'strike', rule: 'Attaque le héros le plus proche. À sa mort, il en sort deux Rampants à moitié de leur vie.' },
+  basse: { name: 'La Basse', hp: 30, mv: 0, dmg: 4, range: 1, cost: 0, aim: 'near', act: 'strike', boss: true, voice: 'grondement', rule: 'Ne bouge pas, et frappe ce qui la touche quand elle ne chante pas. Chante le Grondement.' },
+  tenor: { name: 'Le Ténor', hp: 30, mv: 0, dmg: 4, range: 1, cost: 0, aim: 'near', act: 'strike', boss: true, voice: 'appel', rule: 'Ne bouge pas, et frappe ce qui le touche quand il ne chante pas. Chante l’Appel.' },
+  soprano: { name: 'La Soprano', hp: 30, mv: 0, dmg: 4, range: 1, cost: 0, aim: 'near', act: 'strike', boss: true, voice: 'cri', rule: 'Ne bouge pas, et frappe ce qui la touche quand elle ne chante pas. Chante le Cri.' },
+};
+/** Les chants du Chœur. Assez de dégâts à celui qui chante, et le chant se brise. */
+export const SONGS = {
+  grondement: { name: 'Grondement', icon: 'wave', text: 'Frappe les colonnes marquées et y éteint les cierges.' },
+  appel: { name: 'Appel', icon: 'bell', text: 'Un mort se relève et rejoint le combat. Deux à quatre héros.' },
+  cri: { name: 'Cri', icon: 'burst', text: 'Blesse chaque héros éclairé, où qu’il soit, et souffle 1 braise.' },
 };
 export const TRAITS = {
   cuirasse: { name: 'Cuirassé', text: 'Subit 1 dégât de moins par coup.' },
@@ -66,6 +81,8 @@ export const RELICS = {
   meche: { name: 'Mèche tressée', aff: ['ezekiel', 'seraphine'], text: 'Ton premier embrasement de chaque combat est gratuit.', full: 'Les deux premiers.' },
   dent: { name: 'Dent de loup', aff: ['nyra', 'brom', 'silas'], text: '+1 dégât contre un ennemi indemne.', full: '+3 dégâts.' },
   suaire: { name: 'Suaire cousu', aff: ['morrigan', 'vesper', 'aldric'], text: 'Une fois par expédition, reste à 1 point de vie au lieu de tomber.', full: 'Et gagne alors 6 Garde.' },
+  encensoir: { name: 'Encensoir fêlé', aff: ['seraphine', 'morrigan', 'aldric'], text: 'Commence chaque combat avec 4 Garde.', full: 'Et 4 Garde pour chaque allié voisin.' },
+  psautier: { name: 'Psautier relié', aff: ['ezekiel', 'vesper', 'silas'], text: 'Pioche 1 carte de plus au début de chaque combat.', full: 'Et gagne 1 PA à cette manche.' },
   cle: { name: 'Clé sans dents', aff: [], text: 'Le groupe sait ce que cache chaque porte.' },
   bouche: { name: 'Bouche de pierre', aff: [], text: 'Le groupe voit aussi le Dessein suivant.' },
 };
@@ -88,6 +105,13 @@ export const EVENTS = {
     options: [['manger', 'Manger', 'Rend 8 points de vie. Si tous mangent, le donjon gagne 3 ombres.'], ['jeuner', 'Se méfier', '+1 braise si personne d’autre ne se méfie.']] },
   morts: { name: 'Le camp des morts', secret: false, text: 'Un feu éteint, quatre couvertures, quatre corps. Le carnet s’arrête sur « demain on remonte ».',
     options: [['fouiller', 'Fouiller les sacs', 'Une relique. Le donjon gagne 2 ombres.'], ['veiller', 'Veiller les morts', 'Chaque héros oublie une Blessure, ou regagne 5 points de vie.']] },
+  // Étage 2
+  confession: { name: 'Le confessionnal', secret: true, text: 'Derrière la grille, quelqu’un respire. Un volet coulisse : « Qu’avez-vous fait, là-haut ? »',
+    options: [['avouer', 'Avouer', 'Perds 4 points de vie. Une carte de ton deck, au hasard, est affûtée.'], ['taire', 'Se taire', 'Rien. Mais si personne n’avoue, le donjon gagne 3 ombres.']] },
+  tronc: { name: 'Le tronc des pauvres', secret: false, text: 'Une boîte de fer, scellée dans un pilier. Une main de bronze tendue, la fente au creux de la paume. Elle est tiède.',
+    options: [['donner', 'Donner 2 braises', 'Chaque héros choisit une carte rare, épique ou légendaire.'], ['forcer', 'Forcer la boîte', 'Une relique. Le donjon gagne 3 ombres.']] },
+  enfant: { name: 'L’enfant à la bougie', secret: false, text: 'Assis entre deux bancs, un enfant protège une bougie de ses mains. Il dit que sa mère chante, au fond.',
+    options: [['raccompagner', 'Faire un bout de chemin', 'Il connaît la Nef : toutes les portes de l’étage sont révélées, et chaque héros regagne 6 points de vie.'], ['prendre', 'Lui prendre la bougie', 'La lanterne gagne 4 braises. Le donjon gagne 2 ombres.']] },
 };
 
 // Plans de combat, 7 cases de large. # obstacle, h héros, f ennemis, E porte d'entrée, X fond de la salle, D porte de la Concierge.
@@ -102,3 +126,26 @@ export const PLANS = [
   ['...X...', '.f#.#f.', '.......', '#..f..#', '.......', '..#.#..', '.f.....', '..h.h..', '..hEh..'],
 ];
 export const BOSS_PLAN = ['...D...', '.#...#.', '...f...', '.......', 'D.....D', '.......', '.#h.h#.', '..h.h..', '...D...'];
+// Étage 2 : la nef. L lustre, tombé debout : un obstacle qui éclaire les cases voisines. B, T, S : les trois chanteurs.
+export const NAVES = [
+  ['..fXf..', '.f...f.', '##.L.##', '..f.f..', '##...##', '.......', '##...##', '..h.h..', '..hEh..'],
+  ['f..X..f', '.L...L.', '..f.f..', '#..#..#', '.f...f.', '#..#..#', '.......', '..h.h..', '..hEh..'],
+  ['.f.X.f.', '..#.#..', 'f.....f', '..#L#..', '.f...f.', '..#.#..', '.......', '..h.h..', '..hEh..'],
+  ['..fXf..', 'L.....L', '.##.##.', 'f..f..f', '.##.##.', '.......', 'L.....L', '..h.h..', '..hEh..'],
+  ['f#.X.#f', '...f...', '.#...#.', '.f.L.f.', '.#...#.', '.......', '..#.#..', '..h.h..', '..hEh..'],
+  ['...X...', 'f.#.#.f', '..L.L..', '.f...f.', '#..f..#', '..#.#..', '.......', '..h.h..', '..hEh..'],
+];
+export const CHOIR_PLAN = ['..B.S..', '...T...', '.......', '.#...#.', 'L.....L', '.......', '.#h.h#.', '..h.h..', '.......'];
+
+/** Ce qui change d'un étage à l'autre. `pool` : ennemis ordinaires, un nom répété sort plus souvent. */
+export const FLOORS = {
+  1: { name: 'Les Faubourgs renversés', plans: PLANS, bossPlan: BOSS_PLAN, boss: ['concierge'], bossName: 'La Concierge', pool: ['rampant', 'rampant', 'veilleur', 'mouchette', 'arbaletrier', 'portebraise'], elite: ['veilleur', 'rampant', 'arbaletrier'], filler: 'rampant',
+    events: ['puits', 'table', 'morts'], lair: 'Loge de la Concierge', lairSign: 'cliquetis de clés', lairHint: 'La Concierge garde la sortie de l’étage.',
+    tale: 'Elle avance pliée en deux, un trousseau de clés gros comme une tête à la ceinture. Elle ferme la porte derrière vous et donne deux tours. « Personne ne sort après l’heure. »' },
+  2: { name: 'La Nef inverse', plans: NAVES, bossPlan: CHOIR_PLAN, boss: ['basse', 'tenor', 'soprano'], bossName: 'Le Chœur', pool: ['penitent', 'penitent', 'choriste', 'reliquaire', 'reliquaire', 'bedeau', 'ossuaire', 'mouchette', 'portebraise'], elite: ['penitent', 'bedeau', 'ossuaire'], filler: 'penitent',
+    events: ['confession', 'tronc', 'enfant'], lair: 'La tribune du Chœur', lairSign: 'trois voix', lairHint: 'Le Chœur chante au fond de la Nef. La sortie est derrière lui.',
+    arrive: 'L’escalier débouche sous une voûte couchée au sol. Les bancs pendent au plafond, en rangs, et les lustres tombés brûlent encore. Au loin, on chante.',
+    tale: 'Ils sont trois, cousus dans la même robe. La couture passe dans la peau. Ils prennent leur souffle ensemble, et la partition se tourne toute seule.' },
+};
+export const DEEPEST = 2;
+export const lair = (type, depth = 1) => (type === 'gardien' ? { name: FLOORS[depth].lair, sign: FLOORS[depth].lairSign } : ROOMS[type]);

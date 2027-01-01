@@ -1,12 +1,19 @@
 // Automate : remplace un joueur absent, et joue des milliers de parties pour régler le jeu.
 // En combat, il essaie chaque coup sur une copie, laisse les ennemis répondre, et garde le meilleur résultat.
-import { act, canPlay, destinations, dist, foesOf, foesTurn, standing, steps, targets, unit } from './combat.js';
+import { act, canPlay, destinations, dist, foesOf, foesTurn, standing, steps, targets, unit, walkMap } from './combat.js';
 import { card } from './cards.js';
-import { FOES, RELICS } from './content.js';
+import { EVENTS, FOES, RELICS } from './content.js';
 import { doorsOf, room } from './floor.js';
 
 const copy = (S) => ({ ...S, heroes: S.heroes.map((h) => ({ ...h, deck: [...h.deck] })), stats: { ...S.stats }, curses: { ...S.curses }, combat: JSON.parse(JSON.stringify(S.combat)) });
 
+const ways = new Map();
+/** Pas réels entre deux cases, murs compris. À vol d'oiseau, il restait bloqué derrière un mur, à trois cases de la sortie. */
+function walk(C, to, from) {
+  const key = `${C.w}:${to}:${C.walls}`;
+  if (!ways.has(key)) { if (ways.size > 800) ways.clear(); ways.set(key, walkMap(C, to)); }
+  return Math.min(ways.get(key)[from], 30);
+}
 /** `careless` : n'anticipe pas la réponse des ennemis, comme un joueur distrait. */
 function score(S, careless) {
   let C = S.combat, v = 0;
@@ -15,7 +22,7 @@ function score(S, careless) {
   if (C.over === 'won') v += 60;
   v += S.light * 2.6 - S.shadow * 0.4;
   const foes = foesOf(C), climb = C.kind === 'ascent';
-  for (const f of foes) { const F = FOES[f.type]; v -= climb ? 0.3 * f.hp : (f.hp * (F.boss ? 1.4 : 1) + 4 + F.dmg + (f.fed ? 3 : 0)) * (0.9 + C.round * 0.15); v += Math.min(f.fire, 4) * 0.8 + (f.rift ? 1 : 0) + f.mark * 1.5 + Math.min(f.hp, C.clouds.reduce((s, k) => s + (dist(C, k.c, f.c) <= 1 ? k.n * k.left : 0), 0)) * 0.6; }
+  for (const f of foes) { const F = FOES[f.type]; v -= climb ? 0.3 * f.hp : ((f.type === 'ossuaire' ? 34 : 0) + f.hp * (F.boss ? 1.4 : 1) + 4 + F.dmg + (f.fed ? 3 : 0)) * (0.9 + C.round * 0.15); v += Math.min(f.fire, 4) * 0.8 + (f.rift ? 1 : 0) + f.mark * 1.5 + Math.min(f.hp, C.clouds.reduce((s, k) => s + (dist(C, k.c, f.c) <= 1 ? k.n * k.left : 0), 0)) * 0.6; }
   v += Math.min(4, C.traps.length) * 2.5;
   for (const u of C.units) {
     if (u.side !== 'hero') continue;
@@ -23,8 +30,8 @@ function score(S, careless) {
     if (u.out) { v += 30 + u.hp * 0.5; continue; }
     if (u.down) { v -= 32; continue; }
     v += Math.min(u.hp, 10) * 1.5 + Math.max(0, u.hp - 10) * 0.9 + u.plates + u.res * 0.7 + Math.min(u.bonus, 8) * 0.5;
-    if (climb) v -= 5 * Math.min(...C.exit.map((c) => dist(C, c, u.c)));
-    else if (foes.length) v -= 0.5 * Math.min(...foes.map((f) => dist(C, f.c, u.c)));
+    if (climb) v -= 5 * Math.min(...C.exit.map((c) => walk(C, c, u.c)));
+    else if (foes.length) v -= 0.5 * Math.min(...foes.map((f) => walk(C, f.c, u.c)));
   }
   return v;
 }
@@ -80,10 +87,10 @@ export function botMove(S, seat, careless = false) {
     case 'reward': { const h = own.find((i) => !S.step.done[i]); if (h === undefined) return null; const p = S.step.picks[h]; const rank = { legendaire: 4, epique: 3, rare: 2, commune: 1, maudite: 0 }; return { t: 'take', h, i: p.map((c, i) => [rank[card(c).rar] + (card(c).cls ? 0.5 : 0), i]).sort((a, b) => b[0] - a[0])[0][1] }; }
     case 'loot': { const h = own.find((i) => !S.step.votes[i]); if (h === undefined) return null; const { aff } = RELICS[S.step.relic]; return { t: 'loot', h, v: aff.includes(S.heroes[h].cls) ? 'need' : S.heroes[h].relics.length ? 'pass' : 'greed' }; }
     case 'event': {
-      if (S.step.id === 'morts') return lead ? { t: 'choose', h: S.bearer, v: S.heroes.some((h) => h.wounds > 1) ? 'veiller' : 'fouiller' } : null;
+      if (!EVENTS[S.step.id].secret) return lead ? { t: 'choose', h: S.bearer, v: { morts: S.heroes.some((h) => h.wounds > 1) ? 'veiller' : 'fouiller', tronc: S.light >= 7 ? 'donner' : 'forcer', enfant: S.light < 5 ? 'prendre' : 'raccompagner' }[S.step.id] } : null;
       const h = own.find((i) => !S.step.votes[i]); if (h === undefined) return null;
       const H = S.heroes[h];
-      return { t: 'choose', h, v: S.step.id === 'table' ? (H.hp < H.max - 5 ? 'manger' : 'jeuner') : h % 2 ? 'garder' : 'jeter' };
+      return { t: 'choose', h, v: S.step.id === 'confession' ? (H.hp > 9 ? 'avouer' : 'taire') : S.step.id === 'table' ? (H.hp < H.max - 5 ? 'manger' : 'jeuner') : h % 2 ? 'garder' : 'jeter' };
     }
     case 'camp': {
       const h = own.find((i) => !S.step.ready[i]); if (h === undefined) return null;
@@ -93,7 +100,11 @@ export function botMove(S, seat, careless = false) {
       const i = S.heroes[h].deck.findIndex((c) => !c.endsWith('+') && card(c).cls);
       return i < 0 ? { t: 'leave', h } : { t: 'hone', h, i };
     }
-    case 'climb': return lead ? { t: 'climb' } : null;
+    case 'climb': { // il suit l'avis des autres ; sans avis, il descend si le groupe tient debout
+      if (!lead) return null;
+      const w = S.step.wishes ?? [], lean = w.filter((x) => x === 'descend').length - w.filter((x) => x === 'climb').length, fit = S.heroes.reduce((s, h) => s + h.hp / h.max, 0) / S.heroes.length > 0.5 && S.light >= 4;
+      return { t: S.step.down && (lean || (fit ? 1 : -1)) > 0 ? 'descend' : 'climb' };
+    }
     case 'map': {
       if (!lead) return null;
       const want = { brasero: S.light < 7 ? 6 : 3, coffre: 5, evenement: 4, elite: 3, combat: 3, bivouac: 1, gardien: 0 };

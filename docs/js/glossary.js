@@ -17,7 +17,7 @@ const WORDS = [
   [/Feu/, 'Feu', 'flame', 'À la fin de la manche, la cible perd autant de points de vie que son Feu, qui baisse ensuite de 1. Le Feu s’additionne.'],
   [/Faille/, 'Faille', 'burst', 'La prochaine attaque reçue fait +2 dégâts, puis la Faille disparaît.'],
   [/Entrav/, 'Entravé', 'trap', 'Ne peut plus se déplacer jusqu’à la fin de la manche, mais peut encore frapper ce qui est à sa portée.'],
-  [/Étourdi/, 'Étourdi', 'wave', 'Perd son action cette manche. La Concierge perd seulement 3 dégâts.'],
+  [/Étourdi/, 'Étourdi', 'wave', 'Perd son action cette manche. Un gardien perd seulement 3 dégâts.'],
   [/Marqu|subit ensuite/, 'Marqué', 'target', 'Chaque attaque reçue fait plus mal, jusqu’à la mort de la cible. Deux marques ne s’additionnent pas : la plus forte compte.'],
   [/Pi[èé]ge/, 'Piège', 'trap', 'Se déclenche sur le premier ennemi qui entre dans la case, qu’il marche ou qu’on l’y pousse, et l’arrête. Sans danger pour les héros.'],
   [/[Cc]ierge/, 'Cierge', 'candle', 'Éclaire les cases autour de lui. Au début de chaque manche, un héros à 1 case gagne 2 Garde. 3 au plus : le plus ancien s’éteint.'],

@@ -1,7 +1,7 @@
 // L'expédition : exploration, butin, événements, bivouac, Remontée. Point d'entrée unique : perform().
 import { act, begin, darken, fail, foesOf, gain, heroBudget, int, pick, rand, recruit, shuffle, spend, unit } from './combat.js';
 import { CARDS, WEIGHT, card, findable } from './cards.js';
-import { EVENTS, HEROES, RELICS, ROOMS, SCHEMES, starter } from './content.js';
+import { DEEPEST, EVENTS, FLOORS, HEROES, RELICS, SCHEMES, lair, starter } from './content.js';
 import { doorsOf, makeFloor, reached, room } from './floor.js';
 
 export const LIGHT = 10;
@@ -9,13 +9,13 @@ const newHero = (seat, cls, name = HEROES[cls].name) => ({ seat, cls, name, hp: 
 
 /** party : [{ seat, cls, grudge }]. */
 export function createExpedition(party, seed) {
-  const S = { v: 2, seed, rng: seed | 0, heroes: party.map((p) => ({ ...newHero(p.seat, p.cls), grudge: p.grudge ?? 0 })), bearer: 0, light: LIGHT, shadow: 0, scheme: null, next: null, curses: {},
+  const S = { v: 2, depth: 1, floors: [], seed, rng: seed | 0, heroes: party.map((p) => ({ ...newHero(p.seat, p.cls), grudge: p.grudge ?? 0 })), bearer: 0, light: LIGHT, shadow: 0, scheme: null, next: null, curses: {},
     floor: null, combat: null, phase: 'map', step: null, todo: [], treasure: 0, pool: [], ended: null, solo: new Set(party.map((p) => p.seat)).size === 1,
     stats: { kills: 0, falls: 0, spent: 0, cards: 0, rooms: 0, schemes: 0, deaths: [] } };
   S.bearer = Math.max(0, S.heroes.findIndex((h) => h.cls !== 'nyra'));
   S.floor = makeFloor(S);
   S.pool = shuffle(S, Object.keys(RELICS));
-  S.events = shuffle(S, Object.keys(EVENTS));
+  S.events = shuffle(S, [...FLOORS[1].events]);
   S.scheme = scheme(S); S.next = scheme(S);
   scout(S);
   return S;
@@ -29,6 +29,7 @@ const scout = (S) => { const all = S.heroes.some((h) => h.relics.includes('cle')
 /** Applique une action au nom d'un siège. Ne modifie jamais S : renvoie { state, events }. */
 export function perform(state, seat, a) {
   const S = structuredClone(state), ev = [];
+  S.depth ??= 1; S.floors ??= []; // parties commencées avant l'étage 2
   const mine = (i) => { const H = S.heroes[i]; if (!H || H.seat !== seat) fail('Ce héros n’est pas le tien.'); return H; };
   if (a.t === 'undo') { undo(S, a, mine); return { state: S, events: ev }; }
   ({ map: onMap, combat: onCombat, reward: onReward, loot: onLoot, event: onEvent, camp: onCamp, climb: onClimb }[S.phase] ?? (() => fail('L’expédition est terminée.')))(S, ev, a, mine, seat);
@@ -82,7 +83,7 @@ function menace(S, ev) {
   }
 }
 function fight(S, ev, r, kind) {
-  const n = S.heroes.length, foes = r.foes ?? (kind === 'boss' ? [{ type: 'concierge' }] : recruit(S, heroBudget(n, kind), { elite: kind === 'elite' }));
+  const n = S.heroes.length, foes = r.foes ?? (kind === 'boss' ? FLOORS[S.depth].boss.map((type) => ({ type })) : recruit(S, heroBudget(n, kind, S.depth), { elite: kind === 'elite' }));
   S.phase = 'combat'; S.fight = kind;
   begin(S, ev, { kind, foes, plan: r.plan, flip: r.flip });
 }
@@ -106,7 +107,7 @@ function arrive(S, ev, r) {
   r.done = true;
   if (r.type === 'brasero') { gain(S, ev, 4); ev.push({ t: 'tale', title: 'Brasero', text: 'Les cendres sont encore chaudes. Vous récupérez 4 braises.' }); }
   if (r.type === 'coffre') { S.treasure += 2; S.todo.push({ k: 'loot' }); if (S.light <= 2) { S.todo.push({ k: 'loot' }); ev.push({ t: 'tale', title: 'Double fond', text: 'La lanterne éclaire à peine, vous fouillez à tâtons. Sous une planche mal clouée, il y a un second objet.' }); } }
-  if (r.type === 'evenement') S.todo.push({ k: 'event', id: S.events.pop() ?? 'table' });
+  if (r.type === 'evenement') S.todo.push({ k: 'event', id: S.events.pop() ?? pick(S, FLOORS[S.depth].events) });
   if (r.type === 'bivouac') S.todo.push({ k: 'camp' });
   next(S, ev);
 }
@@ -120,7 +121,7 @@ function next(S, ev) {
   if (t.k === 'loot') { const id = S.pool.pop(); if (!id) return next(S, ev); S.phase = 'loot'; S.step = { relic: id, votes: S.heroes.map(() => null) }; return; }
   if (t.k === 'event') { S.phase = 'event'; S.step = { id: t.id, votes: S.heroes.map(() => null) }; return; }
   if (t.k === 'camp') { S.phase = 'camp'; S.step = { acted: S.heroes.map(() => 0), ready: S.heroes.map(() => false) }; return; }
-  if (t.k === 'climb') { S.phase = 'climb'; S.step = {}; }
+  if (t.k === 'climb') { S.phase = 'climb'; S.step = { down: !S.rising && S.depth < DEEPEST, wishes: S.heroes.map(() => null) }; }
 }
 
 // --- Combat -------------------------------------------------------------------------
@@ -134,9 +135,14 @@ function finish(S, ev) {
   for (const u of C.units) if (u.side === 'hero') S.heroes[u.h].hp = Math.max(1, u.hp);
   if (C.lantern.on) S.bearer = unit(C, C.lantern.on).h;
   const left = foesOf(C).map(({ type, trait, hp }) => ({ type, trait, hp }));
-  for (const h of S.heroes) if (h.dead && !h.buried) { h.buried = true; S.stats.deaths.push({ name: h.name, cls: h.cls, where: ROOMS[r.type].name }); }
+  for (const h of S.heroes) if (h.dead && !h.buried) { h.buried = true; S.stats.deaths.push({ name: h.name, cls: h.cls, where: lair(r.type, S.depth).name }); }
   S.combat = null;
-  if (how === 'lost' || C.kind === 'ascent') return end(S, ev, how !== 'lost');
+  if (how === 'lost' || (C.kind === 'ascent' && !S.floors.length)) return end(S, ev, how !== 'lost');
+  if (C.kind === 'ascent') { // un étage de remonté, il en reste
+    S.depth--; S.floor = S.floors.pop(); S.todo = [{ k: 'climb' }];
+    S.heroes = S.heroes.map((h) => (h.dead ? rescue(S, ev, h) : { ...h, hp: Math.min(h.max, h.hp + 6) }));
+    return next(S, ev);
+  }
   const heritage = S.heroes.map((h) => h.dead && h.deck.filter((c) => !['base', 'wound'].includes(card(c).rar))).filter(Boolean).flat();
   if (heritage.length && S.heroes.some((h) => !h.dead)) S.todo.unshift({ k: 'reward', title: 'Un sac abandonné', picks: S.heroes.map((h) => (h.dead ? [] : shuffle(S, [...new Set(heritage)]).filter((c) => !card(c).cls || card(c).cls === h.cls).slice(0, 3))) });
   S.heroes = S.heroes.map((h) => (h.dead ? rescue(S, ev, h) : h));
@@ -147,7 +153,7 @@ function finish(S, ev) {
   }
   r.foes = null;
   const kind = C.kind;
-  S.treasure += { fight: 1, elite: 3, boss: 6 }[kind];
+  S.treasure += { fight: 1, elite: 3, boss: 6 }[kind] * S.depth;
   if (kind === 'boss') { gain(S, ev, 3); r.done = true; S.todo.push({ k: 'reward' }, { k: 'loot' }, { k: 'climb' }); } else {
     const then = S.todo.splice(0).filter((t) => t.title || t.k === 'room');
     S.todo.push(...then.filter((t) => t.title), { k: 'reward' }, ...(kind === 'elite' && r.type === 'elite' ? [{ k: 'loot' }] : []), ...then.filter((t) => t.k === 'room'));
@@ -164,10 +170,10 @@ function rescue(S, ev, h) {
   ev.push({ t: 'tale', title: 'Un rescapé', text: `Il faut laisser le corps de ${h.name} sur place. Plus loin, quelqu’un appelle à voix basse : ${H.name} se cache là depuis une autre expédition, et se joint à vous.` });
   return H;
 }
-function offer(S, cls) {
-  const all = findable(cls), out = [];
+function offer(S, cls, rars = null) {
+  const all = findable(cls).filter((c) => !rars || rars.includes(c.rar)), out = [];
   while (out.length < 3) {
-    const pool = all.filter((c) => !out.includes(c.id)).map((c) => [c.id, WEIGHT[c.rar] * (c.cls ? 2.2 : 1)]);
+    const left = all.filter((c) => !out.includes(c.id)), pool = (left.length ? left : findable(cls).filter((c) => !out.includes(c.id))).map((c) => [c.id, WEIGHT[c.rar] * (c.cls ? 2.2 : 1)]);
     let x = rand(S) * pool.reduce((s, [, w]) => s + w, 0);
     out.push(pool.find(([, w]) => (x -= w) < 0)?.[0] ?? pool[0][0]);
   }
@@ -247,6 +253,22 @@ function onEvent(S, ev, a, mine) {
       tale('Vous leur fermez les yeux et vous lisez leurs noms dans le carnet. Puis vous dormez un peu, à côté d’eux.');
     }
   }
+  if (S.step.id === 'confession') {
+    const l = who('avouer'), told = [];
+    for (const i of l) { const h = S.heroes[i], c = shuffle(S, h.deck.flatMap((r, k) => (r.endsWith('+') || card(r).dead ? [] : [k])))[0]; h.hp = Math.max(1, h.hp - 4); if (c !== undefined) { told.push(`${h.name.split(' ')[0]} affûte ${card(h.deck[c]).name}`); h.deck[c] += '+'; } }
+    if (!l.length) darken(S, ev, 3);
+    tale(l.length ? `Le volet se referme. ${told.join(', ')}.` : 'Vous vous taisez. Derrière la grille, une plume gratte longtemps. Le donjon gagne 3 ombres.');
+  }
+  if (S.step.id === 'tronc') {
+    if (a.v === 'donner') { if (S.light < 2) fail('Il faut 2 braises.'); spend(S, ev, 2); S.todo.unshift({ k: 'reward', title: 'La main s’ouvre', picks: S.heroes.map((h) => offer(S, h.cls, ['rare', 'epique', 'legendaire'])) }); tale('Les deux braises disparaissent dans la fente. Le bronze grince, et la paume se retourne.'); } else { darken(S, ev, 3); S.todo.unshift({ k: 'loot' }); tale('Le couvercle cède au troisième coup. Les doigts de bronze se referment une seconde trop tard. Le donjon gagne 3 ombres.'); }
+  }
+  if (S.step.id === 'enfant') {
+    if (a.v === 'prendre') { gain(S, ev, 4); darken(S, ev, 2); tale('Il ne se débat pas. Quand vous vous retournez, le banc est vide. La lanterne gagne 4 braises, le donjon 2 ombres.'); } else {
+      for (const h of S.heroes) heal(h, 6);
+      for (const r of S.floor.rooms) r.seen = r.known = true;
+      tale('Il marche devant vous, dit ce qu’il y a derrière chaque porte, et partage son pain. Au dernier pilier, il souffle sa bougie et s’en va.');
+    }
+  }
   next(S, ev);
 }
 
@@ -270,17 +292,29 @@ function onCamp(S, ev, a, mine) {
 
 // --- La Remontée --------------------------------------------------------------------------------
 function onClimb(S, ev, a, mine) {
+  const st = S.step;
+  if (a.t === 'wish') { mine(a.h); if (!st.down || a.h === S.bearer || !['climb', 'descend'].includes(a.v)) fail('Avis impossible ici.'); st.wishes[a.h] = st.wishes[a.h] === a.v ? null : a.v; return; }
   mine(S.bearer);
+  if (a.t === 'descend') { if (!st.down) fail('L’escalier s’arrête ici.'); return descend(S, ev); }
   if (a.t !== 'climb') fail('Action inconnue.');
+  S.rising = true;
   const fled = S.floor.rooms.filter((r) => r.foes), r = fled.length ? pick(S, fled) : pick(S, S.floor.rooms.filter((k) => k.fought).concat(S.floor.rooms.find((k) => k.type === 'combat')));
-  const hunters = recruit(S, heroBudget(S.heroes.length, 'ascent') + Math.floor(S.shadow / 2)).filter((f) => f.type !== 'portebraise');
+  const hunters = recruit(S, heroBudget(S.heroes.length, 'ascent', S.depth) + Math.floor(S.shadow / 2)).filter((f) => f.type !== 'portebraise');
   S.shadow = 0;
   S.floor.at = r.c; S.phase = 'combat'; S.step = null;
   ev.push({ t: 'tale', title: 'La Remontée', text: fled.length ? 'Vous repassez par la salle que vous aviez fuie. Ils y sont encore, et d’autres les ont rejoints.' : 'Vous aviez vidé cette salle. Entre-temps, d’autres sont arrivés.' });
   begin(S, ev, { kind: 'ascent', foes: [...(r.foes ?? []), ...hunters], plan: r.plan, flip: r.flip });
 }
+/** Un étage plus bas. Celui qu'on quitte reste en l'état : on y repassera en remontant. */
+function descend(S, ev) {
+  S.floors.push(S.floor); S.depth++; S.deepest = S.depth - 1; S.floor = makeFloor(S); S.events = shuffle(S, [...FLOORS[S.depth].events]);
+  for (const h of S.heroes) h.hp = Math.min(h.max, h.hp + Math.ceil(h.max / 3));
+  S.step = S.wishes = null; S.phase = 'map';
+  ev.push({ t: 'tale', title: FLOORS[S.depth].name, text: FLOORS[S.depth].arrive });
+  menace(S, ev); scout(S);
+}
 function end(S, ev, won) {
   S.phase = 'end'; S.step = null;
-  S.ended = { won, treasure: won ? S.treasure + S.light : Math.floor(S.treasure / 2), light: S.light, lost: S.heroes.filter((h) => h.dead).map((h) => h.name) };
+  S.ended = { won, depth: 1 + Math.max(S.floors.length, S.deepest ?? 0), treasure: won ? S.treasure + S.light : Math.floor(S.treasure / 2), light: S.light, lost: S.heroes.filter((h) => h.dead).map((h) => h.name) };
   ev.push({ t: 'end', won });
 }

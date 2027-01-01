@@ -401,10 +401,10 @@ Chaque ennemi a **une règle de ciblage simple**, lisible sur sa fiche. L'intell
 | | Arbalétrier emmuré | 7 | Tire sur le héros éclairé le plus éloigné |
 | | Porte-braise | 6 | N'attaque pas, court vers la sortie ; +1 braise si on l'abat |
 | **2. La Nef inverse** | Choriste | 8 | Les autres ennemis font +1 dégât tant qu'il vit |
-| | Pénitent | 14 | Renvoie 2 dégâts aux attaques de contact |
-| | Reliquaire | 10 | Vole la dernière carte jouée ; la rend quand il meurt |
+| | Pénitent | 13 | Renvoie 2 dégâts aux attaques de contact |
+| | Reliquaire | 10 | Vole la dernière carte de la défausse ; la rend quand il meurt |
 | | Bedeau | 12 | Tire un héros de 3 cases hors de la lumière |
-| | Ossuaire | 16 | Se sépare en deux Rampants à sa mort |
+| | Ossuaire | 12 | Se sépare en deux Rampants à sa mort |
 | **3. La Forge du couchant** | Coulée | 10 | Laisse des cases brûlantes derrière elle |
 | | Forgeur | 16 | +2 dégâts à chaque manche où il n'est pas blessé |
 | | Aveugle-né | 9 | Fuit la lumière ; double ses dégâts dans le noir |
@@ -425,7 +425,10 @@ Leurs grandes attaques sont annoncées une manche à l'avance, cases marquées a
 - *Ce qu'elle enseigne :* se répartir, et utiliser les déplacements forcés.
 
 **Le Chœur (étage 2).** Trois chanteurs soudés par la même robe, avec chacun sa vie.
-- *Phase 1 :* une partition de 4 mesures est affichée. À chaque manche, un chanteur joue la sienne : souffle, appel, cri. Le blesser assez pendant sa mesure l'annule.
+- *Phase 1 :* la partition est affichée : le chant de la manche, puis les deux suivants. Chaque voix a le sien. Le blesser assez pendant la manche le brise.
+  - *La Basse, Grondement :* frappe trois colonnes marquées et y éteint les cierges.
+  - *Le Ténor, Appel :* relève un mort, deux à quatre héros.
+  - *La Soprano, Cri :* blesse chaque héros éclairé et souffle une braise. Se mettre dans le noir est donc une réponse.
 - *Phase 2, au premier mort :* les survivants reprennent ses mesures. L'ordre des morts change donc le combat.
 - *Phase 3 :* le dernier chante seul, deux mesures par manche.
 - *Ce qu'il enseigne :* lire l'avenir et concentrer ses coups.
@@ -444,14 +447,16 @@ Deux formats : **collectif**, tranché par le Porteur après discussion, et **di
 
 - **Le puits qui récite** (dilemme). Chacun peut y jeter une carte. Si un seul le fait, il reçoit une carte épique. Si plusieurs le font, chacun reçoit une carte commune.
 - **La table mise** (dilemme). Manger rend 8 points de vie. Si tous mangent, le donjon gagne 3 ombres.
-- **L'enfant à la bougie** (collectif). L'escorter coûte 1 PA à un héros par combat. L'amener au bivouac rapporte une relique.
+- **L'enfant à la bougie** (collectif, étage 2). Marcher avec lui révèle toutes les portes et soigne 6 points de vie. Lui prendre sa bougie rend 4 braises et donne 2 ombres au donjon.
+- **Le confessionnal** (dilemme, étage 2). Avouer coûte 4 points de vie et affûte une carte au hasard. Si personne n'avoue, le donjon gagne 3 ombres.
+- **Le tronc des pauvres** (collectif, étage 2). Donner 2 braises : chacun choisit une carte rare ou mieux. Forcer la boîte : une relique, et 3 ombres pour le donjon.
 - **Le camp des Précédents** (collectif). Un feu éteint, des noms que vous connaissez. Fouiller (butin) ou veiller les morts (oublier une Blessure).
-- **Le marchand de souvenirs** (collectif). Il n'accepte que des braises, ou des cartes que vous aimez.
-- **L'escalier du plafond** (collectif). Un raccourci vers le gardien, en sautant le bivouac.
+- *Plus tard :* **Le marchand de souvenirs** (collectif). Il n'accepte que des braises, ou des cartes que vous aimez.
+- *Plus tard :* **L'escalier du plafond** (collectif). Un raccourci vers le gardien, en sautant le bivouac.
 
 ## 11. La Remontée
 
-Après chaque gardien, le groupe vote : descendre ou remonter. L'égalité est tranchée par le Porteur. Après l'étage 3, on remonte.
+Après chaque gardien, le groupe vote : descendre ou remonter. Chacun montre son avis, le Porteur tranche. Descendre rend un tiers de la vie. Après l'étage 3, on remonte.
 
 - On traverse **une salle par étage descendu**, choisie parmi celles déjà visitées, **dans l'état où on l'a laissée** : ennemis fuis, pièges intacts, cierges, corps.
 - Le but est de **sortir**, pas de tuer : tous les héros debout doivent atteindre la sortie en 4 manches. Ensuite, l'obscurité inflige des dégâts croissants.

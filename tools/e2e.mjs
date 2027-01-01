@@ -1,5 +1,5 @@
 // Vraies parties dans de vrais navigateurs (Edge), à travers le vrai courtier PeerJS.
-// Usage : npm start, puis node tools/e2e.mjs <solo|solomobile|duo|quatre|fin> [url]
+// Usage : npm start, puis node tools/e2e.mjs <solo|solomobile|duo|quatre|fin|nef|retour> [url]
 import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
 const [, , part = 'solo', url = 'http://localhost:3000/'] = process.argv;
@@ -33,7 +33,7 @@ async function play(p, label) {
     case 'loot': return (await click('[data-give]')) || (await click('[data-loot=need]:not([disabled])')) || click('[data-loot=greed]');
     case 'event': return click('[data-choose]:not([disabled])');
     case 'camp': return (await click('[data-rest]:not(:has(small))')) || click('[data-camp=leave]');
-    case 'climb': return click('[data-do=climb]');
+    case 'climb': return (part !== 'fin' && await click('[data-do=descend]')) || click('[data-do=climb]');
     case 'end': return false;
     case 'combat': return fight(p);
   }
@@ -96,6 +96,22 @@ const scenarios = {
     await until([[p, 'fin']], async () => (await state(p)).kind === 'ascent', 15000); check((await state(p)).kind === 'ascent', 'la Remontée commence');
     check(await forward(p, (S, next) => next.phase === 'end' && next.ended.won), 'Remontée presque finie');
     await until([[p, 'fin']], async () => (await state(p)).phase === 'end', 25000); const e = await p.evaluate(() => vepre.state.game.ended); check(e?.won && await p.locator('.tally').count(), 'l’écran de victoire s’affiche'); await shot(p, 'fin-victoire');
+  },
+  /** L'étage 2 : l'escalier, un combat, le Chœur, les deux Remontées, la victoire. */
+  nef: async () => {
+    const p = await player('Ana'); await p.click('[value=solo]'); for (const h of ['morrigan', 'seraphine']) await p.click(`[data-lock=${h}]`); await p.click('[data-do=start]'); await p.waitForSelector('.map');
+    const well = (S) => S.heroes.every((h) => h.hp > h.max / 2), at = (S) => S.depth === 2;
+    check(await forward(p, (S, next) => next.phase === 'climb' && next.step.down && well(S)), 'arrivée à l’escalier'); await until([[p, 'nef']], async () => (await state(p)).phase === 'climb' && !(await state(p)).over, 15000);
+    check(await p.locator('[data-do=descend]').count() && await p.locator('[data-do=climb]').count(), 'les deux choix sont là'); await p.click('[data-do=descend]'); await p.waitForSelector('.map'); check((await p.locator('.where').textContent()).includes('La Nef inverse'), 'la carte de la Nef s’affiche'); await until([[p, 'nef']], async () => !(await state(p)).over, 5000);
+    await until([[p, 'nef']], async () => (await state(p)).round >= 2, 20000); check((await state(p)).round >= 2 || (await state(p)).phase !== 'map', 'un combat de la Nef se joue par clics');
+    check(await forward(p, (S, next) => at(S) && !S.combat && next.combat?.kind === 'boss' && well(S)), 'porte du Chœur'); await until([[p, 'nef']], async () => (await state(p)).kind === 'boss', 15000); await until([[p, 'nef']], async () => !(await state(p)).over, 5000);
+    check(await p.locator('.score li').count() >= 3, 'la partition s’affiche'); await until([[p, 'nef']], async () => (await state(p)).round >= 3 || (await state(p)).phase !== 'combat', 25000); await shot(p, 'nef-choeur'); check((await state(p)).round >= 3 || (await state(p)).phase !== 'combat', 'deux manches contre le Chœur'); check(misses < 4, `${misses} gestes sans effet`);
+  },
+  /** Suite : après le Chœur, deux étages à remonter. */
+  retour: async () => {
+    const p = await player('Ana'); await p.click('[value=solo]'); for (const h of ['morrigan', 'seraphine']) await p.click(`[data-lock=${h}]`); await p.click('[data-do=start]'); await p.waitForSelector('.map');
+    check(await forward(p, (S, next) => S.depth === 2 && S.combat?.kind === 'ascent' && next.phase === 'climb'), 'première Remontée presque finie'); await until([[p, 'retour']], async () => (await state(p)).phase === 'climb', 15000); check((await p.locator('.panel').textContent()).includes('Encore un étage'), 'il reste un étage à remonter'); await shot(p, 'retour-loge');
+    check(await forward(p, (S, next) => next.phase === 'end' && next.ended.won && next.ended.depth === 2), 'seconde Remontée presque finie'); await until([[p, 'retour']], async () => (await state(p)).phase === 'end', 25000); check((await p.evaluate(() => vepre.state.game.ended))?.depth === 2, 'victoire depuis l’étage 2'); await shot(p, 'retour-victoire');
   },
   solo: async () => { const p = await player('Ana'); await shot(p, 'solo-accueil'); await solo(p, 'solo'); },
   solomobile: async () => { const p = await player('Ana', { width: 390, height: 844 }, true); await shot(p, 'tel-accueil'); await solo(p, 'tel', ['vesper', 'silas']); },

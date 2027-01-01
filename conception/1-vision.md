@@ -8,7 +8,7 @@ Vous descendez à quatre dans une ville bâtie à l'envers, avec une seule lante
 
 ## L'univers
 
-Il y a quarante ans, le soleil est tombé. Il a percé le sol et continue de s'enfoncer. Le peuple de **Vêpre** l'a suivi : il a creusé, et bâti ses faubourgs, ses nefs et ses forges la tête en bas, toujours plus près de la lumière. Puis Vêpre s'est tue.
+Il y a vingt ans, le soleil est tombé. Il a percé le sol et continue de s'enfoncer. Le peuple de **Vêpre** l'a suivi : il a creusé, et bâti ses faubourgs, ses nefs et ses forges la tête en bas, toujours plus près de la lumière. Puis Vêpre s'est tue.
 
 En surface, on vit des braises que les expéditions remontent. Chacune part en jurant d'être la dernière, et le Registre en compte déjà des dizaines. La vôtre est la suivante.
 

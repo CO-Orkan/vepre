@@ -45,27 +45,34 @@ navigateur de l'hôte                                navigateur d'un invité
 
 - **Une carte :** une entrée dans `CARDS`. Son effet s'écrit avec les outils du moteur (`k.attack`, `k.guard`, `k.push`…).
 - **Un ennemi :** une entrée dans `FOES`, avec sa règle de ciblage, une image `art/f-<id>.webp`, sa hauteur dans `TALL` (`scene.js`) et une figurine de secours dans `sculpt.js`.
-- **Une salle :** un plan en texte dans `PLANS`.
+- **Une salle :** un plan en texte dans `PLANS` (étage 1) ou `NAVES` (étage 2).
+- **Un étage :** une entrée dans `FLOORS` (`content.js`) : plans, ennemis, élites, gardien, événements, noms et textes. Monter `DEEPEST` l'ouvre. Ajouter son encre dans `INKS` (`scene.js`) et `:root[data-depth]` (`style.css`), et sa musique dans `TUNES` (`audio.js`).
 
 Ensuite : `npm test`, puis `npm run sim` pour vérifier l'équilibre.
 
 ## Mesures du prototype
 
-Deux profils d'automate encadrent un groupe humain : l'un calcule parfaitement la réponse des ennemis, l'autre ne l'anticipe pas. 560 expéditions par ligne pour le distrait ; 280, 168 et 84 pour le parfait.
+Deux profils d'automate encadrent un groupe humain : l'un calcule parfaitement la réponse des ennemis, l'autre ne l'anticipe pas. Mesures refaites avec l'étage 2, après correction de l'automate : il restait parfois bloqué derrière un mur pendant la Remontée, ce qui faussait les anciens chiffres.
 
-| Héros | Victoires, distrait | Victoires, parfait | Manches par combat normal |
-|---|---|---|---|
-| 2 | 58 % | 91 % | 2,5 à 3,6 |
-| 3 | 49 % | 90 % | 2,9 à 4,1 |
-| 4 | 58 % | 90 % | 3,1 à 4,4 |
+Part des groupes qui rentrent vivants :
 
-Victoires par héros, automate distrait, à 2, 3 et 4 :
+| Héros | S'arrête à l'étage 1, distrait | Descend à l'étage 2, distrait | Étage 1, parfait | Étage 2, parfait |
+|---|---|---|---|---|
+| 2 | 64 % (420 parties) | 38 % (300) | 90 % (150) | 86 % (110) |
+| 3 | 54 % (250) | 28 % (160) | 93 % (70) | 94 % (50) |
+| 4 | 60 % (140) | 34 % (90) | 100 % (40) | 100 % (30) |
 
-| Aldric | Nyra | Ezekiel | Seraphine | Brom | Morrigan | Silas | Vesper |
-|---|---|---|---|---|---|---|---|
-| 60, 40, 50 | 51, 46, 61 | 55, 48, 55 | 54, 53, 63 | 66, 43, 50 | 60, 58, 66 | 53, 50, 59 | 61, 52, 61 |
+Pour refaire ces mesures : `node tools/sim.js 300 2 distrait`, avec `surface` en plus pour remonter dès l'étage 1.
 
-Chaque chiffre a une marge d'environ 6 à 8 points. À surveiller : Aldric et Brom sont sous la moyenne à trois et à quatre avec l'automate distrait, mais pas avec le parfait (87 à 92 %). Cet automate n'accorde aucune valeur à la Garde, ce qui les défavorise. Seules de vraies parties trancheront.
+Lecture : descendre coûte à un groupe distrait près de la moitié de ses chances, pour des vestiges doublés. Un groupe parfait ne craint presque rien ; la marge est de 5 à 10 points selon la ligne.
+
+À surveiller : à deux héros distraits, Aldric ne ressort de l'étage 2 que dans 14 % des cas, contre 61 % pour Morrigan. L'automate n'accorde aucune valeur à la Garde, ce qui le défavorise ; avec le parfait il est à 71 %. Seules de vraies parties trancheront.
+
+## Comment tient l'étage 2
+
+- `S.depth` : étage courant. `S.floors` : étages quittés, gardés en l'état pour la Remontée. `S.rising` : on remonte, on ne redescend plus. Une partie enregistrée avant l'étage 2 reçoit ces champs à sa première action.
+- **Le Chœur** : trois unités qui ne bougent pas (`mv: 0`), chacune avec sa `voice`. `C.score` est la partition, `C.sung` le nombre de chants de la manche. `threats(S)` calcule les dégâts annoncés qui ne visent pas un seul héros ; l'écran ne recalcule rien.
+- **Images provisoires :** `node tools/vignettes.mjs` les grave à partir de `sculpt.js`. Pour passer aux vraies : figurine dans `art/f-<id>.webp` et sa hauteur dans `TALL` (sans cette ligne, la figurine sculptée reste sur le plateau) ; illustrations sous le même nom.
 
 ## Ajouter un héros
 
@@ -83,6 +90,7 @@ Une entrée dans `HEROES` (avec `res` s'il a une ressource propre), dix cartes d
 | Rescapé | Un héros libre au hasard, pas encore celui d'une ancienne expédition | Le Registre arrive au jalon 7 |
 | Joueur lent | Pas de sablier | À décider après de vraies parties |
 | Héros à terre à la Remontée | On le relève, on ne le porte pas | Une règle de moins |
+| Le Chœur | La partition montre trois chants, pas quatre ; les voix se tiennent en triangle | Lisible au téléphone ; alignées, elles se cachaient |
 | Passages secrets, marchand, version alternative des decks | Absents | Jalon 5 |
 
 ## Caméra de combat

@@ -611,3 +611,141 @@ Style: scratchboard illustration. Solid black board, image carved out with fine 
 
 Use only black and bone in this image. No text, no watermark.
 ```
+
+## D. Étage 2 : figurines de la Nef (8 images)
+
+Elles remplacent les images provisoires gravées par le code. Joins la figurine de la Concierge (`figurine-14.png`) comme référence de style. **Ces prompts n'ont pas été essayés.** Commence par les trois voix du Chœur : ce sont les plus visibles.
+
+### Choriste
+
+Fichier : `figurine-15.png`
+
+```text
+Full-body concept art of a single tabletop miniature, for conversion into a 3D model. Chorister: a gaunt choir singer in a heavy pleated robe, a wide ruff collar, a deep hood, head thrown back, mouth stretched impossibly wide open in song, eyes sewn shut, holding an open hymn book with both hands.
+
+Front view, slightly from above, neutral standing pose, whole figure visible from head to base, arms clearly separated from the body, standing on a thin round base. One figure only, centred, square image, plain light grey background, soft even lighting, no cast shadow.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, large simple shapes, deep folds, strong silhouette readable at 80 pixels. Flames are solid sculpted shapes in copper orange. Dark fantasy.
+
+No text, no scenery, no other character, no watermark.
+```
+
+### Pénitent
+
+Fichier : `figurine-16.png`
+
+```text
+Full-body concept art of a single tabletop miniature, for conversion into a 3D model. Penitent: a tall flagellant in a long pointed hood with two small eye holes, a ragged robe bound by a belt of iron spikes pointing outwards, hunched shoulders, a knotted three-tailed whip in one hand.
+
+Front view, slightly from above, neutral standing pose, whole figure visible from head to base, arms clearly separated from the body, standing on a thin round base. One figure only, centred, square image, plain light grey background, soft even lighting, no cast shadow.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, large simple shapes, deep folds, strong silhouette readable at 80 pixels. Flames are solid sculpted shapes in copper orange. Dark fantasy.
+
+No text, no scenery, no other character, no watermark.
+```
+
+### Reliquaire
+
+Fichier : `figurine-17.png`
+
+```text
+Full-body concept art of a single tabletop miniature, for conversion into a 3D model. Reliquary: a walking house-shaped medieval reliquary shrine with a pitched roof, three pinnacles and small arched windows, carried by four thin spider-like legs of its own, two long thieving arms reaching forward, a single round eye behind the middle window.
+
+Front view, slightly from above, neutral standing pose, whole figure visible from head to base, arms clearly separated from the body, standing on a thin round base. One figure only, centred, square image, plain light grey background, soft even lighting, no cast shadow.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, large simple shapes, deep folds, strong silhouette readable at 80 pixels. Flames are solid sculpted shapes in copper orange. Dark fantasy.
+
+No text, no scenery, no other character, no watermark.
+```
+
+### Bedeau
+
+Fichier : `figurine-18.png`
+
+```text
+Full-body concept art of a single tabletop miniature, for conversion into a 3D model. Beadle: a very tall thin church beadle in a narrow long coat, a wide flat hat, an expressionless waxen face, holding a long pole ending in a large curved iron hook, a chain hanging from the other hand.
+
+Front view, slightly from above, neutral standing pose, whole figure visible from head to base, arms clearly separated from the body, standing on a thin round base. One figure only, centred, square image, plain light grey background, soft even lighting, no cast shadow.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, large simple shapes, deep folds, strong silhouette readable at 80 pixels. Flames are solid sculpted shapes in copper orange. Dark fantasy.
+
+No text, no scenery, no other character, no watermark.
+```
+
+### Ossuaire
+
+Fichier : `figurine-19.png`
+
+```text
+Full-body concept art of a single tabletop miniature, for conversion into a 3D model. Ossuary: a hulking figure built entirely of stacked human skulls and bones, an ossuary wall that learned to walk, one larger skull as its head, a giant femur raised as a club.
+
+Front view, slightly from above, neutral standing pose, whole figure visible from head to base, arms clearly separated from the body, standing on a thin round base. One figure only, centred, square image, plain light grey background, soft even lighting, no cast shadow.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, large simple shapes, deep folds, strong silhouette readable at 80 pixels. Flames are solid sculpted shapes in copper orange. Dark fantasy.
+
+No text, no scenery, no other character, no watermark.
+```
+
+### La Basse (Chœur)
+
+Fichier : `figurine-20.png`
+
+```text
+Full-body concept art of a single tabletop miniature, for conversion into a 3D model. The Bass, first of three giant singers sewn into one shared robe: a massive barrel-chested old man, long beard, hood, mouth wide open. The robe is torn open along his left side with thick visible stitches hanging from the seam, tall lit candles at his feet.
+
+Front view, slightly from above, neutral standing pose, whole figure visible from head to base, arms clearly separated from the body, standing on a thin round base. One figure only, centred, square image, plain light grey background, soft even lighting, no cast shadow.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, large simple shapes, deep folds, strong silhouette readable at 80 pixels. Flames are solid sculpted shapes in copper orange. Dark fantasy.
+
+No text, no scenery, no other character, no watermark.
+```
+
+### Le Ténor (Chœur)
+
+Fichier : `figurine-21.png`
+
+```text
+Full-body concept art of a single tabletop miniature, for conversion into a 3D model. The Tenor, middle one of three giant singers sewn into one shared robe: a broad man holding an enormous open music book, hood, head thrown back, mouth wide open. Thick visible stitches along both sides of the robe, tall lit candles at his feet.
+
+Front view, slightly from above, neutral standing pose, whole figure visible from head to base, arms clearly separated from the body, standing on a thin round base. One figure only, centred, square image, plain light grey background, soft even lighting, no cast shadow.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, large simple shapes, deep folds, strong silhouette readable at 80 pixels. Flames are solid sculpted shapes in copper orange. Dark fantasy.
+
+No text, no scenery, no other character, no watermark.
+```
+
+### La Soprano (Chœur)
+
+Fichier : `figurine-22.png`
+
+```text
+Full-body concept art of a single tabletop miniature, for conversion into a 3D model. The Soprano, last of three giant singers sewn into one shared robe: a very tall woman with an unnaturally long neck, a crown of thin metal rays around her hood, both arms raised, mouth wide open. Thick visible stitches along her right side, tall lit candles at her feet.
+
+Front view, slightly from above, neutral standing pose, whole figure visible from head to base, arms clearly separated from the body, standing on a thin round base. One figure only, centred, square image, plain light grey background, soft even lighting, no cast shadow.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, large simple shapes, deep folds, strong silhouette readable at 80 pixels. Flames are solid sculpted shapes in copper orange. Dark fantasy.
+
+No text, no scenery, no other character, no watermark.
+```
+
+## E. Étage 2 : planche 16 (lieux, événements, reliques)
+
+Fichier : `planche-16.png`. Joins la planche 14 comme référence de style. L'encre passe au lie-de-vin : c'est celle de l'étage.
+
+```text
+A 3x3 grid of nine separate square illustrations, equal size, separated by plain black gutters, square image.
+
+Style: scratchboard illustration. Solid black board, image carved out with fine scratched lines, hand-made hatching that follows the form, like a 19th-century wood engraving in negative. Strict palette: near-black #0b0a0d background, bone #f1e7d0 lines where light falls, dim wine purple #b184c2 lines in the shadows, bright copper orange #ff8b3d ONLY for flames and embers. No other colour, no grey wash, no soft gradients. Dark fantasy, a cathedral city built upside down under the ground. Bold readable silhouettes, one clear subject per image, still legible at 60 pixels.
+
+Top left: Three giant hooded singers sewn into one single shared robe, mouths wide open, in front of tall gothic arches, candles at their feet.
+Top centre: A gothic cathedral nave turned upside down, rows of wooden pews hanging from the ceiling, a fallen iron chandelier still burning on the stone floor.
+Top right: An old wooden confessional booth, curtains half drawn, pale fingers gripping the small grille, two lit candles on the floor.
+Middle left: An iron alms box set into a stone pillar, an outstretched bronze hand below it with a coin slot in its palm.
+Middle centre: A small child in a worn coat sitting between two church pews, shielding a lit candle with both hands.
+Middle right: A narrow spiral staircase going both up and down, warm light from above, darkness and candle wax below.
+Bottom left: A cracked ornate censer hanging from three chains, on pure black.
+Bottom centre: A thick old psalter bound in stitched leather with iron clasps, on pure black.
+Bottom right: A broken cluster of gothic columns on a square base, on pure black.
+
+No text, no letters, no numbers, no captions, no card frames, no borders, no icons, no watermark.
+```

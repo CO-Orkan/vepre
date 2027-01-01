@@ -1,7 +1,7 @@
 // Moteur de combat. Aucune dépendance à l'affichage ni au réseau ; tout le hasard passe par S.rng.
 // S : l'expédition entière. S.combat (C) : le combat en cours, en données simples et sérialisables.
 import { card, values } from './cards.js';
-import { FOES, HEROES, PLANS, BOSS_PLAN, TRAITS, RELICS } from './content.js';
+import { FLOORS, FOES, HEROES, TRAITS, RELICS } from './content.js';
 
 export const fail = (msg) => { throw Object.assign(new Error(msg), { userFacing: true }); };
 export const HAND = 5, PA = 3, MAX_FOES = 7, NOISE = 7;
@@ -71,7 +71,7 @@ export function radius(S) {
 export function lit(S, c) {
   const C = S.combat;
   if (C.black) return false;
-  return C.bright || dist(C, c, lanternAt(C)) <= radius(S) || C.candles.some((k) => dist(C, c, k.c) <= k.r);
+  return C.bright || C.lamps?.some((k) => dist(C, c, k) <= 1) || dist(C, c, lanternAt(C)) <= radius(S) || C.candles.some((k) => dist(C, c, k.c) <= k.r);
 }
 export const nightly = (S, u) => !lit(S, u.c);
 /** Position avantageuse de Nyra : elle est dans le noir, ou un allié touche déjà la cible. */
@@ -83,25 +83,25 @@ function charge(S, ev, u, n) { const r = HEROES[u.cls].res, was = u.res; if (!r)
 const relic = (S, u, id) => S.heroes[u.h].relics.includes(id);
 const fullOf = (S, u, id) => relic(S, u, id) && RELICS[id].aff.includes(u.cls); // effet complet
 
-export const heroBudget = (n, kind) => Math.round({ fight: 4 * n - 1.8, elite: 4 * n - 1.8, ascent: 2.4 * n }[kind] ?? 0);
+export const heroBudget = (n, kind, depth = 1) => Math.round(({ fight: 4 * n - 1.8, elite: 4 * n - 1.8, ascent: 2.4 * n }[kind] ?? 0) * (depth > 1 && n > 2 ? 1.15 : 1));
 
 /** Compose un groupe d'ennemis pour un budget. */
 export function recruit(S, budget, { elite = false } = {}) {
-  const out = [], pool = ['rampant', 'rampant', 'veilleur', 'mouchette', 'arbaletrier', 'portebraise'];
+  const out = [], { pool, elite: chiefs, filler } = FLOORS[S.depth ?? 1];
   let left = budget;
-  if (elite) { out.push({ type: pick(S, ['veilleur', 'rampant', 'arbaletrier']), trait: pick(S, Object.keys(TRAITS)) }); left -= FOES[out[0].type].cost + 1; }
+  if (elite) { out.push({ type: pick(S, chiefs), trait: pick(S, Object.keys(TRAITS)) }); left -= FOES[out[0].type].cost + 1; }
   while (left > 0 && out.length < MAX_FOES) {
-    const ok = pool.filter((t) => FOES[t].cost <= left && !(['mouchette', 'portebraise'].includes(t) && out.some((f) => f.type === t)));
+    const ok = pool.filter((t) => FOES[t].cost <= left && !(['mouchette', 'portebraise', 'choriste'].includes(t) && out.some((f) => f.type === t)));
     if (!ok.length) break;
     const type = pick(S, ok);
     out.push({ type }); left -= FOES[type].cost;
   }
-  if (!out.some((f) => FOES[f.type].dmg > 1)) out[0] = { type: 'rampant' };
+  if (!out.some((f) => FOES[f.type].dmg > 1)) out[0] = { type: filler };
   for (const f of out) if (left >= 2 && !f.trait) { f.trait = pick(S, Object.keys(TRAITS)); left -= 2; } // plafond atteint : on renforce
   return out;
 }
 
-export const foeMax = (S, f) => (f.type === 'concierge' ? 41 * S.heroes.length - 21 : Math.round(FOES[f.type].hp * (f.trait ? 1.5 : 1)));
+export const foeMax = (S, f) => (f.type === 'concierge' ? 41 * S.heroes.length - 21 : FOES[f.type].voice ? 15 * S.heroes.length - 4 : Math.round(FOES[f.type].hp * (f.trait ? 1.5 : 1)));
 function addFoe(S, f, c) {
   const C = S.combat, max = foeMax(S, f);
   const u = { id: `f${C.nextId++}`, side: 'foe', type: f.type, trait: f.trait ?? null, c, hp: f.hp ?? max, max, guard: 0, fire: 0, rift: false, root: false, stun: false, weak: 0, late: false, lure: null, mark: 0, intent: null, seen: !!FOES[f.type].boss, fresh: true };
@@ -111,14 +111,14 @@ function addFoe(S, f, c) {
 
 /** Ouvre un combat. kind : fight, elite, boss ou ascent. */
 export function begin(S, ev, { kind, foes, plan = null, flip = false }) {
-  const rows = kind === 'boss' ? BOSS_PLAN : PLANS[plan ?? int(S, PLANS.length)];
+  const F = FLOORS[S.depth ?? 1], rows = kind === 'boss' ? F.bossPlan : F.plans[plan ?? int(S, F.plans.length)] ?? F.plans[0];
   const w = 7, h = rows.length, at = (ch) => {
     const out = [];
     rows.forEach((r, y) => [...r].forEach((k, x) => { if (ch.includes(k)) out.push(y * w + (flip ? w - 1 - x : x)); }));
     return out;
   };
   const C = S.combat = {
-    id: (S.fights = (S.fights ?? 0) + 1), w, h, kind, round: 0, walls: at('#'), exit: at('E'), back: at('X'), units: [], candles: [], traps: [], clouds: [], lantern: null,
+    id: (S.fights = (S.fights ?? 0) + 1), w, h, kind, round: 0, walls: at('#L'), lamps: at('LBTS'), exit: at('E'), back: at('X'), units: [], candles: [], traps: [], clouds: [], lantern: null,
     dim: S.curses.courant ? 1 : 0, glow: 0, black: false, bright: false, wall: null,
     last: null, slam: [], doors: kind === 'boss' ? at('D').map((c) => ({ c, state: 'shut' })) : [], reinforce: !!S.curses.renfort, limit: { ascent: 4, boss: 13 }[kind] ?? 9, nextId: 1, over: null,
   };
@@ -135,7 +135,7 @@ export function begin(S, ev, { kind, foes, plan = null, flip = false }) {
   if (S.curses.mue && kind !== 'boss') { const f = list.find((x) => !x.trait && x.type !== 'portebraise'); if (f) { f.trait = pick(S, Object.keys(TRAITS)); delete f.hp; } delete S.curses.mue; }
   const nests = shuffle(S, at('f'));
   for (const f of list) {
-    let c = nests.pop();
+    let c = FOES[f.type].voice ? at({ basse: 'B', tenor: 'T', soprano: 'S' }[f.type])[0] : nests.pop();
     if (c === undefined) c = Array.from({ length: w * (h - 4) }, (_, i) => i).find((i) => !C.walls.includes(i) && !unitAt(C, i) && !C.exit.includes(i));
     addFoe(S, f, c);
   }
@@ -161,8 +161,10 @@ function startRound(S, ev) {
     if (!u.down && C.candles.some((k) => dist(C, k.c, u.c) <= 1)) { u.guard = 2; ev.push({ t: 'guard', id: u.id, n: 2 }); }
     if (fullOf(S, u, 'diapason')) u.relayed = 0;
     drawCards(S, u, HAND - u.hand.length);
+    if (C.round === 1 && relic(S, u, 'psautier')) { drawCards(S, u, 1); if (fullOf(S, u, 'psautier')) u.pa++; }
   }
-  if (C.kind === 'boss') bossOmens(S, ev);
+  if (C.round === 1) for (const u of standing(C).filter((x) => relic(S, x, 'encensoir'))) for (const o of standing(C)) if (o === u || (fullOf(S, u, 'encensoir') && dist(C, o.c, u.c) <= 1)) { o.guard += 4; ev.push({ t: 'guard', id: o.id, n: 4 }); }
+  if (C.kind === 'boss') { bossOmens(S, ev); choir(S, ev); }
   reveal(S);
   ev.push({ t: 'round', n: C.round });
   if (C.round >= NOISE && C.kind !== 'boss') darken(S, ev, 1); // un combat qui traîne attire l'attention
@@ -194,6 +196,44 @@ function bossOmens(S, ev) {
   }
 }
 
+// --- Le Chœur ----------------------------------------------------------------------------
+const voices = (C) => foesOf(C).filter((u) => FOES[u.type].voice);
+const songDmg = (S, song) => ({ grondement: 7 + S.heroes.length, cri: 4 + Math.ceil(S.heroes.length / 2), appel: 0 })[song];
+/** Un mort laisse ses mesures aux autres ; le dernier en chante deux par manche. */
+function choir(S, ev) {
+  const C = S.combat, left = voices(C);
+  if (!left.length) return;
+  C.score ??= []; C.score.splice(0, C.sung ?? 0);
+  while (C.score.length < 6) { const bag = shuffle(S, ['grondement', 'appel', 'cri']); if (bag[0] !== C.score.at(-1)) C.score.push(...bag); }
+  if (C.voices && left.length < C.voices) ev.push({ t: 'phase', text: left.length === 1 ? 'Le dernier chante pour les deux autres : deux chants par manche.' : 'Une voix s’est tue. Les deux autres reprennent son chant.' });
+  C.voices = left.length; C.sung = left.length === 1 ? 2 : 1;
+  for (const song of C.score.slice(0, C.sung)) {
+    const u = left.find((x) => FOES[x.type].voice === song) ?? left[0];
+    if (u.intent.act === 'song') u.intent.songs.push(song); else u.intent = { act: 'song', songs: [song], dmg: 0, need: 5 * S.heroes.length + 1, took: 0 };
+    if (song === 'grondement') { const x = pick(S, standing(C)).c % C.w; C.slam = Array.from({ length: C.w * C.h }, (_, c) => c).filter((c) => Math.abs((c % C.w) - x) <= 1 && !C.walls.includes(c)); }
+  }
+}
+const sung = (S, u, song) => { const n = songDmg(S, song); return n && Math.max(0, n - u.weak + aura(S.combat, u)); };
+function sing(S, ev, u, song) {
+  const C = S.combat, n = sung(S, u, song), heard = standing(C).filter((h) => (song === 'grondement' ? C.slam.includes(h.c) : song === 'cri' && lit(S, h.c)));
+  ev.push({ t: 'song', id: u.id, song, cells: song === 'grondement' ? C.slam : [], to: heard.map((h) => h.id) });
+  for (const h of heard) hurt(S, ev, h, n, u);
+  if (song === 'grondement') C.candles = C.candles.filter((k) => !C.slam.includes(k.c));
+  if (song === 'cri' && heard.length) spend(S, ev, 1);
+  if (song === 'appel') for (let i = 0; i < (S.heroes.length > 3 ? 2 : 1) && foesOf(C).length - voices(C).length < S.heroes.length; i++) { const c = freeNear(C, pick(S, [3, 5]) * C.w + pick(S, [0, C.w - 1])); if (c >= 0) ev.push({ t: 'spawn', id: addFoe(S, { type: pick(S, ['rampant', 'reliquaire']) }, c).id }); }
+}
+/** Dégâts annoncés qui frappent une zone ou toute la salle, par héros. */
+export function threats(S) {
+  const C = S.combat, out = {}, add = (h, n) => { out[h.id] = (out[h.id] ?? 0) + n; };
+  for (const u of foesOf(C)) {
+    if (u.intent?.act === 'slam') for (const h of standing(C)) if (C.slam.includes(h.c)) add(h, plan(S, u).dmg);
+    if (u.intent?.act === 'song') for (const s of u.intent.songs) for (const h of standing(C)) if (s === 'grondement' ? C.slam.includes(h.c) : s === 'cri' && lit(S, h.c)) add(h, sung(S, u, s));
+  }
+  return out;
+}
+/** Chaque Choriste rend les autres ennemis plus dangereux. */
+const aura = (C, u) => foesOf(C).filter((f) => f.type === 'choriste' && f !== u && !f.stun).length;
+
 export function drawCards(S, u, n) {
   for (let i = 0; i < n && u.hand.length < 9; i++) {
     if (!u.draw.length) { if (!u.disc.length) return; u.draw = shuffle(S, u.disc); u.disc = []; }
@@ -216,6 +256,7 @@ function hurt(S, ev, u, n, src = null) {
   if (n > 0 && u.plates > 0 && src) { u.plates--; n = Math.max(0, n - 3); plate = true; }
   u.hp = Math.max(u.undying ? 1 : 0, u.hp - n);
   ev.push({ t: 'hit', id: u.id, by: src?.id ?? null, n, blocked, plate, hp: u.hp });
+  if (u.intent?.act === 'song' && src?.side === 'hero' && (u.intent.took += n) >= u.intent.need && u.hp > 0) { if (u.intent.songs.includes('grondement')) C.slam = []; u.intent = { act: 'hush', dmg: 0 }; ev.push({ t: 'hush', id: u.id }); }
   if (u.hp > 0) { if (n > 0 && u.cls === 'brom') charge(S, ev, u, 1); return false; }
   if (u.side === 'foe') { kill(S, ev, u); return true; }
   const H = S.heroes[u.h];
@@ -228,6 +269,9 @@ function kill(S, ev, u) {
   C.units.splice(C.units.indexOf(u), 1);
   S.stats.kills++;
   ev.push({ t: 'die', id: u.id, c: u.c });
+  if (u.intent?.act === 'song' && u.intent.songs.includes('grondement')) C.slam = [];
+  for (const { h, ref } of u.loot ?? []) { unit(C, h)?.disc.push(ref); ev.push({ t: 'note', id: h, text: `Rendue : ${card(ref).name}` }); }
+  if (u.type === 'ossuaire') for (let i = 0; i < 2; i++) { const c = freeNear(C, u.c); if (c >= 0) { const r = addFoe(S, { type: 'rampant', hp: 4 }, c); Object.assign(r, { seen: u.seen || r.seen, intent: { act: 'rise', dmg: 0 } }); ev.push({ t: 'spawn', id: r.id }); } }
   if (u.type === 'portebraise' || u.fed) gain(S, ev, 1);
   for (const v of standing(C)) if (v.cls === 'vesper') charge(S, ev, v, 1);
 }
@@ -273,7 +317,9 @@ function tools(S, ev, me) {
       if (me.cls === 'brom') n += me.res;
       if (relic(S, me, 'dent') && f.hp === f.max) n += fullOf(S, me, 'dent') ? 3 : 1;
       if (fullOf(S, me, 'verre') && nightly(S, me)) n++;
-      return hurt(S, ev, f, n, me);
+      const sting = f.type === 'penitent' && dist(C, f.c, me.c) <= 1, dead = hurt(S, ev, f, n, me);
+      if (sting) hurt(S, ev, me, 2);
+      return dead;
     },
     bleed: (u, n) => hurt(S, ev, u, n + u.guard),
     guard(u, n) { if (u.down) return; if (!u.guarded && fullOf(S, u, 'gant')) n *= 2; u.guarded = true; u.guard += n; ev.push({ t: 'guard', id: u.id, n }); },
@@ -305,7 +351,7 @@ function tools(S, ev, me) {
     push(u, from, n) {
       const dx = Math.sign((u.c % C.w) - (from % C.w)), dy = dx ? 0 : Math.sign(Math.floor(u.c / C.w) - Math.floor(from / C.w)), path = [];
       let c = u.c, wall = false;
-      if (FOES[u.type]?.boss) n = Math.min(n, 1);
+      if (FOES[u.type]?.boss) n = Math.min(n, FOES[u.type].mv ? 1 : 0);
       for (let i = 0; i < n; i++) {
         const x = (c % C.w) + dx, y = Math.floor(c / C.w) + dy, t = y * C.w + x;
         if (x < 0 || y < 0 || x >= C.w || y >= C.h || C.walls.includes(t) || unitAt(C, t)) { wall = true; break; }
@@ -346,7 +392,7 @@ export function targets(S, me, ref) {
   }
 }
 /** Second choix des cartes qui déplacent leur cible. */
-export const destinations = (S, ref, u) => [...paths(S.combat, u.c, FOES[u.type]?.boss ? 1 : card(ref).to.steps).keys()];
+export const destinations = (S, ref, u) => [...paths(S.combat, u.c, FOES[u.type]?.boss ? 1 : card(ref).to.steps).keys()].filter((c) => FOES[u.type]?.mv !== 0 || c === u.c);
 export const steps = (S, me) => (me.root || me.down ? [] : [...paths(S.combat, me.c, 2, { through: (o) => o.side === 'hero' }).keys()].filter((c) => c !== me.c));
 export function relayOn(S, me) {
   const C = S.combat;
@@ -480,8 +526,9 @@ function target(S, u) {
 /** Ce qu'un ennemi ferait maintenant. Sans hasard : sert aussi à prévenir les joueurs. */
 export function plan(S, u) {
   const C = S.combat, F = FOES[u.type], { act, dmg } = u.intent ?? { act: 'none' };
-  if (u.stun || act === 'none') return { path: [], hit: null, dmg: 0 };
-  const n = Math.max(0, dmg - u.weak + (u.trait === 'enrage' && u.hp <= u.max / 2 ? 2 : 0));
+  if (u.stun || ['none', 'rise', 'hush'].includes(act)) return { path: [], hit: null, dmg: 0 };
+  const n = Math.max(0, dmg - u.weak + (u.trait === 'enrage' && u.hp <= u.max / 2 ? 2 : 0) + (dmg ? aura(C, u) : 0));
+  if (act === 'song') return { path: [], hit: null, dmg: Math.max(...u.intent.songs.map((s) => sung(S, u, s))) };
   if (act === 'slam') return { path: [], hit: null, dmg: n };
   const reach = u.root ? new Map([[u.c, []]]) : paths(C, u.c, F.mv, { climbs: F.climbs, through: (o) => o.side === 'foe' });
   const toward = (score) => { let best = [], s = score(u.c); for (const [c, p] of reach) { const k = score(c) + p.length * 0.01; if (k < s) { s = k; best = p; } } return best; };
@@ -492,10 +539,11 @@ export function plan(S, u) {
   const ok = (c) => dist(C, c, t.c) <= F.range && (F.range === 1 || sees(C, c, t.c));
   const spots = [...reach].filter(([c]) => ok(c)).sort((a, b) => a[1].length - b[1].length);
   if (spots.length) return { path: spots[0][1], hit: t.id, dmg: n };
+  if (!F.mv) return { path: [], hit: null, dmg: n };
   const far = walkMap(C, t.c, F.climbs);
   return { path: toward((c) => far[c]), hit: null, dmg: n, aim: t.id };
 }
-function walkMap(C, from, climbs) {
+export function walkMap(C, from, climbs) {
   const d = Array(C.w * C.h).fill(99); d[from] = 0;
   for (let q = [from]; q.length;) { const c = q.shift(); for (const n of neighbours(C, c)) if (d[n] === 99 && (climbs || !C.walls.includes(n))) { d[n] = d[c] + 1; q.push(n); } }
   return d;
@@ -512,7 +560,7 @@ export function foesTurn(S, ev) {
     if (u.intent.act === 'slam') {
       ev.push({ t: 'slam', id: u.id, cells: C.slam });
       for (const h of standing(C)) if (C.slam.includes(h.c)) hurt(S, ev, h, p.dmg, u);
-    } else {
+    } else if (u.intent.act === 'song') for (const s of u.intent.songs) sing(S, ev, u, s); else {
       place(S, ev, u, p.path);
       if (!C.units.includes(u)) { settle(S, ev); continue; } // un piège l'a tué en chemin
       const F = FOES[u.type], t = p.hit && unit(C, p.hit), h = t && dist(C, u.c, t.c) <= F.range && (F.range === 1 || sees(C, u.c, t.c)) ? t : null; // ou l'a arrêté trop loin
@@ -521,6 +569,12 @@ export function foesTurn(S, ev) {
         const before = h.hp;
         hurt(S, ev, h, p.dmg, u);
         if (u.intent.act === 'snuff') { if (spend(S, ev, 1)) { ev.push({ t: 'note', id: h.id, text: 'Braise volée' }); u.fed = true; } }
+        if (u.intent.act === 'hook' && !h.down && !h.out && !h.firm) { // tiré vers le Bedeau, souvent hors de la lumière
+          let best = [];
+          for (const [c, q] of paths(C, h.c, 3)) if (dist(C, c, u.c) < dist(C, best.at(-1) ?? h.c, u.c)) best = q;
+          place(S, ev, h, best, true);
+        }
+        if (u.type === 'reliquaire' && !h.down && (u.loot?.length ?? 0) < 2) { const i = h.disc.findLastIndex((r) => !card(r).dead); if (i >= 0) { const [ref] = h.disc.splice(i, 1); (u.loot ??= []).push({ h: h.id, ref }); ev.push({ t: 'note', id: h.id, text: `Volée : ${card(ref).name}` }); } }
         if (u.trait === 'avide' && h.hp < before) darken(S, ev, 1);
         if (h.thorn && !h.down && dist(C, u.c, h.c) <= 1 && hurt(S, ev, u, h.thorn, h)) { settle(S, ev); continue; }
       }

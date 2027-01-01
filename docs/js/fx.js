@@ -97,6 +97,8 @@ export class Fx {
   // --- Attaques des ennemis
   /** Un tireur ajuste : le trait se tend et tremble avant de partir. */
   aim(a, b) { return this.#add(260, (g, t) => { const q = out(Math.min(1, t * 1.6)); g.strokeStyle = BLOOD; g.globalAlpha = 0.35 + 0.5 * Math.abs(Math.sin(t * 16)); g.lineWidth = 1.6; g.setLineDash([9, 7]); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(a.x + (b.x - a.x) * q, a.y + (b.y - a.y) * q); g.stroke(); g.setLineDash([]); g.globalAlpha = t; g.lineWidth = 2; g.beginPath(); g.arc(b.x, b.y, 34 - 20 * t, 0, TAU); g.stroke(); }); }
+  /** Une chaîne part, croche, et se tend. */
+  chain(a, b, s = 1) { return this.#add(360, (g, t) => { const q = out(Math.min(1, t * 2.2)), n = 14, sag = 26 * s * (1 - q); g.strokeStyle = BLOOD; g.fillStyle = '#0b0a0d'; g.lineWidth = 2.2 * s; g.globalAlpha = 1 - part(t, 0.8, 1); for (let i = 0; i <= n * q; i++) { const k = i / n; g.beginPath(); g.ellipse(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k + Math.sin(k * Math.PI) * sag, (i % 2 ? 6 : 3.5) * s, 3.6 * s, Math.atan2(b.y - a.y, b.x - a.x), 0, TAU); g.stroke(); } const x = a.x + (b.x - a.x) * q, y = a.y + (b.y - a.y) * q; g.beginPath(); g.arc(x, y, 11 * s, -0.4, Math.PI * 1.2); g.lineWidth = 4 * s; g.stroke(); }); }
   /** Coup de masse : une entaille verticale, l'onde et la poussière. */
   crush(p, foot, s = 1) { this.slash({ x: p.x, y: p.y - 10 * s }, BLOOD, 1.3 * s, 1.5); this.wave(foot, BONE, 120 * s, 420); this.sparks(foot, '#a99c80', 16, { s: 0.9 * s, up: 150, wide: Math.PI, from: -Math.PI / 2 }); }
   /** Le trousseau de la Concierge s'abat : la clé tombe, puis frappe le sol. */

@@ -7,7 +7,7 @@ export function effectsOn(S, i) {
   const h = S.heroes[i], H = HEROES[h.cls], C = S.combat, u = C?.units.find((x) => x.id === `h${i}`), good = [], bad = [], base = [];
   const has = (r) => h.relics.includes(r), full = (r) => has(r) && RELICS[r].aff.includes(h.cls), add = (l, on, icon, name, n, text, when = '') => { if (on) l.push({ icon, name, n, text, when }); };
   if (u && !u.out) {
-    const foes = C.units.filter((f) => f.side === 'foe' && !f.hidden), blow = foes.filter((f) => f.intent?.hit === u.id).reduce((n, f) => n + f.intent.dmg, 0) + (C.slam.includes(u.c) ? foes.find((f) => f.intent?.act === 'slam')?.intent.dmg ?? 0 : 0);
+    const foes = C.units.filter((f) => f.side === 'foe' && !f.hidden), blow = foes.filter((f) => f.intent?.hit === u.id).reduce((n, f) => n + f.intent.dmg, 0) + (C.threat?.[u.id] ?? 0);
     const round = 'jusqu’à la fin de la manche', fight = 'jusqu’à la fin du combat', lured = foes.filter((f) => f.lure === u.id).length;
     add(good, u.guard, 'shield', 'Garde', u.guard, `Absorbe les ${u.guard} prochains dégâts.`, 'disparaît à la manche suivante');
     add(good, u.plates, 'shard', 'Plaques', u.plates, 'Quand un coup passe la Garde, une Plaque annule 3 dégâts, puis se brise.', fight);

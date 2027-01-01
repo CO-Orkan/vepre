@@ -4,7 +4,7 @@ import { Stage } from './scene.js';
 import { EMOTES, SIGNS } from './room.js';
 import { canPlay, destinations, dist, boostCost, steps, targets, unit } from './combat.js';
 import { CARDS, card, fill } from './cards.js';
-import { EVENTS, FOES, HEROES, RELICS, ROOMS, SCHEMES, TRAITS, starter } from './content.js';
+import { EVENTS, FLOORS, FOES, HEROES, RELICS, SCHEMES, SONGS, TRAITS, lair, starter } from './content.js';
 import { icon, RELIC_ICON, ROOM_ICON } from './icons.js';
 import { ambience, levels, play as sound, setVolume } from './audio.js';
 import { RULES } from './rules.js';
@@ -54,7 +54,7 @@ async function show(m) {
   const C = m.game?.combat, was = G()?.combat; shady = null;
   for (const [i, e] of (m.events ?? []).entries()) {
     if (e.t === 'play') { const rest = m.events.slice(i + 1), end = rest.findIndex((x) => ['play', 'foes', 'round'].includes(x.t)); e.touched = [...new Set((end < 0 ? rest : rest.slice(0, end)).filter((x) => ['hit', 'heal'].includes(x.t)).map((x) => x.id))]; } // qui la carte va toucher, pour viser juste
-    if (e.t === 'combat') { M = { ...m, events: [] }; sel = null; keep = {}; stage.arena(C, `c${C?.id}`); if (e.kind === 'boss') scenes.push({ kind: 'tale', title: 'La Concierge', text: 'Elle avance pliée en deux, un trousseau de clés gros comme une tête à la ceinture. Elle ferme la porte derrière vous et donne deux tours. « Personne ne sort après l’heure. »' }); render(); continue; }
+    if (e.t === 'combat') { M = { ...m, events: [] }; sel = null; keep = {}; stage.arena(C, `c${C?.id}`, m.game.depth); if (e.kind === 'boss') scenes.push({ kind: 'tale', title: FLOORS[m.game.depth].bossName, text: FLOORS[m.game.depth].tale }); render(); continue; }
     if (e.t === 'tale' || e.t === 'loot') { scenes.push({ kind: e.t, ...e, names: m.game.heroes.map((h) => h.name) }); sound(e.t === 'loot' ? 'loot' : 'door'); continue; }
     await animate(e, C);
   }
@@ -98,7 +98,7 @@ async function throwCard(e, K, C) {
   if (K.id === 'nuage') { sound('smoke'); stage.cloud('toxic', e.to); await wait(fx.calm.matches ? 0 : 420 * stage.pace); }
 }
 /** Chaque ennemi frappe à sa façon. Rend la main au moment où le coup porte. */
-const FOE_STYLE = { rampant: 'claw', veilleur: 'crush', mouchette: 'bite', arbaletrier: 'quarrel', concierge: 'crush' };
+const FOE_STYLE = { rampant: 'claw', veilleur: 'crush', mouchette: 'bite', arbaletrier: 'quarrel', concierge: 'crush', penitent: 'crush', choriste: 'quarrel', reliquaire: 'claw', bedeau: 'quarrel', ossuaire: 'crush', basse: 'crush', tenor: 'claw', soprano: 'claw' };
 let foeStyle = 'claw', trapped = null, thief = null; // style de l'attaque en cours ; unité prise dans un piège
 const unitOf = (id, C) => (C && unit(C, id)) ?? (G()?.combat && unit(G().combat, id));
 async function foeStrike(e, C) {
@@ -106,10 +106,14 @@ async function foeStrike(e, C) {
   fx.pace = stage.pace; foeStyle = FOE_STYLE[type] ?? 'claw';
   fx.eyes({ x: a.x, y: a.y - 8 * s }, s);
   if (e.act === 'shoot') { await fx.aim(a, b); sound('arrow'); stage.play(blow, C); await fx.arrow(a, b, '#ffa3b1'); return; }
-  if (type === 'rampant' || type === 'mouchette') sound('leap'); else if (type) sound('heave');
+  if (e.act === 'chant') { sound('cri'); fx.wave(a, '#ff6079', 70 * s, 380); stage.play(blow, C); await fx.orb(a, b, '#ffa3b1', { r: 9 }); fx.wave(b, '#ff6079', 60 * s, 360); return; }
+  if (e.act === 'hook') { sound('chain'); stage.play(blow, C); await fx.chain(a, b, s); return; }
+  if (type === 'rampant' || type === 'mouchette' || type === 'reliquaire') sound('leap'); else if (type) sound('heave');
   if (e.act === 'snuff') thief = e.id;
   await stage.play(blow, C);
   if (type === 'veilleur') fx.crush(b, stage.project(e.to, 0), s);
+  if (type === 'penitent') { fx.slash(b, '#ff6079', 1.25 * s, -0.5); fx.slash(b, '#ffa3b1', 1.1 * s, 0.6, 90); }
+  if (type === 'ossuaire') { fx.crush(b, stage.project(e.to, 0), s); fx.sparks(b, '#f1e7d0', 16, { s: 1.2 * s, up: 120 }); }
   if (type === 'concierge') { fx.sigil({ x: b.x, y: b.y - 20 * s }, 'key', '#ff6079', 1.3 * s); fx.slash(b, '#ff6079', 1.5 * s, 0.5); fx.slash(b, '#f1e7d0', 1.2 * s, 0.8, 60); }
 }
 /** Les braises dépensées volent de la lanterne à la réserve du donjon. */
@@ -133,6 +137,15 @@ async function animate(e, C) {
   if (e.t === 'trap') trapped = e.c;
   if (e.t === 'strike' && stage.mode === 'board') return foeStrike(e, C);
   if (e.t === 'slam' && stage.mode === 'board') { foeStyle = 'crush'; fx.pace = stage.pace; setTimeout(() => sound('slam'), fx.calm.matches ? 0 : 210 * stage.pace); const s = scaleOf(e.id), cells = e.cells.filter((c) => !G()?.combat?.walls.includes(c)); await Promise.race([Promise.all(cells.map((c, i) => fx.keyfall(stage.project(c, 0), 0.75 * s, i * 28))), wait(900)]); }
+  if (e.t === 'song' && stage.mode === 'board') {
+    const s = scaleOf(e.id), p = chest(e.id); sound(e.song); foeStyle = e.song === 'grondement' ? 'crush' : 'quarrel'; fx.pace = stage.pace; float(e.id, SONGS[e.song].name, 'dmg');
+    for (let i = 0; i < 3; i++) setTimeout(() => fx.wave(p, '#ff6079', (e.song === 'cri' ? 190 + i * 130 : 110 + i * 45) * s, 620), i * 130);
+    if (e.song === 'grondement') { stage.play({ t: 'slam', cells: e.cells }, C); e.cells.forEach((c, i) => setTimeout(() => { const q = stage.project(c, 0); fx.cracks(q, '#ff6079', 46 * s); if (i % 2) fx.sparks(q, '#a99c80', 6, { s: 0.7 * s, up: 130, wide: Math.PI, from: -Math.PI / 2 }); }, 160 + i * 14)); }
+    if (e.song === 'cri') for (const id of e.to) fx.bolt(p, chest(id), '#ffa3b1', 420);
+    if (e.song === 'appel') { fx.sigil({ x: p.x, y: p.y - 30 * s }, 'bell', '#ff6079', 1.5 * s); fx.smoke(p, '#b184c2', s); }
+    return wait((fx.calm.matches ? 60 : 620) * stage.pace);
+  }
+  if (e.t === 'hush') { sound('choke'); const s = scaleOf(e.id), p = chest(e.id); fx.pace = stage.pace; fx.cut(p, '#fff6dc', -0.5); fx.sigil({ x: p.x, y: p.y - 30 * s }, 'wind', '#f1e7d0', 1.3 * s); fx.sparks(p, '#fffaf0', 22, { s: 1.3 * s }); float(e.id, 'Chant brisé', 'good'); return wait((fx.calm.matches ? 60 : 380) * stage.pace); }
   if (e.id && stage.mode === 'board' && stage.units.has(e.id)) {
     const s = scaleOf(e.id), p = chest(e.id);
     if (e.t === 'hit') { if (e.n) fx.impact(!e.by ? blameless(e, C) : e.by[0] === 'h' ? style : foeStyle, p, e.n, e.by?.[0] === 'h' ? s * force : s); else fx.sigil(p, 'shield', '#f1e7d0', s); if (e.plate) fx.sparks(p, '#fffaf0', 18, { s, up: 90 }); }
@@ -167,8 +180,10 @@ function ping(by, cell) { if (stage.mode !== 'board') return; const p = stage.pr
 // --- Images ----
 const pic = (name, cls = '') => `<img class="pic ${cls}" src="art/${name}.webp" alt="" decoding="sync">`;
 const ROOM_PIC = { entree: 'x-entree', combat: 's-renfort', elite: 's-mue', brasero: 'x-brasero', coffre: 'x-coffre', bivouac: 'x-bivouac', gardien: 'x-gardien' };
+const roomPic = (t) => (t === 'gardien' && G()?.depth > 1 ? 'x-choeur' : ROOM_PIC[t]);
 /** Illustration d'un récit, retrouvée par son titre. */
-const TALE_PIC = { Brasero: 'x-brasero', 'Double fond': 'x-coffre', 'La Concierge': 'x-gardien', 'La Remontée': 'x-remontee', ...Object.fromEntries([...Object.entries(SCHEMES).map(([k, s]) => [s.name, `s-${k}`]), ...Object.entries(EVENTS).map(([k, e]) => [e.name, `e-${k}`])]) };
+const TALE_PIC = { Brasero: 'x-brasero', 'Double fond': 'x-coffre', 'La Concierge': 'x-gardien', 'Le Chœur': 'x-choeur', 'La Nef inverse': 'x-nef', 'La Remontée': 'x-remontee', ...Object.fromEntries([...Object.entries(SCHEMES).map(([k, s]) => [s.name, `s-${k}`]), ...Object.entries(EVENTS).map(([k, e]) => [e.name, `e-${k}`])]) };
+const figureLead = (name, html) => lead(name, html);
 const lead = (name, html) => `<div class="lead">${name ? pic(name) : ''}<div>${html}</div></div>`;
 
 // --- Cartes ---------------------------------------------------------------------------------
@@ -291,16 +306,22 @@ function quorum(done, mine = () => null) {
 }
 
 // --- Combat -----------------------------------------------------------------------------------------------
-const ACTS = { strike: 'blade', shoot: 'push', snuff: 'candle', flee: 'wind', run: 'step', slam: 'key', none: 'eye' };
+const ACTS = { strike: 'blade', shoot: 'push', snuff: 'candle', flee: 'wind', run: 'step', slam: 'key', chant: 'wave', hook: 'hook', none: 'eye' }, STILL = { none: 'étourdi', rise: 'se relève', hush: 'chant brisé' };
 const sim = () => ({ light: G().light, heroes: G().heroes, combat: G().combat }); // le moteur accepte la vue d'un joueur pour ses calculs de portée
 function combat() {
   const g = G(), C = g.combat;
   document.body.className = 'fight';
-  stage.arena(C, `c${C.id}`); stage.sync(C); ambience(g.light / 10, C.kind === 'boss' ? 'concierge' : 'combat');
-  const title = { fight: 'Combat', elite: 'Salle maudite', boss: 'La Concierge', ascent: 'La Remontée' }[C.kind];
+  stage.arena(C, `c${C.id}`, g.depth); stage.sync(C); ambience(g.light / 10, C.kind !== 'boss' ? 'combat' : g.depth > 1 ? 'choeur' : 'concierge');
+  const title = { fight: 'Combat', elite: 'Salle maudite', boss: FLOORS[g.depth].bossName, ascent: 'La Remontée' }[C.kind];
   const limit = C.kind === 'ascent' ? `Sortez avant la fin de la manche ${C.limit}` : C.round >= C.limit ? 'L’obscurité blesse tout le monde' : C.round >= 7 && C.kind !== 'boss' ? 'Bruit : +1 ombre par manche' : '';
-  app.innerHTML = `${topbar(`<b>${title}</b><span>Manche ${C.round}${limit ? ` · ${limit}` : ''}${C.reinforce ? ' · renforts à la manche 2' : ''}</span>`)}${party()}<div class="cam" role="group" aria-label="Caméra"><button data-do="left" title="Tourner à gauche (←)" aria-label="Tourner à gauche">${icon('turnl')}</button><button data-do="recenter" title="Vue de départ (R)" aria-label="Vue de départ">${icon('target')}</button><button data-do="right" title="Tourner à droite (→)" aria-label="Tourner à droite">${icon('turnr')}</button></div><aside id="info"></aside><section class="table">${table(C)}</section>`;
+  app.innerHTML = `${topbar(`<b>${title}</b><span>Manche ${C.round}${limit ? ` · ${limit}` : ''}${C.reinforce ? ' · renforts à la manche 2' : ''}</span>${score(C)}`)}${party()}<div class="cam" role="group" aria-label="Caméra"><button data-do="left" title="Tourner à gauche (←)" aria-label="Tourner à gauche">${icon('turnl')}</button><button data-do="recenter" title="Vue de départ (R)" aria-label="Vue de départ">${icon('target')}</button><button data-do="right" title="Tourner à droite (→)" aria-label="Tourner à droite">${icon('turnr')}</button></div><aside id="info"></aside><section class="table">${table(C)}</section>`;
   tagsFor(C); marks(); frame();
+}
+/** La partition du Chœur : qui chante quoi cette manche, et la suite. */
+function score(C) {
+  if (!C.score) return '';
+  const left = C.units.filter((u) => FOES[u.type]?.voice), by = (s) => left.find((u) => FOES[u.type].voice === s) ?? left[0];
+  return `<ol class="score" aria-label="Partition du Chœur">${C.score.slice(0, C.sung + 2).map((s, i) => `<li class="${i < C.sung ? 'now' : ''}" title="${esc(SONGS[s].text)}">${icon(SONGS[s].icon)}<div><b>${SONGS[s].name}</b><small>${i < C.sung ? esc(FOES[by(s)?.type]?.name ?? '') : i === C.sung ? 'ensuite' : 'puis'}</small></div></li>`).join('')}</ol>`;
 }
 /** Cartes de la main qu'on n'avait pas encore montrées : elles arrivent de la pioche. */
 const shown = {};
@@ -351,13 +372,13 @@ function tipFor(C, u) {
 function tagsFor(C) {
   const hits = {};
   for (const u of C.units) if (u.intent?.hit) hits[u.intent.hit] = (hits[u.intent.hit] ?? 0) + u.intent.dmg;
-  if (C.slam.length) { const b = C.units.find((u) => u.intent?.act === 'slam'); for (const h of C.units) if (h.side === 'hero' && C.slam.includes(h.c)) hits[h.id] = (hits[h.id] ?? 0) + (b?.intent.dmg ?? 0); }
+  for (const [id, n] of Object.entries(C.threat ?? {})) hits[id] = (hits[id] ?? 0) + n;
   for (const t of [...tags.querySelectorAll('[data-tag], [data-foot]')]) t.remove();
   tags.insertAdjacentHTML('beforeend', C.units.filter((u) => !u.out).map((u) => {
     if (u.hidden) return `<div class="tag foe lurk" data-tag="${u.id}"><span class="it">?</span></div>`;
     const st = [u.guard && `<span class="s g">${icon('shield')}${u.guard}</span>`, u.fire && `<span class="s f">Feu ${u.fire}</span>`, u.rift && '<span class="s">Faille</span>', u.root && '<span class="s">Entravé</span>', u.plates && `<span class="s">${icon('shard')}${u.plates}</span>`, u.bonus && `<span class="s">+${u.bonus}</span>`, u.mark && `<span class="s">Marqué +${u.mark}</span>`, u.veil && '<span class="s">Caché</span>', u.firm && '<span class="s">Inébranlable</span>', u.thorn && `<span class="s">Riposte ${u.thorn}</span>`, u.undying && '<span class="s">Tient bon</span>'].filter(Boolean).join('');
     const it = u.intent, tgt = it?.aim ? first(nameOf(it.aim)) : '';
-    const why = u.side === 'hero' ? (hits[u.id] ? `<span class="in" title="Dégâts annoncés">−${hits[u.id]}</span>` : '') : it ? (it.act === 'none' ? '<span class="it">étourdi</span>' : `<span class="it ${it.hit || it.act === 'slam' ? 'hot' : ''}">${icon(ACTS[it.act])}${it.dmg || ''}${it.hit ? ` ${esc(tgt)}` : it.aim ? ` → ${esc(tgt)}` : ''}</span>`) : '<span class="it">?</span>';
+    const why = u.side === 'hero' ? (hits[u.id] ? `<span class="in" title="Dégâts annoncés">−${hits[u.id]}</span>` : '') : it ? (STILL[it.act] ? `<span class="it">${STILL[it.act]}</span>` : it.act === 'song' ? `<span class="it hot" title="Dégâts à faire pour briser le chant">${it.songs.map((x) => icon(SONGS[x].icon)).join('')}${it.dmg || ''} briser ${it.took}/${it.need}</span>` : `<span class="it ${it.hit || it.act === 'slam' ? 'hot' : ''}">${icon(ACTS[it.act])}${it.dmg || ''}${it.hit ? ` ${esc(tgt)}` : it.aim ? ` → ${esc(tgt)}` : ''}</span>`) : '<span class="it">?</span>';
     const cls = `tag ${u.side} ${u.id === `h${cur}` ? 'me' : ''} ${u.dark ? 'dark' : ''} ${u.down ? 'down' : ''}`; // l'intention au-dessus de la tête, la vie au pied du socle
     return `${why || st ? `<div class="${cls}" data-tag="${u.id}">${why}${st ? `<span class="sts">${st}</span>` : ''}</div>` : ''}<div class="${cls}" data-foot="${u.id}" data-max="${u.max}"><span class="bar"><i style="width:${(100 * u.hp) / u.max}%"></i><b>${u.hp}</b></span></div>`;
   }).join(''));
@@ -417,19 +438,19 @@ function inspect(id) {
   if (!box || !u) return box?.classList.remove('on');
   box.classList.add('on');
   if (u.hidden) { box.innerHTML = '<h3>Silhouette</h3><p>Éclaire-la pour savoir ce que c’est. Dans le noir, on ne la vise qu’au contact.</p>'; return; }
-  if (u.side === 'foe') { const F = FOES[u.type]; box.innerHTML = `${pic(`f-${u.type}`)}<h3>${F.name}${u.trait ? ` <small>${TRAITS[u.trait].name}</small>` : ''}</h3><p>${u.hp}/${u.max} vie · ${F.mv} cases · ${F.dmg} dégâts</p><p>${esc(F.rule)}</p>${u.trait ? `<p>${TRAITS[u.trait].text}</p>` : ''}`; return; }
+  if (u.side === 'foe') { const F = FOES[u.type]; box.innerHTML = `${pic(`f-${u.type}`)}<h3>${F.name}${u.trait ? ` <small>${TRAITS[u.trait].name}</small>` : ''}</h3><p>${u.hp}/${u.max} vie · ${F.mv ? `${F.mv} cases` : 'immobile'} · ${F.dmg} dégâts</p><p>${esc(F.rule)}</p>${u.trait ? `<p>${TRAITS[u.trait].text}</p>` : ''}`; return; }
   const h = G().heroes[u.h];
   box.innerHTML = `<h3>${esc(h.name)}</h3><p><b>${HEROES[h.cls].power}.</b> ${esc(HEROES[h.cls].powerText)}</p>${h.relics.map((r) => `<p><b>${RELICS[r].name}.</b> ${relicText(r, h.cls)}</p>`).join('')}`;
 }
 const relicText = (r, cls) => `${esc(RELICS[r].text)}${RELICS[r].full && RELICS[r].aff.includes(cls) ? ` ${esc(RELICS[r].full)}` : ''}`;
 
 // --- Exploration -----------------------------------------------------------------------------------------------
-const panel = (title, body, cls = '') => { const g = G(); document.body.className = 'camp'; for (const t of [...tags.children]) t.remove(); stage.home(g.heroes.map((h) => h.cls), 0.35 + g.light * 0.07); ambience(g.ended?.won ? 1 : g.light / 10, g.ended ? (g.ended.won ? 'accueil' : null) : 'exploration'); app.innerHTML = `${topbar(title)}${party()}<section class="panel ${cls}">${body}</section>`; frame(); };
+const panel = (title, body, cls = '') => { const g = G(); document.body.className = 'camp'; for (const t of [...tags.children]) t.remove(); stage.home(g.heroes.map((h) => h.cls), 0.35 + g.light * 0.07, g.ended ? 1 : g.depth); ambience(g.ended?.won ? 1 : g.light / 10, g.ended ? (g.ended.won ? 'accueil' : null) : g.depth > 1 ? 'nef' : 'exploration'); app.innerHTML = `${topbar(title)}${party()}<section class="panel ${cls}">${body}</section>`; frame(); };
 const ARCH = 'M10 110V47C10 23 28 9 50 9S90 23 90 47V110Z';
 /** Une salle du plan : arche de pierre, avec son illustration si on la connaît, sinon une porte close. */
-const arch = (type) => `<svg class="arch" viewBox="0 0 100 114" aria-hidden="true"><clipPath id="arch"><path d="${ARCH}"/></clipPath><path d="${ARCH}" fill="#0b0a0d"/>${type
-  ? ROOM_PIC[type] ? `<image href="art/${ROOM_PIC[type]}.webp" x="-5" y="4" width="110" height="110" preserveAspectRatio="xMidYMid slice" clip-path="url(#arch)"/>` : `<g clip-path="url(#arch)"><path class="mist" d="M0 88q25-16 50 0t50 0v26H0zM0 72q25 14 50 0t50 0"/></g><svg x="22" y="30" width="56" height="56" viewBox="0 0 24 24" class="sigil">${icon(ROOM_ICON[type]).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>`
-  : `<g clip-path="url(#arch)"><path class="wood" d="M0 0h100v114H0z"/><path class="grain" d="M26 0v114M42 0v114M58 0v114M74 0v114M18 40v30M34 60v28M50 20v26M66 74v26M82 44v34"/><path class="iron" d="M0 44h100M0 88h100"/><path class="nails" d="M18 44h.1M34 44h.1M50 44h.1M66 44h.1M82 44h.1M18 88h.1M34 88h.1M50 88h.1M66 88h.1M82 88h.1"/><circle class="ring-pull" cx="70" cy="67" r="6"/></g>`}<path class="stone" d="${ARCH}"/><path class="joints" d="${ARCH}"/><path class="key" d="M43 2h14l-3 15h-8z"/></svg>`;
+const arch = (type) => { const art = roomPic(type); return `<svg class="arch" viewBox="0 0 100 114" aria-hidden="true"><clipPath id="arch"><path d="${ARCH}"/></clipPath><path d="${ARCH}" fill="#0b0a0d"/>${type
+  ? art ? `<image href="art/${art}.webp" x="-5" y="4" width="110" height="110" preserveAspectRatio="xMidYMid slice" clip-path="url(#arch)"/>` : `<g clip-path="url(#arch)"><path class="mist" d="M0 88q25-16 50 0t50 0v26H0zM0 72q25 14 50 0t50 0"/></g><svg x="22" y="30" width="56" height="56" viewBox="0 0 24 24" class="sigil">${icon(ROOM_ICON[type]).replace(/^<svg[^>]*>|<\/svg>$/g, '')}</svg>`
+  : `<g clip-path="url(#arch)"><path class="wood" d="M0 0h100v114H0z"/><path class="grain" d="M26 0v114M42 0v114M58 0v114M74 0v114M18 40v30M34 60v28M50 20v26M66 74v26M82 44v34"/><path class="iron" d="M0 44h100M0 88h100"/><path class="nails" d="M18 44h.1M34 44h.1M50 44h.1M66 44h.1M82 44h.1M18 88h.1M34 88h.1M50 88h.1M66 88h.1M82 88h.1"/><circle class="ring-pull" cx="70" cy="67" r="6"/></g>`}<path class="stone" d="${ARCH}"/><path class="joints" d="${ARCH}"/><path class="key" d="M43 2h14l-3 15h-8z"/></svg>`; };
 const ROSE = `<svg class="rose" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="33"/><circle r="29"/><path d="M0-46 6-6 46 0 6 6 0 46-6 6-46 0-6-6z"/><path d="M22-22 5-3M22 22 3 5M-22 22-5 3M-22-22-3-5"/></svg>`;
 function map() {
   const g = G(), f = g.floor, lead = ours(g.bearer), N = 5;
@@ -437,11 +458,11 @@ function map() {
   const ways = f.rooms.flatMap((r) => r.doors.map((d) => f.rooms.find((o) => o.c === d)).filter((o) => o && o.c > r.c).map((o) => `<g class="${r.done && o.done ? 'walked' : ''}">${['edge', 'floor', 'slabs'].map((k) => `<line class="${k}" x1="${X(r.c)}" y1="${Y(r.c)}" x2="${X(o.c)}" y2="${Y(o.c)}"/>`).join('')}</g>`)).join(''), here = f.rooms.find((r) => r.c === f.at);
   if (roomPick !== null && !f.rooms.find((r) => r.c === roomPick && r.open)) roomPick = null;
   const p = f.rooms.find((r) => r.c === roomPick);
-  const info = p ? `<div class="pick ${ROOM_PIC[p.type] ? 'seen' : ''}">${ROOM_PIC[p.type] ? pic(ROOM_PIC[p.type]) : ''}<p>${p.type ? `<b>${ROOMS[p.type].name}.</b> ${p.fled ? 'Les ennemis que vous avez fuis y sont encore.' : roomHint(p.type)}` : `Derrière cette porte : <b>${p.sign}</b>.`}${!lead && f.wishes[own()[0]] === p.c ? ` C’est ton avis. ${esc(first(g.heroes[g.bearer].name))} décide.` : ''}</p>${lead ? `<div class="row"><button class="main" data-do="go">Entrer <small>${p.visited ? 'gratuit' : g.light ? '1 braise' : '+2 ombres'}</small></button>${p.type ? '' : `<button data-do="peek" ${g.light ? '' : 'disabled'}>Éclairer la porte <small>1 braise</small></button>`}</div>` : ''}</div>` : `<div class="pick"><p>${lead ? 'Tu portes la lanterne. Choisis une porte.' : `${esc(first(g.heroes[g.bearer].name))} porte la lanterne et choisit la porte. Touche celle que tu préfères : ton portrait s’y affichera pour tout le monde.`}</p>${g.curses.length ? `<p class="curse">À l’œuvre : ${g.curses.map((c) => SCHEMES[c].name).join(', ')}.</p>` : ''}</div>`;
+  const info = p ? `<div class="pick ${roomPic(p.type) ? 'seen' : ''}">${roomPic(p.type) ? pic(roomPic(p.type)) : ''}<p>${p.type ? `<b>${lair(p.type, g.depth).name}.</b> ${p.fled ? 'Les ennemis que vous avez fuis y sont encore.' : roomHint(p.type)}` : `Derrière cette porte : <b>${p.sign}</b>.`}${!lead && f.wishes[own()[0]] === p.c ? ` C’est ton avis. ${esc(first(g.heroes[g.bearer].name))} décide.` : ''}</p>${lead ? `<div class="row"><button class="main" data-do="go">Entrer <small>${p.visited ? 'gratuit' : g.light ? '1 braise' : '+2 ombres'}</small></button>${p.type ? '' : `<button data-do="peek" ${g.light ? '' : 'disabled'}>Éclairer la porte <small>1 braise</small></button>`}</div>` : ''}</div>` : `<div class="pick"><p>${lead ? 'Tu portes la lanterne. Choisis une porte.' : `${esc(first(g.heroes[g.bearer].name))} porte la lanterne et choisit la porte. Touche celle que tu préfères : ton portrait s’y affichera pour tout le monde.`}</p>${g.curses.length ? `<p class="curse">À l’œuvre : ${g.curses.map((c) => SCHEMES[c].name).join(', ')}.</p>` : ''}</div>`;
   const hand = lead && g.heroes.length > 1 ? `<div class="row give"><span>Confier la lanterne à</span>${g.heroes.map((x, i) => (i === g.bearer ? '' : `<button data-bearer="${i}">${esc(first(x.name))}</button>`)).join('')}</div>` : '';
-  panel(`<b>Les Faubourgs renversés</b><span>${g.treasure} vestige${g.treasure > 1 ? 's' : ''}</span>`, `<div class="map" style="--h:${h};--x:${X(here.c)}%;--y:${Y(here.c)}%">${ROSE}<svg class="ways" viewBox="0 0 100 100" preserveAspectRatio="none">${ways}</svg>${f.rooms.map((r) => `<button class="room ${r.done ? 'done' : ''} ${r.open ? 'open' : ''} ${f.at === r.c ? 'at' : ''} ${roomPick === r.c ? 'on' : ''} ${r.type ?? 'veiled'}" style="left:${X(r.c)}%;top:${Y(r.c)}%" ${r.open ? `data-room="${r.c}"` : 'disabled'}>${arch(r.type)}${f.at === r.c ? pic('lanterne', 'here') : ''}<span>${r.type ? ROOMS[r.type].name : r.sign}</span>${r.open && f.wishes.includes(r.c) ? `<span class="fans">${fans(f.wishes, r.c)}</span>` : ''}</button>`).join('')}</div>${info}${hand}`, 'wide');
+  panel(`<b>${FLOORS[g.depth].name}</b><span>${g.treasure} vestige${g.treasure > 1 ? 's' : ''}</span>`, `<div class="map" style="--h:${h};--x:${X(here.c)}%;--y:${Y(here.c)}%">${ROSE}<svg class="ways" viewBox="0 0 100 100" preserveAspectRatio="none">${ways}</svg>${f.rooms.map((r) => `<button class="room ${r.done ? 'done' : ''} ${r.open ? 'open' : ''} ${f.at === r.c ? 'at' : ''} ${roomPick === r.c ? 'on' : ''} ${r.type ?? 'veiled'}" style="left:${X(r.c)}%;top:${Y(r.c)}%" ${r.open ? `data-room="${r.c}"` : 'disabled'}>${arch(r.type)}${f.at === r.c ? pic('lanterne', 'here') : ''}<span>${r.type ? lair(r.type, g.depth).name : r.sign}</span>${r.open && f.wishes.includes(r.c) ? `<span class="fans">${fans(f.wishes, r.c)}</span>` : ''}</button>`).join('')}</div>${info}${hand}`, 'wide');
 }
-const roomHint = (t) => ({ combat: 'Des ennemis, et une carte à gagner.', elite: 'Un ennemi d’élite. Une carte et un objet unique à gagner.', brasero: '+4 braises.', evenement: 'Une rencontre, et un choix à faire.', coffre: 'Un objet unique, le plus souvent sans combat.', bivouac: 'Pour se soigner, affûter ou oublier une carte. Il ne sert qu’une fois.', gardien: 'La Concierge garde la sortie de l’étage.' })[t] ?? '';
+const roomHint = (t) => ({ combat: 'Des ennemis, et une carte à gagner.', elite: 'Un ennemi d’élite. Une carte et un objet unique à gagner.', brasero: '+4 braises.', evenement: 'Une rencontre, et un choix à faire.', coffre: 'Un objet unique, le plus souvent sans combat.', bivouac: 'Pour se soigner, affûter ou oublier une carte. Il ne sert qu’une fois.', gardien: FLOORS[G().depth].lairHint })[t] ?? '';
 
 function reward() {
   const s = G().step, h = own().find((i) => !s.done[i]);
@@ -472,14 +493,22 @@ function camp() {
   panel('<b>Bivouac</b>', `${lead(what ? '' : 'x-bivouac', `<h2>Bivouac</h2><p>${esc(H.name)} : ${s.acted[h] ? 'une action de plus coûte 1 braise.' : 'une action offerte.'}</p>${what ? '' : quorum((i) => s.ready[i], () => 'repartir')}`)}${deck}`, what ? 'wide' : '');
 }
 function climb() {
-  const g = G(), mine = ours(g.bearer);
-  panel('<b>Le seuil de l’étage</b>', `${lead('x-remontee', '<h2>Il faut remonter</h2><p class="tale">La Concierge est morte. Derrière sa loge, l’escalier descend encore, mais vous n’avez plus ni vivres ni bandages. Il faut ressortir.</p>')}<p>Vous retraversez une salle déjà vue. Atteignez la sortie en 4 manches : après, l’obscurité blesse tout le monde.${g.shadow > 1 ? ` Le donjon dépense ses ${g.shadow} ombres pour vous envoyer plus d’ennemis.` : ''}</p>${mine ? '<button class="main big" data-do="climb">Remonter</button>' : `<p class="wait">${esc(first(g.heroes[g.bearer].name))} ouvre la marche.</p>`}`);
+  const g = G(), s = g.step, mine = ours(g.bearer), name = esc(first(g.heroes[g.bearer].name)), deep = g.depth > 1, more = g.shadow > 1 ? ` Le donjon dépense ses ${g.shadow} ombres pour vous envoyer plus d’ennemis.` : '';
+  const way = `Vous retraversez une salle déjà vue. Atteignez la sortie en 4 manches : après, l’obscurité blesse tout le monde.${more}`;
+  if (s.down) {
+    const me = mine ? undefined : own()[0], wish = s.wishes, go = (k) => (mine ? `data-do="${k}"` : `data-wish="${k}" data-h="${me}" aria-pressed="${wish[me] === k}"`);
+    return panel('<b>L’escalier</b>', `${lead('x-remontee', '<h2>Plus bas, ou dehors ?</h2><p class="tale">La Concierge est morte. Derrière sa loge, l’escalier continue dans les deux sens. D’en bas monte une odeur de cire, et des voix.</p>')}<p>${mine ? `Tu portes la lanterne, tu décides.${g.solo ? '' : ' Les portraits montrent ce que les autres préfèrent.'}` : `${name} porte la lanterne et décide. Touche le choix que tu préfères : ton portrait s’y affichera pour tout le monde.`}</p>
+      <div class="opts stairs"><button ${go('descend')}><b>Descendre dans la Nef</b><span>Chaque héros regagne un tiers de sa vie. Les combats rapportent deux fois plus de vestiges. Il y aura deux étages à remonter.</span><span class="fans">${fans(wish, 'descend')}</span></button><button ${go('climb')}><b>Remonter</b><span>Une salle à retraverser, puis la sortie, avec ${g.treasure} vestige${g.treasure > 1 ? 's' : ''}.</span><span class="fans">${fans(wish, 'climb')}</span></button></div>
+      <p class="hint">Si personne ne rentre, la moitié des vestiges est perdue.${more}</p>`);
+  }
+  const [h, t] = deep ? ['Le Chœur s’est tu', 'La robe est par terre, vide, et la partition tourne encore ses pages. L’escalier passe sous la tribune et s’enfonce. Vous n’avez plus ni vivres ni bandages pour aller plus bas.'] : g.rising ? ['Encore un étage', 'Vous débouchez dans la loge de la Concierge. Ses clés sont toujours par terre. Il reste les Faubourgs à traverser, et la sortie.'] : ['Il faut remonter', 'La Concierge est morte. Derrière sa loge, l’escalier descend encore, mais vous n’avez plus ni vivres ni bandages. Il faut ressortir.'];
+  panel('<b>Le seuil de l’étage</b>', `${lead('x-remontee', `<h2>${h}</h2><p class="tale">${t}</p>`)}<p>${way}</p>${mine ? '<button class="main big" data-do="climb">Remonter</button>' : `<p class="wait">${name} ouvre la marche.</p>`}`);
 }
 function end() {
   const g = G(), e = g.ended, s = g.stats;
   panel('<b>Fin de l’expédition</b>', `<div class="lead finale">${pic(e.won ? 'x-victoire' : 'x-defaite', 'last')}<div><h2>${e.won ? (e.lost.length ? 'Certains sont remontés' : 'Vous êtes remontés') : 'Personne n’est remonté'}</h2>
     <p class="tale">${e.won ? 'Dehors, une lumière rouge traîne au ras de l’horizon. On n’en avait plus vu depuis la chute du soleil.' : 'La lanterne est restée dans l’escalier. Au village, on attendra trois jours avant de rayer vos noms.'}</p></div></div>
-    <dl class="tally"><div><dt>Vestiges</dt><dd>${e.treasure}</dd></div><div><dt>Braises rapportées</dt><dd>${e.won ? e.light : 0}</dd></div><div><dt>Salles</dt><dd>${s.rooms}</dd></div><div><dt>Ennemis tués</dt><dd>${s.kills}</dd></div><div><dt>Cartes jouées</dt><dd>${s.cards}</dd></div><div><dt>Desseins subis</dt><dd>${s.schemes}</dd></div></dl>
+    <dl class="tally"><div><dt>Vestiges</dt><dd>${e.treasure}</dd></div><div><dt>Braises rapportées</dt><dd>${e.won ? e.light : 0}</dd></div><div><dt>Étage atteint</dt><dd>${e.depth ?? 1}</dd></div><div><dt>Salles</dt><dd>${s.rooms}</dd></div><div><dt>Ennemis tués</dt><dd>${s.kills}</dd></div><div><dt>Cartes jouées</dt><dd>${s.cards}</dd></div><div><dt>Desseins subis</dt><dd>${s.schemes}</dd></div></dl>
     ${e.lost.concat(s.deaths.map((d) => d.name)).length ? `<p>Restés en bas : ${[...new Set(e.lost.concat(s.deaths.map((d) => d.name)))].map(esc).join(', ')}.</p>` : ''}
     ${M.me === 0 ? '<button class="main big" data-do="again">Repartir avec le même groupe</button>' : '<p class="wait">L’hôte peut relancer une expédition.</p>'}<button class="quiet" data-do="leave">Quitter la table</button>`);
 }
@@ -513,6 +542,7 @@ async function roll(s) {
 
 // --- Rendu et cadrage -------------------------------------------------------------------------------------------------
 function render() {
+  document.documentElement.dataset.depth = M?.game && !M.game.ended ? M.game.depth : 1;
   if (!M) return home();
   if (!M.game) { scenes.length = 0; return lobby(); }
   ({ map, combat, reward, loot, event, camp, climb, end }[G().phase])();
@@ -528,7 +558,7 @@ function placeEffects() {
 function frame() {
   placeEffects();
   const w = innerWidth, h = innerHeight, b = (s) => $(s, app)?.getBoundingClientRect(), c = document.body.className;
-  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; const roomy = w >= 1200; stage.frame({ top: tall ? p.bottom + 32 : roomy ? b('.where').bottom + 18 : b('.hud').bottom + 6, bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right + 26, right: tall ? 0 : roomy ? p.right : 120 }); } else if (c === 'camp') stage.frame(w < 900 && h > 520 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
+  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; const roomy = w >= 1200; stage.frame({ top: tall ? p.bottom + ($('.score', app) ? 92 : 32) : roomy || $('.score', app) ? b('.where').bottom + 18 : b('.hud').bottom + 6, bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right + 26, right: tall ? 0 : roomy ? p.right : 120 }); } else if (c === 'camp') stage.frame(w < 900 && h > 520 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
   else if (c === 'home') stage.frame(w < 900 ? { top: 0, bottom: h * 0.62, left: 0, right: 0 } : { top: 40, bottom: 40, left: w * 0.4, right: 0 });
   else stage.frame({ top: 0, bottom: 0, left: 0, right: 0 });
 }
@@ -606,7 +636,7 @@ const DO = {
   again: () => net.send({ t: 'lobby' }),
   left: () => stage.turn(-Math.PI / 4), right: () => stage.turn(Math.PI / 4), recenter: () => stage.recenter(),
   next: () => { scenes.shift(); over.dataset.now = ''; scene(); },
-  go: () => { act({ t: 'go', room: roomPick }); roomPick = null; }, peek: () => act({ t: 'peek', room: roomPick }), climb: () => act({ t: 'climb' }),
+  go: () => { act({ t: 'go', room: roomPick }); roomPick = null; }, peek: () => act({ t: 'peek', room: roomPick }), climb: () => act({ t: 'climb' }), descend: () => act({ t: 'descend' }),
   ready: () => { act({ t: 'ready', h: cur, keep: keep[cur] ?? null }); sel = null; }, unready: () => act({ t: 'ready', h: cur, v: false }),
   keep: () => { if (keep[cur] === sel.i) delete keep[cur]; else keep[cur] = sel.i; render(); },
   confirm: () => useCard({}), grab: () => act({ t: 'grab', h: cur }), exit: () => { act({ t: 'exit', h: cur }); sel = null; },

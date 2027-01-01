@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createExpedition, perform } from '../docs/js/expedition.js';
 import { begin, foesOf, lit, plan, radius, targets, unit, act, paths } from '../docs/js/combat.js';
 import { CARDS, card, fill } from '../docs/js/cards.js';
-import { HEROES, PLANS, BOSS_PLAN, starter, RELICS } from '../docs/js/content.js';
+import { CHOIR_PLAN, FOES, HEROES, NAVES, PLANS, BOSS_PLAN, starter, RELICS } from '../docs/js/content.js';
 import { makeFloor, reached } from '../docs/js/floor.js';
 import { botMove } from '../docs/js/bot.js';
 import { viewFor } from '../docs/js/view.js';
@@ -241,7 +241,7 @@ test('parties entières : 40 expéditions, mêmes graines, mêmes fins, état to
       if (S.combat) {
         const on = S.combat.units.filter((u) => !u.out).map((u) => u.c);
         assert.equal(new Set(on).size, on.length, 'deux unités sur une case');
-        for (const u of S.combat.units) { assert.ok(u.hp >= 0 && u.hp <= u.max); if (u.side === 'hero') assert.equal(u.hand.length + u.draw.length + u.disc.length + u.used.length, S.heroes[u.h].deck.length, 'cartes perdues'); }
+        for (const u of S.combat.units) { assert.ok(u.hp >= 0 && u.hp <= u.max); if (u.side === 'hero') assert.equal(u.hand.length + u.draw.length + u.disc.length + u.used.length + S.combat.units.reduce((s, f) => s + (f.loot ?? []).filter((l) => l.h === u.id).length, 0), S.heroes[u.h].deck.length, 'cartes perdues'); }
       }
       viewFor(S, 0);
     }
@@ -304,4 +304,81 @@ test('un vote secret se raconte avec les mots du choix, pas ses noms de code', (
   S = perform(S, 0, { t: 'choose', h: 0, v: 'manger' }).state; S = perform(S, 1, { t: 'choose', h: 1, v: 'jeuner' }).state;
   const tale = perform(S, 2, { t: 'choose', h: 2, v: 'jeuner' }).events.find((e) => e.t === 'tale');
   assert.deepEqual(tale.votes, ['Manger', 'Se méfier', 'Se méfier']); assert.match(tale.text, /^Aldric mange et reprend/);
+});
+
+// --- Étage 2, la Nef inverse ---------------------------------------------------------------
+/** Une expédition arrivée en bas de l'escalier. */
+const below = (S, v = 'descend') => { S.phase = 'climb'; S.step = { down: true, wishes: S.heroes.map(() => null) }; return perform(S, S.heroes[S.bearer].seat, { t: v }).state; };
+/** Un combat posé à la main : ennemis voulus, plateau éclairé. */
+const fight = (S, types, kind = 'fight') => { S.phase = 'combat'; begin(S, [], { kind, plan: 0, foes: types.map((type) => ({ type })) }); S.combat.bright = true; for (const u of S.combat.units) u.seen = true; return S; };
+const by = (S, type) => S.combat.units.find((u) => u.type === type);
+
+test('Nef : plans jouables, chaque ennemi peut atteindre les héros', () => {
+  for (const rows of [...NAVES, CHOIR_PLAN]) {
+    assert.ok(rows.every((r) => r.length === 7)); const free = (x, y) => rows[y]?.[x] !== undefined && !'#L'.includes(rows[y][x]), flat = rows.flatMap((r, y) => [...r].map((k, x) => [k, x, y]));
+    const start = flat.find(([k]) => k === 'h'), seen = new Set([start.slice(1).join()]), go = [start.slice(1)];
+    while (go.length) { const [x, y] = go.pop(); for (const [a, c] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) if (free(a, c) && !seen.has(`${a},${c}`)) { seen.add(`${a},${c}`); go.push([a, c]); } }
+    for (const [k, x, y] of flat) if ('fXBTSEh'.includes(k)) assert.ok(seen.has(`${x},${y}`), `${k} isolé en ${x},${y}`);
+    if (rows !== CHOIR_PLAN) assert.ok(flat.filter(([k]) => k === 'h').length >= 2 && flat.filter(([k]) => k === 'f').length >= 4);
+  }
+});
+
+test('escalier : avis visibles, seul le Porteur décide, on descend une fois puis on remonte deux étages', () => {
+  let S = createExpedition(team('aldric', 'nyra'), 4); S.bearer = 0; S.phase = 'climb'; S.step = { down: true, wishes: [null, null] }; S.heroes[0].hp = 5;
+  S = perform(S, 1, { t: 'wish', h: 1, v: 'descend' }).state; assert.equal(viewFor(S, 0).step.wishes[1], 'descend');
+  assert.equal(perform(S, 1, { t: 'wish', h: 1, v: 'descend' }).state.step.wishes[1], null, 'retoucher son avis le retire');
+  assert.throws(() => perform(S, 1, { t: 'descend' })); const top = S.floor;
+  S = perform(S, 0, { t: 'descend' }).state;
+  assert.equal(S.depth, 2); assert.equal(S.phase, 'map'); assert.deepEqual(S.floors, [top]); assert.ok(S.heroes[0].hp > 5); assert.equal(viewFor(S, 1).depth, 2);
+  S.phase = 'climb'; S.step = { down: false, wishes: [null, null] }; assert.throws(() => perform(S, 0, { t: 'descend' }));
+  const out = () => { for (const h of [0, 1]) { const u = unit(S.combat, `h${h}`); u.c = S.combat.exit.find((c) => !S.combat.units.some((o) => o !== u && !o.out && o.c === c)) ?? S.combat.exit[0]; S = perform(S, h, { t: 'exit', h }).state; } };
+  S = perform(S, 0, { t: 'climb' }).state; assert.equal(S.combat.kind, 'ascent'); out();
+  assert.equal(S.phase, 'climb'); assert.equal(S.depth, 1); assert.equal(S.step.down, false, 'on ne redescend pas'); assert.deepEqual(S.floor, top);
+  S = perform(S, S.heroes[S.bearer].seat, { t: 'climb' }).state; out(); assert.equal(S.phase, 'end'); assert.ok(S.ended.won); assert.equal(S.ended.depth, 2);
+});
+
+test('parties commencées avant l’étage 2 : elles continuent', () => {
+  const S = createExpedition(team('brom', 'silas'), 9); delete S.depth; delete S.floors; assert.equal(viewFor(S, 0).depth, 1);
+  let T = S, n = 0; while (T.phase !== 'end' && n++ < 3000) { let a, s = -1; while (!a && ++s < 2) a = botMove(T, s, true); T = perform(T, s, a).state; } assert.equal(T.phase, 'end');
+});
+
+test('Nef : Choriste, Pénitent, Reliquaire, Bedeau, Ossuaire suivent leur règle', () => {
+  let S = fight(below(createExpedition(team('aldric', 'nyra'), 3)), ['penitent', 'choriste']); const P = by(S, 'penitent'), me = unit(S.combat, 'h0');
+  P.intent = { act: 'strike', dmg: FOES.penitent.dmg }; const strong = plan(S, P).dmg; by(S, 'choriste').stun = true; assert.equal(plan(S, P).dmg, strong - 1, 'le chant donne +1');
+  P.c = me.c - 7; me.plates = 0; me.guard = 0; give(S, 0, 'frapper'); const hp = me.hp; S = perform(S, 0, { t: 'card', h: 0, i: 0, to: P.id, boost: false }).state; assert.equal(unit(S.combat, 'h0').hp, hp - 2, 'le frapper coûte 2');
+
+  S = fight(below(createExpedition(team('aldric', 'nyra'), 3)), ['reliquaire']); let R = by(S, 'reliquaire'), v = unit(S.combat, 'h0'); R.c = v.c - 7; v.disc = [v.draw.pop()]; S.combat.last = 'h0';
+  v.ready = true; S = perform(S, 1, { t: 'ready', h: 1 }).state; R = by(S, 'reliquaire'); assert.equal(R.loot?.length, 1, 'une carte volée'); v = unit(S.combat, `${R.loot[0].h}`); const lost = R.loot[0].ref, owner = v.h;
+  assert.equal(v.hand.length + v.draw.length + v.disc.length + v.used.length, S.heroes[owner].deck.length - 1); R.hp = 1; R.guard = 0; const k = unit(S.combat, 'h0'); R.c = k.c - 7; give(S, 0, 'frapper'); const ev = perform(S, 0, { t: 'card', h: 0, i: 0, to: R.id, boost: false }).events; assert.ok(ev.some((e) => e.text === `Rendue : ${card(lost).name}`));
+
+  S = fight(below(createExpedition(team('aldric', 'nyra'), 3)), ['bedeau']); const B = by(S, 'bedeau'); B.c = 3 + 7 * 3; const w = S.combat.w; for (const h of [0, 1]) Object.assign(unit(S.combat, `h${h}`), { c: 7 * 7 + 3 + h * 2, ready: h === 0 }); const was = unit(S.combat, 'h0').c; S.combat.walls = []; B.intent = { act: 'hook', dmg: 4 }; B.seen = true;
+  const pulled = perform(S, 1, { t: 'ready', h: 1 }).events.find((e) => e.t === 'move' && e.forced); assert.ok(pulled, 'un héros est tiré'); assert.ok(pulled.path.length <= 3 && Math.floor(pulled.path.at(-1) / w) < Math.floor(was / w));
+
+  S = fight(below(createExpedition(team('aldric', 'nyra'), 3)), ['ossuaire']); const O = by(S, 'ossuaire'); O.c = unit(S.combat, 'h0').c - 7; O.hp = 1; give(S, 0, 'frapper'); S = perform(S, 0, { t: 'card', h: 0, i: 0, to: O.id, boost: false }).state;
+  assert.deepEqual(foesOf(S.combat).map((u) => [u.type, u.hp, u.intent.act]), [['rampant', 4, 'rise'], ['rampant', 4, 'rise']], 'il se scinde, et les Rampants n’attaquent pas tout de suite');
+});
+
+test('Le Chœur : partition annoncée, chant brisé par les dégâts, voix reprises, dernière voix double', () => {
+  let S = fight(below(createExpedition(team('aldric', 'nyra'), 6)), ['basse', 'tenor', 'soprano'], 'boss'); S.combat.bright = false; let C = S.combat;
+  const V = viewFor(S, 0).combat; assert.equal(V.score.length, 4); const singer = C.units.find((u) => u.intent?.act === 'song'); assert.equal(FOES[singer.type].voice, V.score[0]); assert.ok(V.units.find((u) => u.id === singer.id).intent.need > 0);
+  const next = C.score[1]; singer.c = unit(C, 'h0').c - 7; singer.intent.took = singer.intent.need - 1; give(S, 0, 'frapper'); let r = perform(S, 0, { t: 'card', h: 0, i: 0, to: singer.id, boost: false }); assert.ok(r.events.some((e) => e.t === 'hush')); S = r.state;
+  unit(S.combat, 'h0').ready = true; r = perform(S, 1, { t: 'ready', h: 1 }); assert.ok(!r.events.some((e) => e.t === 'song'), 'un chant brisé ne part pas'); S = r.state; assert.equal(S.combat.score[0], next, 'la partition avance');
+  C = S.combat; const [a, b] = foesOf(C).filter((u) => FOES[u.type].voice && u.intent.act !== 'song'); for (const u of [a, b]) { C.units.splice(C.units.indexOf(u), 1); } for (const h of [0, 1]) Object.assign(unit(C, `h${h}`), { hp: 20, ready: h === 0 });
+  S = perform(S, 1, { t: 'ready', h: 1 }).state; const last = foesOf(S.combat).find((u) => FOES[u.type].voice); assert.equal(S.combat.sung, 2); assert.equal(last.intent.songs.length, 2);
+  const c0 = last.c; give(S, 1, 'frapper'); assert.equal(FOES[last.type].mv, 0); S = perform(S, 1, { t: 'ready', h: 1 }).state; assert.ok(S.combat === null || unit(S.combat, last.id)?.c === c0, 'il ne bouge jamais');
+});
+
+test('événements de la Nef', () => {
+  const at = (id, o = {}) => { const S = below(createExpedition(team('aldric', 'nyra'), 8)); S.bearer = 0; S.phase = 'event'; S.step = { id, votes: [null, null], wishes: [null, null] }; return Object.assign(S, o); };
+  let S = at('confession'); S = perform(S, 0, { t: 'choose', h: 0, v: 'avouer' }).state; const hp = S.heroes[0].hp; S = perform(S, 1, { t: 'choose', h: 1, v: 'taire' }).state; assert.equal(S.heroes[0].hp, hp - 4); assert.equal(S.heroes[0].deck.filter((c) => c.endsWith('+')).length, 1); assert.equal(S.heroes[1].deck.filter((c) => c.endsWith('+')).length, 0);
+  S = at('tronc', { light: 1 }); assert.throws(() => perform(S, 0, { t: 'choose', h: 0, v: 'donner' })); S.light = 6; S = perform(S, 0, { t: 'choose', h: 0, v: 'donner' }).state; assert.equal(S.light, 4); assert.equal(S.phase, 'reward'); for (const p of S.step.picks) assert.equal(new Set(p).size, 3);
+  S = perform(at('tronc'), 0, { t: 'choose', h: 0, v: 'forcer' }).state; assert.equal(S.phase, 'loot');
+  S = perform(at('enfant', { light: 3 }), 0, { t: 'choose', h: 0, v: 'prendre' }).state; assert.equal(S.light, 7); S = perform(at('enfant'), 0, { t: 'choose', h: 0, v: 'raccompagner' }).state; assert.ok(S.floor.rooms.every((r) => r.known));
+});
+
+test('automate : il contourne un mur pour sortir, au lieu d’attendre derrière', () => {
+  const S = createExpedition(team('aldric', 'seraphine'), 1); S.phase = 'combat'; S.floor.rooms.find((r) => r.type === 'combat').done = true;
+  begin(S, [], { kind: 'ascent', foes: [], plan: 0 }); const C = S.combat; C.walls = [23, 24, 25]; C.exit = [2, 3, 4]; C.traps = []; unit(C, 'h0').c = 31; unit(C, 'h1').c = 30;
+  let T = S, n = 0; while (T.combat && T.combat.round <= 4 && n++ < 200) { let a, s = -1; while (!a && ++s < 2) a = botMove(T, s); T = perform(T, s, a).state; }
+  assert.equal(T.combat, null); assert.ok(T.ended.won);
 });

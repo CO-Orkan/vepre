@@ -1,7 +1,7 @@
 // Ce que chaque siège a le droit de savoir. Rien de caché ne quitte l'hôte.
 import { base } from './cards.js';
-import { foesOf, lit, plan, radius, relayOn } from './combat.js';
-import { ROOMS } from './content.js';
+import { foesOf, lit, plan, radius, relayOn, threats } from './combat.js';
+import { FOES, lair } from './content.js';
 import { doorsOf } from './floor.js';
 
 export function viewFor(S, seat) {
@@ -10,14 +10,14 @@ export function viewFor(S, seat) {
   const heroes = S.heroes.map((h, i) => ({ ...h, deck: mine(i) ? h.deck : null, size: h.deck.length }));
   const doors = doorsOf(S.floor);
   const rooms = S.floor.rooms.filter((r) => r.seen).map((r) => ({
-    c: r.c, doors: r.doors, done: r.done, visited: !!r.visited, open: doors.includes(r.c), type: r.known ? r.type : null, sign: ROOMS[r.type].sign, fled: !!r.foes,
+    c: r.c, doors: r.doors, done: r.done, visited: !!r.visited, open: doors.includes(r.c), type: r.known ? r.type : null, sign: lair(r.type, S.depth).sign, fled: !!r.foes,
   }));
   let step = S.step;
   if (step?.picks) step = { ...step, picks: step.picks.map((p, i) => (mine(i) ? p : null)) };
   if (step?.took) step = { ...step, took: step.took.map((v, i) => (mine(i) ? v : null)) };
   if (step?.votes) step = { ...step, votes: step.votes.map((v, i) => (v === null ? null : mine(i) ? v : 'secret')) };
   return {
-    phase: S.phase, step, heroes, bearer: S.bearer, light: S.light, shadow: S.shadow, scheme: S.scheme, next: S.heroes.some((h) => h.relics.includes('bouche')) ? S.next : null,
+    depth: S.depth ?? 1, rising: !!S.rising, phase: S.phase, step, heroes, bearer: S.bearer, light: S.light, shadow: S.shadow, scheme: S.scheme, next: S.heroes.some((h) => h.relics.includes('bouche')) ? S.next : null,
     curses: Object.keys(S.curses), treasure: S.treasure, solo: S.solo, ended: S.ended, stats: S.stats, seed: S.ended ? S.seed : null,
     floor: { at: S.floor.at, rooms, wishes: S.wishes ?? [] }, combat: C && combatView(S, C, mine),
   };
@@ -31,10 +31,10 @@ function combatView(S, C, mine) {
     const see = lit(S, u.c);
     if (!see && !u.seen) return { id: u.id, side: 'foe', c: u.c, hidden: true, dark: true };
     const { intent, fresh, ...pub } = u;
-    if (!see) return { ...pub, dark: true };
+    if (!see && !FOES[u.type].voice) return { ...pub, dark: true }; // le Chœur s'entend même dans le noir
     const p = plan(S, u);
-    return { ...pub, intent: { act: u.stun ? 'none' : intent.act, dmg: p.dmg, hit: p.hit ?? null, aim: p.hit ?? p.aim ?? null, path: p.path } };
+    return { ...pub, dark: !see, intent: { ...(intent.songs ? { songs: intent.songs, need: intent.need, took: intent.took } : {}), act: u.stun ? 'none' : intent.act, dmg: p.dmg, hit: p.hit ?? null, aim: p.hit ?? p.aim ?? null, path: p.path } };
   });
-  return { id: C.id, dim: C.dim, glow: C.glow, bright: C.bright, w: C.w, h: C.h, kind: C.kind, round: C.round, limit: C.limit, walls: C.walls, exit: C.exit, candles: C.candles, traps: C.traps, clouds: C.clouds, lantern: C.lantern, doors: C.doors, slam: C.slam, rage: !!C.rage,
+  return { id: C.id, dim: C.dim, glow: C.glow, bright: C.bright, w: C.w, h: C.h, kind: C.kind, round: C.round, limit: C.limit, walls: C.walls, lamps: C.lamps ?? [], score: C.score?.slice(0, 4) ?? null, sung: C.sung, threat: threats(S), exit: C.exit, candles: C.candles, traps: C.traps, clouds: C.clouds, lantern: C.lantern, doors: C.doors, slam: C.slam, rage: !!C.rage,
     radius: radius(S), black: C.black, lit: Array.from({ length: C.w * C.h }, (_, c) => lit(S, c)), passed: C.passed === C.round, reinforce: C.reinforce, last: C.last, wall: C.wall, units, left: foesOf(C).length };
 }

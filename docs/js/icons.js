@@ -31,9 +31,12 @@ const P = {
   turnr: 'M19.500 10a8 8 0 10-2.500 8M20 4.500v5.500h-5.500',
   relay: 'M4 9h12l-3.500-3.500M20 15H8l3.500 3.500M4 9v3M20 15v-3',
   chevron: 'M9 4.500l7.500 7.500L9 19.500',
+  hook: 'M14 2v11a5 5 0 01-10 0v-2M4 11l-2 3M4 11l3 2.500M11 5h6',
+  censer: 'M12 2v5M7 5l5-3 5 3M6 12h12a6 6 0 01-12 0zM8 12a4 4 0 018 0M9 21h6M12 18v3',
+  book: 'M12 6c-3-2-6-2-9-1v13c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v13M6 9l3 .500M6 12l3 .500M15 9.500l3-.500M15 12.500l3-.500',
   unknown: 'M8 8a4 4 0 118 0c0 3-4 3-4 7M12 19v1',
 };
 export const shape = (name) => P[name] ?? P.unknown;
 export const icon = (name, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[name] ?? P.unknown}"/></svg>`;
 export const ROOM_ICON = { entree: 'arch', combat: 'blade', elite: 'skull', brasero: 'flame', evenement: 'eye', coffre: 'chest', bivouac: 'candle', gardien: 'key' };
-export const RELIC_ICON = { gant: 'hand', diapason: 'wave', verre: 'eye', meche: 'candle', dent: 'shard', suaire: 'wind', cle: 'key', bouche: 'skull' };
+export const RELIC_ICON = { gant: 'hand', diapason: 'wave', verre: 'eye', meche: 'candle', dent: 'shard', suaire: 'wind', cle: 'key', bouche: 'skull', encensoir: 'censer', psautier: 'book' };

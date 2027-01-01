@@ -171,6 +171,12 @@ const SOUNDS = {
   foes: () => { sub(0.22, { from: 64, to: 46, dur: 0.5 }); hit('wood', { vol: 0.2, rate: 0.6, wet: 0.5 }); },
   round: () => strum(['D3', 'A3'], 0.1, { vol: 0.2 }),
   slam: () => { hit('plate', { vol: 0.7, rate: 0.5, wet: 0.5 }); hit('stone', { vol: 0.8, rate: 0.6 }); sub(0.9, { dur: 0.8 }); hit('coins', { vol: 0.5, rate: 0.7, at: 0.04 }); },
+  // La Nef
+  grondement: () => { sub(1, { from: 62, to: 27, dur: 1.9 }); struck(55, [[1, 1, 2.4], [1.5, 0.5, 2], [2.02, 0.5, 1.6]], { vol: 0.34, wet: 1 }); for (let i = 0; i < 3; i++) hit('stone', { vol: 0.6, rate: 0.5 + i * 0.08, at: 0.18 + i * 0.13, wet: 0.6 }); },
+  appel: () => { for (let i = 0; i < 3; i++) struck(220, [[1, 1, 2], [1.19, 0.5, 1.6], [2.4, 0.3, 1]], { vol: 0.2, wet: 1, at: i * 0.26 }); hit('creak', { vol: 0.5, rate: 0.6, at: 0.5, wet: 0.7 }); },
+  cri: () => { air(0.7, { from: 900, to: 5200, dur: 0.5, q: 5 }); struck(932, [[1, 1, 1.1], [1.06, 0.9, 1], [1.5, 0.5, 0.8], [2.1, 0.4, 0.5]], { vol: 0.24, wet: 1 }); hit('glass', { vol: 0.5, rate: 1.3, at: 0.3, wet: 0.8 }); },
+  choke: () => { air(0.5, { from: 2400, to: 130, dur: 0.3, swell: false, q: 2 }); hit('glass', { vol: 0.5, rate: 0.6, wet: 0.6 }); hit('cloth', { vol: 0.5, at: 0.05 }); },
+  chain: () => { for (let i = 0; i < 4; i++) hit('coins', { vol: 0.4, rate: 0.7 + i * 0.08, at: i * 0.05, wet: 0.3 }); hit('plate', { vol: 0.4, rate: 1.3, at: 0.18 }); },
   trap: () => { hit('plate', { vol: 0.7, rate: 1.25, wet: 0.4 }); hit('wood', { vol: 0.5, rate: 0.7, wet: 0.4 }); },
   dice: () => { for (let i = 0; i < 6; i++) hit('wood', { vol: 0.35 - i * 0.03, rate: 1.5 + Math.random() * 0.5, at: i * 0.12 + Math.random() * 0.05, wet: 0.1 }); },
   loot: () => { hit('coins', { vol: 0.45 }); strum(['D4', 'A4', 'D5'], 0.09, { vol: 0.28 }); },
@@ -194,7 +200,8 @@ addEventListener('pointerdown', () => { try { boot(); } catch { /* pas de son */
 // --- Nappe : un bourdon, et des voix qui s'éteignent une à une quand la lanterne baisse ---------
 let pad = null, warmth = 1, tune = null;
 // Morceaux : plusieurs versions qui s'enchaînent en fondu, lues au fil de l'eau pour ménager la mémoire des téléphones.
-const TUNES = { accueil: ['accueil'], exploration: ['exploration'], combat: ['combat1', 'combat2'], concierge: ['concierge'] }, FADE = 5;
+const TUNES = { accueil: ['accueil'], exploration: ['exploration'], combat: ['combat1', 'combat2'], concierge: ['concierge'],
+  nef: ['exploration'], choeur: ['concierge'] }, FADE = 5;
 const paused = {}; // ces morceaux reprennent là où un combat les a coupés, au lieu de toujours rejouer leur début
 let deck = null;
 function cue(name) {
@@ -215,7 +222,7 @@ function score(name, light) {
     lamp.connect(level).connect(ctx.destination); deck = { lamp, level, name: null, now: null, i: Math.floor(Math.random() * 2) };
   }
   if (!levels.music) name = null;
-  if (deck.name !== name) { if (deck.now && ['accueil', 'exploration'].includes(deck.name)) paused[deck.name] = deck.now.el.currentTime; deck.now?.stop(); deck.now = null; deck.name = name; if (name) next(paused[name]); }
+  if (deck.name !== name) { if (deck.now && ['accueil', 'exploration', 'nef'].includes(deck.name)) paused[deck.name] = deck.now.el.currentTime; deck.now?.stop(); deck.now = null; deck.name = name; if (name) next(paused[name]); }
   deck.lamp.frequency.setTargetAtTime(260 * 62 ** Math.min(1, light * 1.25), ctx.currentTime, 1.2); // 0 braise : 260 Hz ; 8 et plus : tout le spectre
 }
 export const playing = () => deck?.now && { name: deck.name, at: deck.now.el.currentTime, gain: deck.now.g.gain.value, cut: deck.lamp.frequency.value }; // pour les essais

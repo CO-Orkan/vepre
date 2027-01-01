@@ -20,6 +20,8 @@ L'ordre suit le risque : d'abord savoir si le combat et la lumière sont amusant
 
 **Jalons 1 à 3 construits le 1er janvier 2027**, et une bonne part du jalon 4 : le style carte à gratter et les sons sont déjà dans le prototype. Le critère du jalon 3 reste à vérifier : seule une vraie partie entre amis le dira.
 
+**Jalon 5 entamé : l'étage 2, La Nef inverse, est jouable de bout en bout.** Cinq ennemis, six salles, trois événements, deux reliques, le Chœur, le choix de descendre et une Remontée de deux étages. Ses images sont provisoires, gravées par le code ; les prompts des définitives sont dans le document 5 (parties D et E), ceux des musiques dans le document 6 (morceaux 7 et 8). L'étage 3 attend que de vraies parties aient éprouvé le deuxième.
+
 ## Contenu du prototype (jalon 3)
 
 Le strict nécessaire pour juger l'idée centrale :
@@ -32,7 +34,7 @@ Le strict nécessaire pour juger l'idée centrale :
 - **Salon** avec choix du héros et pierre-feuille-ciseaux ; **butin** au D20.
 - **Une Remontée d'une salle.**
 
-Absents, volontairement : progression persistante, musique définitive, étages 2 et 3.
+Absents, volontairement : progression persistante, étage 3.
 
 ## Questions auxquelles le prototype doit répondre
 

@@ -1,6 +1,6 @@
 // Génération d'un étage : un chemin direct, des salles annexes, quelques boucles, puis les types de salles.
 import { int, pick, shuffle } from './combat.js';
-import { PLANS } from './content.js';
+import { FLOORS } from './content.js';
 
 const N = 5, PATH = 6; // grille 5 × 5 ; entrée, trois salles, bivouac, gardien
 const around = (c) => [c % N > 0 && c - 1, c % N < N - 1 && c + 1, c >= N && c - N, c < N * (N - 1) && c + N].filter((x) => x !== false);
@@ -32,7 +32,7 @@ function attempt(S) {
   const middle = shuffle(S, ['combat', 'combat', 'evenement']), side = shuffle(S, ['brasero', 'elite', 'coffre', pick(S, ['combat', 'evenement'])]);
   path.slice(1, 4).forEach((c, i) => type.set(c, middle[i]));
   for (const r of rooms.values()) if (r.main < 0) type.set(r.c, side.pop());
-  return { at: path[0], from: path[0], rooms: [...rooms.values()].map((r) => ({ ...r, type: type.get(r.c), plan: int(S, PLANS.length), flip: int(S, 2) === 1, seen: r.c === path[0], done: r.c === path[0], known: r.c === path[0], foes: null })) };
+  return { at: path[0], from: path[0], rooms: [...rooms.values()].map((r) => ({ ...r, type: type.get(r.c), plan: int(S, FLOORS[S.depth ?? 1].plans.length), flip: int(S, 2) === 1, seen: r.c === path[0], done: r.c === path[0], known: r.c === path[0], foes: null })) };
 }
 function valid(f) {
   const calm = new Set(['evenement', 'coffre', 'brasero']);
