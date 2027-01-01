@@ -2,9 +2,9 @@
 import { Net, local, savedGame } from './net.js';
 import { Stage } from './scene.js';
 import { EMOTES, SIGNS } from './room.js';
-import { atGate, canPlay, destinations, dist, boostCost, opened, steps, targets, unit } from './combat.js';
+import { atGate, campHeal, canPlay, schemeCost, destinations, dist, boostCost, opened, steps, targets, unit } from './combat.js';
 import { CARDS, card, fill } from './cards.js';
-import { EVENTS, FLOORS, FOES, HEROES, PACKS, RELICS, SCHEMES, SONGS, TRAITS, lair, starter } from './content.js';
+import { EVENTS, FLOORS, FOES, GLOOM, HEROES, PACKS, RELICS, SCHEMES, SONGS, TRAITS, lair, starter } from './content.js';
 import { icon, RELIC_ICON, ROOM_ICON } from './icons.js';
 import { ambience, levels, play as sound, setVolume } from './audio.js';
 import { RULES } from './rules.js';
@@ -13,7 +13,7 @@ import { effectsOn } from './effects.js';
 import { Fx, styleOf } from './fx.js';
 import { spectacle, GRAND } from './spectacle.js';
 import { FEATS, KEY, clean, fromCode, record, toCode, unlock } from './registry.js';
-import { TABS, epitaph, ledger, nth, packCards, plural, spread } from './ledger.js';
+import { TABS, epitaph, gloomList, ledger, nth, packCards, plural, spread } from './ledger.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]).replace(/« | (?=[»:;!?])/g, (m) => m.replace(' ', '\u00a0')); // espaces insécables du français
@@ -45,7 +45,7 @@ let reg = clean(local.get(KEY)), tab = 'runs', regDraft = '', regAsked = null, i
 const keepReg = (r) => { reg = r; local.set(KEY, reg); };
 addEventListener('storage', (e) => { if (e.key === KEY) reg = clean(local.get(KEY)); }); // un autre onglet vient d'écrire
 /** Confie mes morts à la table : l'hôte en choisit un ou deux au départ. */
-const bequeath = () => net.send({ t: 'legacy', graves: reg.graves });
+const bequeath = () => net.send({ t: 'legacy', graves: reg.graves, gloom: reg.gloom });
 /** Inscrit l'expédition finie, une seule fois, même après un rechargement. */
 function inscribe() {
   const g = G(); if (inscribed?.seed === g.seed) return inscribed;
@@ -211,7 +211,7 @@ async function animate(e, C) {
   if (e.t === 'spawn') sound('door');
   if (e.t === 'dark' && stage.mode === 'board') fx.smoke(chest(e.id), '#ff6079', scaleOf(e.id));
   if (e.t === 'phase') toast(e.text, 'bad');
-  if (e.t === 'scheme') scenes.push({ kind: 'tale', dark: true, title: SCHEMES[e.id].name, text: `Le donjon dépense ${SCHEMES[e.id].cost} ombres. ${SCHEMES[e.id].text}` });
+  if (e.t === 'scheme') scenes.push({ kind: 'tale', dark: true, title: SCHEMES[e.id].name, text: `Le donjon dépense ${e.cost ?? SCHEMES[e.id].cost} ombres. ${SCHEMES[e.id].text}` });
   if (e.t === 'fall') toast(`${first(nameOf(e.id))} est à terre.`, 'bad');
   if (e.t === 'end' && !levels.music) sound(e.won ? 'won' : 'lost'); // avec la musique, le morceau de fin suffit
   await stage.play(e, C);
@@ -227,10 +227,10 @@ function ping(by, cell) { if (stage.mode !== 'board') return; const p = stage.pr
 
 // --- Images ----
 const pic = (name, cls = '') => `<img class="pic ${cls}" src="art/${name}.webp" alt="" decoding="sync">`;
-const ROOM_PIC = { entree: 'x-entree', combat: 's-renfort', elite: 's-mue', brasero: 'x-brasero', coffre: 'x-coffre', bivouac: 'x-bivouac', gardien: 'x-gardien' };
+const ROOM_PIC = { entree: 'x-entree', combat: 's-renfort', elite: 's-mue', brasero: 'x-brasero', coffre: 'x-coffre', bivouac: 'x-bivouac', gardien: 'x-gardien', precedent: 'x-precedent' };
 const roomPic = (t) => (t === 'gardien' && G()?.depth > 1 ? ['x-choeur', 'x-allumeur'][G().depth - 2] : ROOM_PIC[t]);
 /** Illustration d'un récit, retrouvée par son titre. */
-const TALE_PIC = { Brasero: 'x-brasero', 'Double fond': 'x-coffre', 'La Concierge': 'x-gardien', 'Le Chœur': 'x-choeur', 'La Nef inverse': 'x-nef', 'L’Allumeur': 'x-allumeur', 'La Forge du couchant': 'x-forge', 'La Remontée': 'x-remontee', ...Object.fromEntries([...Object.entries(SCHEMES).map(([k, s]) => [s.name, `s-${k}`]), ...Object.entries(EVENTS).map(([k, e]) => [e.name, `e-${k}`])]) };
+const TALE_PIC = { 'Un pas familier': 'x-revenant', Debout: 'x-revenant', 'La veillée': 'x-veillee', Brasero: 'x-brasero', 'Double fond': 'x-coffre', 'La Concierge': 'x-gardien', 'Le Chœur': 'x-choeur', 'La Nef inverse': 'x-nef', 'L’Allumeur': 'x-allumeur', 'La Forge du couchant': 'x-forge', 'La Remontée': 'x-remontee', ...Object.fromEntries([...Object.entries(SCHEMES).map(([k, s]) => [s.name, `s-${k}`]), ...Object.entries(EVENTS).map(([k, e]) => [e.name, `e-${k}`])]) };
 const shadeLead = (name, html) => `<div class="lead body">${pic(name, 'shade')}<div>${html}</div></div>`;
 const lead = (name, html) => `<div class="lead">${name ? pic(name) : ''}<div>${html}</div></div>`;
 
@@ -289,9 +289,17 @@ function lobby() {
   app.innerHTML = `<header class="bar"><strong class="logo">Vêpre</strong>${net.solitary ? '<span>Partie en solitaire</span>' : `<span class="code">Table <b>${M.code}</b></span><button data-do="copy">Copier le lien</button>`}<span class="grow"></span><button data-do="registry">Le Registre</button><button data-do="menu">Menu</button></header>
     <section class="roster"><h2>${alone ? (net.solitary ? 'Choisis deux héros' : 'Invite des amis, ou choisis deux héros et pars seul') : 'Qui descend ?'}</h2>${alone ? '' : '<p class="hint">Le héros que tu veux est déjà pris ? Défie son joueur à pierre-feuille-ciseaux.</p>'}<div class="heroes">${heroes}</div>
     ${M.seats.some((s) => s.graves) ? `<p class="voices">${icon('lantern')}${plural(M.seats.reduce((n, s) => n + (s.graves ?? 0), 0), 'mort')} dans vos Registres. En bas, vous entendrez une voix connue.</p>` : ''}
+    ${dusk()}
     <footer class="crew"><ul>${M.seats.map((s, i) => `<li data-seat="${i}" class="${s.online ? '' : 'off'}"><b>${esc(s.name)}</b>${s.host ? ' <small>hôte</small>' : ''}<span>${s.locks.length ? s.locks.map((c) => first(HEROES[c].name)).join(' et ') : 'hésite encore'}</span>${s.grudge ? `<small class="gr" title="+${s.grudge * 2} au prochain jet de butin">Rancune ${s.grudge}</small>` : ''}</li>`).join('')}</ul>
     ${M.me === 0 ? `<button class="main big" data-do="start" ${ready ? '' : 'disabled'}>Descendre</button>` : '<p>L’hôte donne le départ.</p>'}</footer></section>`;
   duel(); frame();
+}
+/** Choix du palier des Ténèbres, au salon. L'hôte règle, tout le monde voit. */
+function dusk() {
+  const n = M.gloom ?? 0, top = M.reach ?? 0, host = M.me === 0;
+  if (!top) return '<p class="voices">Remontez de l’étage 2, et vous pourrez repartir dans les Ténèbres. <button class="link" data-do="gloom">Voir les paliers</button></p>';
+  return `<section class="dusk ${n ? 'on' : ''}"><div class="step">${host ? `<button data-gloom="${n - 1}" ${n ? '' : 'disabled'} aria-label="Un palier de moins">−</button>` : ''}<b>${n}</b>${host ? `<button data-gloom="${n + 1}" ${n < top ? '' : 'disabled'} aria-label="Un palier de plus">+</button>` : ''}</div>
+    <div><h3>Ténèbres${n ? ` : ${GLOOM[n - 1].name}` : ''}</h3><p>${n ? `${GLOOM[n - 1].text}${n > 1 ? ` Et les ${n > 2 ? `${n - 1} règles` : 'règles'} d’avant.` : ''} +${n * 10} % de vestiges.`.replace('Et les règles d’avant', 'Et la règle d’avant') : `Le donjon tel que vous le connaissez. ${top > 1 ? `${top} paliers sont ouverts.` : 'Un palier est ouvert.'}`}</p></div><button class="quiet" data-do="gloom">Toutes les règles</button></section>`;
 }
 function duel() {
   const d = M.duel;
@@ -306,7 +314,7 @@ function duel() {
 // --- Partie : éléments communs --------------------------------------------------------------------------
 let lastLight = 10, seenLight = 10; // pour faire mourir à l'écran la flamme qu'on vient de dépenser
 function topbar(title) {
-  const g = G(), s = SCHEMES[g.scheme], n = Math.min(g.shadow, s.cost);
+  const g = G(), s = { ...SCHEMES[g.scheme], cost: schemeCost(g, g.scheme) }, n = Math.min(g.shadow, s.cost);
   seenLight = lastLight; lastLight = g.light;
   return `<header class="hud"><div class="lamp ${g.light <= 2 ? 'low' : ''}" style="--lit:${g.light / 10}" title="Braises de la lanterne">${pic('lanterne')}<div><span class="cap"><b>${g.light}</b> braise${g.light > 1 ? 's' : ''}</span><span class="flames">${Array.from({ length: 10 }, (_, i) => `<i class="${i < g.light ? 'on' : i < seenLight ? 'out' : ''}"></i>`).join('')}</span></div></div>
     <div class="where">${title}</div>
@@ -357,7 +365,7 @@ function quorum(done, mine = () => null) {
 
 // --- Combat -----------------------------------------------------------------------------------------------
 const ACTS = { strike: 'blade', shoot: 'push', snuff: 'candle', flee: 'wind', run: 'step', slam: 'key', chant: 'wave', hook: 'hook', bind: 'hook', stoke: 'burst', card: 'book', none: 'eye' }, STILL = { none: 'étourdi', rise: 'se relève', hush: 'chant brisé' };
-const sim = () => ({ light: G().light, heroes: G().heroes, combat: G().combat }); // le moteur accepte la vue d'un joueur pour ses calculs de portée
+const sim = () => ({ gloom: G().gloom, light: G().light, heroes: G().heroes, combat: G().combat }); // le moteur accepte la vue d'un joueur pour ses calculs de portée
 function combat() {
   const g = G(), C = g.combat;
   document.body.className = 'fight';
@@ -513,9 +521,9 @@ function map() {
   const ways = f.rooms.flatMap((r) => r.doors.map((d) => f.rooms.find((o) => o.c === d)).filter((o) => o && o.c > r.c).map((o) => `<g class="${r.done && o.done ? 'walked' : ''}">${['edge', 'floor', 'slabs'].map((k) => `<line class="${k}" x1="${X(r.c)}" y1="${Y(r.c)}" x2="${X(o.c)}" y2="${Y(o.c)}"/>`).join('')}</g>`)).join(''), here = f.rooms.find((r) => r.c === f.at);
   if (roomPick !== null && !f.rooms.find((r) => r.c === roomPick && r.open)) roomPick = null;
   const p = f.rooms.find((r) => r.c === roomPick);
-  const info = p ? `<div class="pick ${roomPic(p.type) ? 'seen' : ''}">${roomPic(p.type) ? pic(roomPic(p.type)) : ''}<p>${p.type ? `<b>${lair(p.type, g.depth).name}.</b> ${p.fled ? 'Les ennemis que vous avez fuis y sont encore.' : roomHint(p.type)}` : `Derrière cette porte : <b>${p.sign}</b>.`}${!lead && f.wishes[own()[0]] === p.c ? ` C’est ton avis. ${esc(first(g.heroes[g.bearer].name))} décide.` : ''}</p>${lead ? `<div class="row"><button class="main" data-do="go">Entrer <small>${p.visited ? 'gratuit' : g.light ? '1 braise' : '+2 ombres'}</small></button>${p.type ? '' : `<button data-do="peek" ${g.light ? '' : 'disabled'}>Éclairer la porte <small>1 braise</small></button>`}</div>` : ''}</div>` : `<div class="pick"><p>${lead ? 'Tu portes la lanterne. Choisis une porte.' : `${esc(first(g.heroes[g.bearer].name))} porte la lanterne et choisit la porte. Touche celle que tu préfères : ton portrait s’y affichera pour tout le monde.`}</p>${g.curses.length ? `<p class="curse">À l’œuvre : ${g.curses.map((c) => SCHEMES[c].name).join(', ')}.</p>` : ''}</div>`;
+  const info = p ? `<div class="pick ${roomPic(p.type) ? 'seen' : ''}">${roomPic(p.type) ? pic(roomPic(p.type)) : ''}<p>${p.type ? `<b>${lair(p.type, g.depth).name}.</b> ${p.fled ? 'Les ennemis que vous avez fuis y sont encore.' : roomHint(p.type)}` : p.sign ? `Derrière cette porte : <b>${p.sign}</b>.` : 'Aucun bruit, aucune odeur. Rien ne dit ce qu’il y a derrière.'}${!lead && f.wishes[own()[0]] === p.c ? ` C’est ton avis. ${esc(first(g.heroes[g.bearer].name))} décide.` : ''}</p>${lead ? `<div class="row"><button class="main" data-do="go">Entrer <small>${p.visited ? 'gratuit' : g.light ? '1 braise' : '+2 ombres'}</small></button>${p.type ? '' : `<button data-do="peek" ${g.light ? '' : 'disabled'}>Éclairer la porte <small>1 braise</small></button>`}</div>` : ''}</div>` : `<div class="pick"><p>${lead ? 'Tu portes la lanterne. Choisis une porte.' : `${esc(first(g.heroes[g.bearer].name))} porte la lanterne et choisit la porte. Touche celle que tu préfères : ton portrait s’y affichera pour tout le monde.`}</p>${g.curses.length ? `<p class="curse">À l’œuvre : ${g.curses.map((c) => SCHEMES[c].name).join(', ')}.</p>` : ''}</div>`;
   const hand = lead && g.heroes.length > 1 ? `<div class="row give"><span>Confier la lanterne à</span>${g.heroes.map((x, i) => (i === g.bearer ? '' : `<button data-bearer="${i}">${esc(first(x.name))}</button>`)).join('')}</div>` : '';
-  panel(`<b>${FLOORS[g.depth].name}</b><span>${g.treasure} vestige${g.treasure > 1 ? 's' : ''}</span>`, `<div class="map" style="--h:${h};--x:${X(here.c)}%;--y:${Y(here.c)}%">${ROSE}<svg class="ways" viewBox="0 0 100 100" preserveAspectRatio="none">${ways}</svg>${f.rooms.map((r) => `<button class="room ${r.done ? 'done' : ''} ${r.open ? 'open' : ''} ${f.at === r.c ? 'at' : ''} ${roomPick === r.c ? 'on' : ''} ${r.type ?? 'veiled'}" style="left:${X(r.c)}%;top:${Y(r.c)}%" ${r.open ? `data-room="${r.c}"` : 'disabled'}>${arch(r.type)}${f.at === r.c ? pic('lanterne', 'here') : ''}<span>${r.type ? lair(r.type, g.depth).name : r.sign}</span>${r.open && f.wishes.includes(r.c) ? `<span class="fans">${fans(f.wishes, r.c)}</span>` : ''}</button>`).join('')}</div>${info}${hand}`, 'wide');
+  panel(`<b>${FLOORS[g.depth].name}</b><span>${g.treasure} vestige${g.treasure > 1 ? 's' : ''}${g.gloom ? ` · <button class="link" data-do="gloom">Ténèbres ${g.gloom}</button>` : ''}</span>`, `<div class="map" style="--h:${h};--x:${X(here.c)}%;--y:${Y(here.c)}%">${ROSE}<svg class="ways" viewBox="0 0 100 100" preserveAspectRatio="none">${ways}</svg>${f.rooms.map((r) => `<button class="room ${r.done ? 'done' : ''} ${r.open ? 'open' : ''} ${f.at === r.c ? 'at' : ''} ${roomPick === r.c ? 'on' : ''} ${r.type ?? 'veiled'}" style="left:${X(r.c)}%;top:${Y(r.c)}%" ${r.open ? `data-room="${r.c}"` : 'disabled'}>${arch(r.type)}${f.at === r.c ? pic('lanterne', 'here') : ''}<span>${r.type ? lair(r.type, g.depth).name : r.sign ?? '…'}</span>${r.open && f.wishes.includes(r.c) ? `<span class="fans">${fans(f.wishes, r.c)}</span>` : ''}</button>`).join('')}</div>${info}${hand}`, 'wide');
 }
 const roomHint = (t) => ({ combat: 'Des ennemis, et une carte à gagner.', elite: 'Un ennemi d’élite. Une carte et un objet unique à gagner.', brasero: '+4 braises.', evenement: 'Une rencontre, et un choix à faire.', coffre: 'Un objet unique, le plus souvent sans combat.', bivouac: 'Pour se soigner, affûter ou oublier une carte. Il ne sert qu’une fois.', precedent: 'Quelqu’un d’une autre expédition. Avec 4 braises ou plus en entrant, vous verrez à qui vous avez affaire. En dessous, il vous attaque.', gardien: FLOORS[G().depth].lairHint })[t] ?? '';
 
@@ -555,7 +563,7 @@ function camp() {
   if (h === undefined) return panel('<b>Bivouac</b>', `<h2>Bivouac</h2>${quorum((i) => s.ready[i], () => 'repartir')}`);
   const H = g.heroes[h], cost = s.acted[h] ? ' <small>1 braise</small>' : '', what = campPick?.h === h ? campPick.what : null;
   const deck = what ? `<div class="row ask"><h3>${what === 'hone' ? 'Quelle carte affûter ?' : 'Quelle carte oublier ?'}</h3><button data-camp="back">Retour</button></div><div class="cards small">${H.deck.map((c, i) => (what === 'hone' ? (c.endsWith('+') || card(c).dead ? '' : cardHtml(`${c}+`, { attrs: `data-deckcard="${i}"` })) : cardHtml(c, { attrs: `data-deckcard="${i}"` }))).join('')}</div>` : `<div class="opts camp-do">
-      ${g.heroes.map((x, i) => (x.hp < x.max ? `<button data-rest="${i}"><b>Soigner ${esc(first(x.name))}${cost}</b><span>${x.hp} → ${Math.min(x.max, x.hp + 10)} vie</span></button>` : '')).join('')}
+      ${g.heroes.map((x, i) => (x.hp < x.max ? `<button data-rest="${i}"><b>Soigner ${esc(first(x.name))}${cost}</b><span>${x.hp} → ${Math.min(x.max, x.hp + campHeal(g))} vie</span></button>` : '')).join('')}
       <button data-camp="hone"><b>Affûter une carte${cost}</b><span>Elle devient plus forte pour toute l’expédition.</span></button><button data-camp="forget" ${H.deck.length > 8 ? '' : 'disabled'}><b>Oublier une carte${cost}</b><span>Retire une carte faible, ou une Blessure.</span></button><button data-camp="watch"><b>Veiller${cost}</b><span>Le donjon abandonne « ${SCHEMES[g.scheme].name} » et change de Dessein.</span></button></div><button class="main" data-camp="leave">${esc(first(H.name))} a fini</button>`;
   panel('<b>Bivouac</b>', `${lead(what ? '' : 'x-bivouac', `<h2>Bivouac</h2><p>${esc(H.name)} : ${s.acted[h] ? 'une action de plus coûte 1 braise.' : 'une action offerte.'}</p>${what ? '' : quorum((i) => s.ready[i], () => 'repartir')}`)}${deck}`, what ? 'wide' : '');
 }
@@ -576,7 +584,7 @@ function end() {
   panel('<b>Fin de l’expédition</b>', `<div class="lead finale">${pic(e.won ? 'x-victoire' : 'x-defaite', 'last')}<div><h2>${e.won ? (e.lost.length ? 'Certains sont remontés' : 'Vous êtes remontés') : 'Personne n’est remonté'}</h2>
     <p class="tale">${e.won ? e.depth > 2 ? 'Vous posez la lanterne sur la place. La braise d’en bas ne baisse pas. Au matin, on distingue les toits depuis le seuil des maisons, et personne n’a rien allumé.' : 'Dehors, une lumière rouge traîne au ras de l’horizon. On n’en avait plus vu depuis la chute du soleil.' : 'La lanterne est restée dans l’escalier. Au village, on attendra trois jours avant de rayer vos noms.'}</p></div></div>
     <dl class="tally"><div><dt>Vestiges</dt><dd>${e.treasure}</dd></div><div><dt>Braises rapportées</dt><dd>${e.won ? e.light : 0}</dd></div><div><dt>Étage atteint</dt><dd>${e.depth ?? 1}</dd></div><div><dt>Salles</dt><dd>${s.rooms}</dd></div><div><dt>Ennemis tués</dt><dd>${s.kills}</dd></div><div><dt>Cartes jouées</dt><dd>${s.cards}</dd></div><div><dt>Desseins subis</dt><dd>${s.schemes}</dd></div></dl>
-    ${page >= 0 ? `<section class="written"><p><b>${nth(reg.count - page)} expédition au Registre.</b> ${R.gained ? `Tu y gagnes ${plural(R.gained, 'vestige')}, et tu en as maintenant ${reg.vestiges}.` : ''}</p>${R.feats.length ? `<ul class="feats">${R.feats.map((k) => `<li class="on">${icon('candle')}<div><b>${FEATS[k].name}</b><span>${FEATS[k].text}</span></div></li>`).join('')}</ul>` : ''}${e.graves.map((d) => `<div class="stayed">${pic(`h-${d.cls}`)}<div><p><b>${esc(d.name)}</b>${d.player ? ` <small>${esc(d.player)}</small>` : ''}</p>${epitaph(d, esc)}</div></div>`).join('')}${e.graves.length ? '<p>Une autre expédition les retrouvera peut-être.</p>' : ''}<button class="quiet" data-do="registry">Ouvrir le Registre</button></section>` : ''}
+    ${page >= 0 ? `<section class="written"><p><b>${nth(reg.count - page)} expédition au Registre.</b> ${R.gained ? `Tu y gagnes ${plural(R.gained, 'vestige')}, et tu en as maintenant ${reg.vestiges}.${g.gloom && R.fresh ? ` Le palier ${g.gloom} des Ténèbres y compte pour ${g.gloom * 10} % de plus.` : ''}` : ''}</p>${R.opened ? `<p class="opened"><b>Ténèbres ${R.opened}, ${GLOOM[R.opened - 1].name}.</b> ${GLOOM[R.opened - 1].text} Ce palier est ouvert pour la prochaine fois.</p>` : ''}${R.feats.length ? `<ul class="feats">${R.feats.map((k) => `<li class="on">${icon('candle')}<div><b>${FEATS[k].name}</b><span>${FEATS[k].text}</span></div></li>`).join('')}</ul>` : ''}${e.graves.map((d) => `<div class="stayed">${pic(`h-${d.cls}`)}<div><p><b>${esc(d.name)}</b>${d.player ? ` <small>${esc(d.player)}</small>` : ''}</p>${epitaph(d, esc)}</div></div>`).join('')}${e.graves.length ? '<p>Une autre expédition les retrouvera peut-être.</p>' : ''}<button class="quiet" data-do="registry">Ouvrir le Registre</button></section>` : ''}
     ${!e.graves.length && e.lost.concat(s.deaths.map((d) => d.name)).length ? `<p>Restés en bas : ${[...new Set(e.lost.concat(s.deaths.map((d) => d.name)))].map(esc).join(', ')}.</p>` : ''}
     ${M.me === 0 ? '<button class="main big" data-do="again">Repartir avec le même groupe</button>' : '<p class="wait">L’hôte peut relancer une expédition.</p>'}<button class="quiet" data-do="leave">Quitter la table</button>`);
 }
@@ -588,7 +596,7 @@ function scene() {
   if (over.dataset.now === String(s.uid ??= Math.random())) return;
   over.dataset.now = s.uid;
   const next = '<button class="main" data-do="next">Continuer</button>';
-  if (s.kind === 'tale') { const v = s.votes ? `<ul class="said">${s.votes.map((k, i) => `<li><b>${esc(first(s.names[i]))}</b> ${esc(k)}</li>`).join('')}</ul>` : ''; over.innerHTML = `<div class="veil"><section class="sheet ${s.dark ? 'dark' : ''}" role="dialog">${s.dark ? '<p class="lab">Le donjon agit</p>' : ''}${(s.cls ? shadeLead : lead)(s.cls ? `f-${s.cls}` : TALE_PIC[s.title], `<h2>${esc(s.title)}</h2><p class="tale">${esc(s.text)}</p>`)}${v}${next}</section></div>`; } else {
+  if (s.kind === 'tale') { const v = s.votes ? `<ul class="said">${s.votes.map((k, i) => `<li><b>${esc(first(s.names[i]))}</b> ${esc(k)}</li>`).join('')}</ul>` : ''; over.innerHTML = `<div class="veil"><section class="sheet ${s.dark ? 'dark' : ''}" role="dialog">${s.dark ? '<p class="lab">Le donjon agit</p>' : ''}${(s.cls && !TALE_PIC[s.title] ? shadeLead : lead)(TALE_PIC[s.title] ?? (s.cls && `f-${s.cls}`), `<h2>${esc(s.title)}</h2><p class="tale">${esc(s.text)}</p>`)}${v}${next}</section></div>`; } else {
     const say = { need: 'Besoin', greed: 'Cupidité', pass: 'Ne pas prendre' };
     const who = s.winner === null ? 'Personne n’en veut. Le groupe en tire 1 vestige.' : `${esc(s.names[s.winner])} l’emporte${s.mode === 'greed' ? ' par Cupidité, et le donjon gagne 1 ombre' : ''}.`;
     over.innerHTML = `<div class="veil"><section class="sheet" role="dialog">${relicCard(s.relic)}${s.votes ? `<ul class="said">${s.votes.map((k, i) => `<li><b>${esc(first(s.names[i]))}</b> ${say[k]}</li>`).join('')}</ul>` : ''}<div class="dice"></div><p class="res" hidden>${who}</p>${next}</section></div>`;
@@ -689,6 +697,7 @@ const deckHtml = (l, h) => `<div class="cards small">${l.map((c) => cardHtml(c, 
 /** Qui a légué cette carte à ce héros ? */
 const giftOf = (h, ref) => h?.gifts?.find((g) => g.ref === ref.replace('+', ''))?.from ?? '';
 const DO = {
+  gloom: () => { const n = (M?.game ? G().gloom : M?.gloom) ?? 0; openBook(`<div class="ledger"><h2>${n ? `Ténèbres, palier ${n}` : 'Les Ténèbres'}</h2><p>${n ? 'Les règles éclairées s’appliquent à cette expédition.' : 'Chaque palier ajoute sa règle à toutes celles d’avant.'}</p>${gloomList(n, Math.max(n, M?.reach ?? 0, reg.gloom))}</div>`); },
   registry: () => { regDraft = ''; regAsked = null; openLedger(reg.runs.length ? tab : 'runs'); },
   regCopy: async () => { const code = toCode(reg); try { await navigator.clipboard.writeText(code); toast('Code copié. Garde-le en lieu sûr.'); } catch { regDraft = code; openLedger('runs'); $('#regcode')?.select(); } },
   regRead: () => { regDraft = $('#regcode').value.trim(); const r = fromCode(regDraft); if (!r) return toast('Ce code n’est pas lisible. Il doit commencer par VEPRE1 et être complet.', 'bad'); regAsked = { ...r, was: reg.count }; openLedger('runs'); },
@@ -696,8 +705,8 @@ const DO = {
   regCancel: () => { regDraft = ''; regAsked = null; openLedger('runs'); },
   rules: () => openBook(RULES.replace(/« | (?=[»:;!?])/g, (m) => m.replace(' ', '\u00a0'))),
   sound: () => openBook(`<h2>Le son</h2>${[['fx', 'Bruitages'], ['music', 'Musique']].map(([k, n]) => `<label class="vol">${n}<input type="range" min="0" max="1" step="0.05" value="${levels[k]}" data-vol="${k}"></label>`).join('')}`),
-  scheme: () => { const g = G(), s = SCHEMES[g.scheme]; openBook(`${lead(`s-${g.scheme}`, `<h2>${s.name}</h2><p>${s.text}</p>`)}<p>Il se déclenche après la salle en cours, dès que le donjon possède ${s.cost} ombres. Il en a ${g.shadow}. Chaque braise que vous dépensez lui en donne une.</p>${g.next ? `<p>Ensuite : <b>${SCHEMES[g.next].name}</b>. ${SCHEMES[g.next].text}</p>` : ''}${g.curses.length ? `<h3>Déjà à l’œuvre</h3>${g.curses.map((c) => `<p><b>${SCHEMES[c].name}.</b> ${SCHEMES[c].text}</p>`).join('')}` : ''}`); },
-  menu: () => openBook(`<h2>Menu</h2>${M?.game ? `<h3>Dire aux autres</h3><div class="emotes">${EMOTES.map((e, i) => `<button data-emote="${i}">${esc(e)}</button>`).join('')}</div>` : ''}<h3>Le reste</h3><div class="row"><button data-do="rules">Les règles</button><button data-do="registry">Le Registre</button><button data-do="sound">Le son</button>${net.solitary || !M ? '' : '<button data-do="copy">Copier le lien</button>'}<button data-do="leave">Quitter la table</button></div><p>${M?.me === 0 ? 'Tu es l’hôte : la partie tourne dans cet onglet et s’enregistre à chaque action. Tu peux le fermer, puis choisir « Reprendre l’expédition » à l’accueil.' : 'Si tu perds la connexion, tu retrouveras ta place en revenant.'}</p>`),
+  scheme: () => { const g = G(), s = { ...SCHEMES[g.scheme], cost: schemeCost(g, g.scheme) }; openBook(`${lead(`s-${g.scheme}`, `<h2>${s.name}</h2><p>${s.text}</p>`)}<p>Il se déclenche après la salle en cours, dès que le donjon possède ${s.cost} ombres. Il en a ${g.shadow}. Chaque braise que vous dépensez lui en donne une.</p>${g.next ? `<p>Ensuite : <b>${SCHEMES[g.next].name}</b>. ${SCHEMES[g.next].text}</p>` : ''}${g.curses.length ? `<h3>Déjà à l’œuvre</h3>${g.curses.map((c) => `<p><b>${SCHEMES[c].name}.</b> ${SCHEMES[c].text}</p>`).join('')}` : ''}`); },
+  menu: () => openBook(`<h2>Menu</h2>${M?.game ? `<h3>Dire aux autres</h3><div class="emotes">${EMOTES.map((e, i) => `<button data-emote="${i}">${esc(e)}</button>`).join('')}</div>` : ''}<h3>Le reste</h3><div class="row"><button data-do="rules">Les règles</button><button data-do="registry">Le Registre</button>${G()?.gloom ? '<button data-do="gloom">Les Ténèbres</button>' : ''}<button data-do="sound">Le son</button>${net.solitary || !M ? '' : '<button data-do="copy">Copier le lien</button>'}<button data-do="leave">Quitter la table</button></div><p>${M?.me === 0 ? 'Tu es l’hôte : la partie tourne dans cet onglet et s’enregistre à chaque action. Tu peux le fermer, puis choisir « Reprendre l’expédition » à l’accueil.' : 'Si tu perds la connexion, tu retrouveras ta place en revenant.'}</p>`),
   copy: async () => { const url = `${location.origin}${location.pathname}#${M.code}`; try { await navigator.clipboard.writeText(url); toast('Lien copié. Envoie-le à tes amis.'); } catch { openBook(`<h2>Le lien de la table</h2><p><code>${esc(url)}</code></p>`); } },
   start: () => net.send({ t: 'start' }),
   leave: () => {
@@ -747,6 +756,7 @@ document.addEventListener('click', (ev) => {
   if (d.tomb) { const t = reg.graves.find((x) => x.id === d.tomb); return t && openBook(spread(t.name, 'Les cartes que son Revenant peut jouer, et que d’autres peuvent reprendre.', t.deck, 'graves', KIT())); }
   if (d.packSee) return openBook(spread(PACKS[d.packSee].name, `Le second deck de départ de ${first(HEROES[d.packSee].name)}. ${PACKS[d.packSee].text}`, packCards(d.packSee), 'packs', KIT()));
   if (d.packBuy) { const r = unlock(reg, d.packBuy); if (!r) return; keepReg(r); sound('loot'); openLedger('packs'); toast(`« ${PACKS[d.packBuy].name} » est ouvert.`); if (M && !M.game) { net.send({ t: 'pack', cls: d.packBuy, v: true }); } return; }
+  if (d.gloom) { sound('tap'); return net.send({ t: 'gloom', v: +d.gloom }); }
   if (d.kit) { sound('tap'); return net.send({ t: 'pack', cls: d.kit, v: !!d.v }); }
   if (d.gcard) { gravePick = { ...gravePick, i: +d.gcard }; sound('tap'); return render(); }
   if (d.graveTo) { const i = gravePick?.i; gravePick = null; return act({ t: 'grave', h: G().bearer, v: 'prendre', i, to: +d.graveTo }); }

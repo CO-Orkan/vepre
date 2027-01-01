@@ -24,7 +24,7 @@ L'ordre suit le risque : d'abord savoir si le combat et la lumière sont amusant
 
 **L'étage 3, La Forge du couchant, est jouable de bout en bout.** Cinq ennemis, six salles, trois événements, deux reliques, l'Allumeur et une Remontée de trois étages. Ses images et ses musiques définitives sont en place, comme celles de la Remontée, de la victoire et de la défaite.
 
-**Jalon 7 entamé : le Registre est en place.** Journal des expéditions, Précédents et Revenants, dix exploits, huit paquetages, code d'export. Le critère reste à vérifier à table : il faut une première défaite, puis une seconde expédition. Restent les Ténèbres, à discuter.
+**Jalon 7 construit : le Registre et les Ténèbres sont en place.** Journal des expéditions, Précédents et Revenants, douze exploits, dix paliers de difficulté, huit paquetages, code d'export. Le critère reste à vérifier à table : il faut une première défaite, puis une seconde expédition.
 
 ## Contenu du prototype (jalon 3)
 

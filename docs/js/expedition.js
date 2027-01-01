@@ -1,5 +1,5 @@
 // L'expédition : exploration, butin, événements, bivouac, Remontée. Point d'entrée unique : perform().
-import { act, begin, darken, fail, foesOf, gain, heroBudget, int, pick, rand, recruit, shuffle, spend, unit } from './combat.js';
+import { act, begin, campHeal, darken, fail, foesOf, gain, grim, heroBudget, int, pick, rand, recruit, schemeCost, shuffle, spend, unit } from './combat.js';
 import { CARDS, WEIGHT, card, findable } from './cards.js';
 import { DEEPEST, EVENTS, FLOORS, HEROES, RELICS, SCHEMES, lair, starter } from './content.js';
 import { doorsOf, makeFloor, reached, room } from './floor.js';
@@ -8,10 +8,11 @@ export const LIGHT = 10;
 const newHero = (seat, cls, name = HEROES[cls].name, pack = false) => ({ seat, cls, name, pack, hp: HEROES[cls].hp, max: HEROES[cls].hp, deck: starter(cls, pack), relics: [], grudge: 0, wounds: 0, dead: false, shroud: false });
 
 /** party : [{ seat, cls, grudge, player, pack }]. tombs : Précédents à placer, un par étage. */
-export function createExpedition(party, seed, tombs = []) {
-  const S = { v: 2, depth: 1, floors: [], seed, rng: seed | 0, heroes: party.map((p) => ({ ...newHero(p.seat, p.cls, undefined, !!p.pack), player: p.player ?? '', grudge: p.grudge ?? 0 })), bearer: 0, light: LIGHT, shadow: 0, scheme: null, next: null, curses: {},
+export function createExpedition(party, seed, tombs = [], gloom = 0) {
+  const S = { v: 2, depth: 1, floors: [], seed, rng: seed | 0, heroes: party.map((p) => ({ ...newHero(p.seat, p.cls, undefined, !!p.pack), player: p.player ?? '', grudge: p.grudge ?? 0 })), bearer: 0, gloom, light: gloom >= 1 ? 8 : LIGHT, shadow: 0, scheme: null, next: null, curses: {},
     floor: null, combat: null, phase: 'map', step: null, todo: [], treasure: 0, pool: [], ended: null, graves: [], tombs: tombs.slice(0, 2).map((g) => ({ ...g, met: false, rested: false, robbed: false, beaten: false, won: false })), ward: null, solo: new Set(party.map((p) => p.seat)).size === 1,
     stats: { kills: 0, falls: 0, spent: 0, cards: 0, rooms: 0, schemes: 0, greed: 0, deaths: [] } };
+  if (grim(S, 9)) for (const h of S.heroes) { h.wounds = 1; h.deck.push('blessure'); }
   S.bearer = Math.max(0, S.heroes.findIndex((h) => h.cls !== 'nyra'));
   S.floor = haunt(S, makeFloor(S));
   S.pool = shuffle(S, Object.keys(RELICS));
@@ -81,16 +82,18 @@ function onMap(S, ev, a, mine, seat) {
 }
 /** Le donjon paie son Dessein dès qu'il le peut. Jamais pendant un combat. */
 function menace(S, ev) {
-  while (S.shadow >= SCHEMES[S.scheme].cost && !S.curses[S.scheme]) {
-    S.shadow -= SCHEMES[S.scheme].cost;
+  while (S.shadow >= schemeCost(S, S.scheme) && !S.curses[S.scheme]) {
+    S.shadow -= schemeCost(S, S.scheme);
     S.curses[S.scheme] = true; S.stats.schemes++;
-    ev.push({ t: 'scheme', id: S.scheme });
+    ev.push({ t: 'scheme', id: S.scheme, cost: schemeCost(S, S.scheme) });
     S.scheme = S.next; S.next = scheme(S);
     if (S.curses[S.scheme]) S.scheme = scheme(S);
   }
 }
+/** Budget d'ennemis d'un combat, Meutes comprises. */
+const pack = (S, kind) => { const n = heroBudget(S.heroes.length, kind, S.depth); return grim(S, 4) ? Math.round(n * 1.25) : n; };
 function fight(S, ev, r, kind) {
-  const n = S.heroes.length, foes = r.foes ?? (kind === 'boss' ? FLOORS[S.depth].boss.map((type) => ({ type })) : recruit(S, heroBudget(n, kind, S.depth), { elite: kind === 'elite' }));
+  const n = S.heroes.length, foes = r.foes ?? (kind === 'boss' ? FLOORS[S.depth].boss.map((type) => ({ type })) : recruit(S, pack(S, kind), { elite: kind === 'elite' }));
   for (const u of foes) if (u.type === 'revenant') u.soul ??= S.tombs[r.tomb];
   S.phase = 'combat'; S.fight = kind;
   begin(S, ev, { kind, foes, plan: r.plan, flip: r.flip });
@@ -122,7 +125,7 @@ const short = (T) => T.name.split(' ')[0];
 export const CLEAR = 4;
 /** Le Précédent se lève. Quelques morts viennent avec lui dès que le groupe est nombreux. */
 function raise(S, ev, r) {
-  const n = S.heroes.length, band = recruit(S, Math.round(heroBudget(n, 'fight', S.depth) * 0.4)).slice(0, n > 2 ? 3 : 1);
+  const n = S.heroes.length, band = recruit(S, Math.round(pack(S, 'fight') * 0.4)).slice(0, n > 2 ? 3 : 1);
   r.foes = [{ type: 'revenant', soul: S.tombs[r.tomb] }, ...band];
   fight(S, ev, r, 'precedent');
 }
@@ -357,7 +360,7 @@ function onCamp(S, ev, a, mine) {
   if (a.t === 'leave') { st.ready[a.h] = a.v !== false; if (st.ready.every(Boolean)) next(S, ev); return; }
   if (st.ready[a.h]) fail('Tu es déjà prêt à partir.');
   if (st.acted[a.h] > 0 && S.light < 1) fail('La lanterne est vide.');
-  if (a.t === 'rest') { const T = S.heroes[a.to]; if (!T) fail('Héros inconnu.'); if (T.hp >= T.max) fail('Ce héros est déjà en pleine forme.'); T.hp = Math.min(T.max, T.hp + 10); } else if (a.t === 'hone') {
+  if (a.t === 'rest') { const T = S.heroes[a.to]; if (!T) fail('Héros inconnu.'); if (T.hp >= T.max) fail('Ce héros est déjà en pleine forme.'); T.hp = Math.min(T.max, T.hp + campHeal(S)); } else if (a.t === 'hone') {
     if (!H.deck[a.i] || H.deck[a.i].endsWith('+') || card(H.deck[a.i]).dead) fail('Cette carte ne s’affûte pas.');
     H.deck[a.i] += '+';
   } else if (a.t === 'forget') {
@@ -378,7 +381,7 @@ function onClimb(S, ev, a, mine) {
   if (a.t !== 'climb') fail('Action inconnue.');
   S.rising = true;
   const fled = S.floor.rooms.filter((r) => r.foes), r = fled.length ? pick(S, fled) : pick(S, S.floor.rooms.filter((k) => k.fought).concat(S.floor.rooms.find((k) => k.type === 'combat')));
-  const hunters = recruit(S, heroBudget(S.heroes.length, 'ascent', S.depth) + Math.floor(S.shadow / 2)).filter((f) => f.type !== 'portebraise');
+  const hunters = recruit(S, pack(S, 'ascent') + Math.floor(S.shadow / 2)).filter((f) => f.type !== 'portebraise');
   S.shadow = 0;
   S.floor.at = r.c; S.phase = 'combat'; S.step = null;
   ev.push({ t: 'tale', title: 'La Remontée', text: fled.length ? 'Vous repassez par la salle que vous aviez fuie. Ils y sont encore, et d’autres les ont rejoints. Au fond, la herse est baissée.' : 'Vous aviez vidé cette salle. Entre-temps, d’autres sont arrivés. Au fond, la herse est baissée.' });
@@ -394,7 +397,7 @@ function descend(S, ev) {
 }
 function end(S, ev, won) {
   S.phase = 'end'; S.step = null;
-  S.ended = { won, depth: 1 + Math.max(S.floors.length, S.deepest ?? 0), treasure: won ? S.treasure + S.light : Math.floor(S.treasure / 2), light: S.light, lost: S.heroes.filter((h) => h.dead).map((h) => h.name),
+  S.ended = { gloom: S.gloom ?? 0, won, depth: 1 + Math.max(S.floors.length, S.deepest ?? 0), treasure: won ? S.treasure + S.light : Math.floor(S.treasure / 2), light: S.light, lost: S.heroes.filter((h) => h.dead).map((h) => h.name),
     graves: S.graves ?? [], tombs: (S.tombs ?? []).map(({ id, name, cls, player, met, rested, robbed, beaten, won: victor }) => ({ id, name, cls, player, met, rested, robbed, beaten, won: victor })) };
   ev.push({ t: 'end', won });
 }

@@ -1,6 +1,6 @@
 // Ce que chaque siège a le droit de savoir. Rien de caché ne quitte l'hôte.
 import { base } from './cards.js';
-import { foesOf, lit, might, plan, radius, relayOn, threats } from './combat.js';
+import { foesOf, grim, lit, might, plan, radius, relayOn, threats } from './combat.js';
 import { FOES, lair } from './content.js';
 import { doorsOf } from './floor.js';
 
@@ -10,7 +10,7 @@ export function viewFor(S, seat) {
   const heroes = S.heroes.map((h, i) => ({ ...h, deck: mine(i) ? h.deck : null, size: h.deck.length }));
   const doors = doorsOf(S.floor);
   const rooms = S.floor.rooms.filter((r) => r.seen).map((r) => ({
-    c: r.c, doors: r.doors, done: r.done, visited: !!r.visited, open: doors.includes(r.c), type: r.known ? r.type : null, sign: lair(r.type, S.depth).sign, fled: !!r.foes,
+    c: r.c, doors: r.doors, done: r.done, visited: !!r.visited, open: doors.includes(r.c), type: r.known ? r.type : null, sign: grim(S, 7) && !r.known ? null : lair(r.type, S.depth).sign, fled: !!r.foes,
   }));
   let step = S.step;
   if (step?.picks) step = { ...step, picks: step.picks.map((p, i) => (mine(i) ? p : null)) };
@@ -18,7 +18,7 @@ export function viewFor(S, seat) {
   if (step?.votes) step = { ...step, votes: step.votes.map((v, i) => (v === null ? null : mine(i) ? v : 'secret')) };
   if (S.phase === 'grave') { const { deck, ...T } = S.tombs[step.i]; step = { ...step, soul: { ...T, size: deck.length } }; }
   return {
-    ward: S.ward ?? null, depth: S.depth ?? 1, rising: !!S.rising, phase: S.phase, step, heroes, bearer: S.bearer, light: S.light, shadow: S.shadow, scheme: S.scheme, next: S.heroes.some((h) => h.relics.includes('bouche')) ? S.next : null,
+    ward: S.ward ?? null, gloom: S.gloom ?? 0, depth: S.depth ?? 1, rising: !!S.rising, phase: S.phase, step, heroes, bearer: S.bearer, light: S.light, shadow: S.shadow, scheme: S.scheme, next: S.heroes.some((h) => h.relics.includes('bouche')) ? S.next : null,
     curses: Object.keys(S.curses), treasure: S.treasure, solo: S.solo, ended: S.ended, stats: S.stats, seed: S.ended ? S.seed : null,
     floor: { at: S.floor.at, rooms, wishes: S.wishes ?? [] }, combat: C && combatView(S, C, mine),
   };

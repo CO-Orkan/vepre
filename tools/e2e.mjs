@@ -1,5 +1,5 @@
 // Vraies parties dans de vrais navigateurs (Edge), à travers le vrai courtier PeerJS.
-// Usage : npm start, puis node tools/e2e.mjs <solo|solomobile|duo|quatre|fin|nef|retour|forge|fond|registre> [url]
+// Usage : npm start, puis node tools/e2e.mjs <solo|solomobile|duo|quatre|fin|nef|retour|forge|fond|registre|tenebres> [url]
 import { chromium } from 'playwright-core';
 import { mkdir } from 'node:fs/promises';
 const [, , part = 'solo', url = 'http://localhost:3000/'] = process.argv;
@@ -112,6 +112,17 @@ const scenarios = {
     const p = await player('Ana'); await p.click('[value=solo]'); for (const h of ['morrigan', 'seraphine']) await p.click(`[data-lock=${h}]`); await p.click('[data-do=start]'); await p.waitForSelector('.map');
     check(await forward(p, (S, next) => S.depth === 2 && (S.deepest ?? 1) < 2 && S.combat?.kind === 'ascent' && next.phase === 'climb'), 'première Remontée presque finie'); await until([[p, 'retour']], async () => (await state(p)).phase === 'climb', 15000); check((await p.locator('.panel').textContent()).includes('Encore un étage'), 'il reste un étage à remonter'); await shot(p, 'retour-loge');
     check(await forward(p, (S, next) => next.phase === 'end' && next.ended.won && next.ended.depth === 2), 'seconde Remontée presque finie'); await until([[p, 'retour']], async () => (await state(p)).phase === 'end', 25000); check((await p.evaluate(() => vepre.state.game.ended))?.depth === 2, 'victoire depuis l’étage 2'); await shot(p, 'retour-victoire');
+  },
+  /** Les Ténèbres : palier choisi au salon, règles visibles en partie, palier suivant ouvert à la victoire. */
+  tenebres: async () => {
+    const wide = !process.argv.includes('tel'), p = await player('Ana', wide ? undefined : { width: 390, height: 844 }, !wide), n = wide ? 'tenebres' : 'tenebres-tel';
+    await p.evaluate(() => localStorage.setItem('vp-registre', JSON.stringify({ v: 1, vestiges: 12, count: 8, gloom: 8 }))); await p.reload(); await p.fill('[name=name]', 'Ana'); await p.click('[data-do=registry]'); await p.click('[data-tab=gloom]'); await shot(p, `${n}-livre`); await p.click('.x');
+    await p.click('[value=solo]'); await p.waitForSelector('.dusk'); for (let k = 1; k <= 7; k++) { await p.click('.dusk [aria-label="Un palier de plus"]'); await p.waitForFunction((x) => vepre.state.gloom === x, k); } check(await p.locator('.dusk h3').textContent().then((t) => t.includes('Portes muettes')), 'le palier choisi s’affiche au salon'); await p.locator('.dusk').scrollIntoViewIfNeeded(); await shot(p, `${n}-salon`);
+    for (const h of ['silas', 'seraphine']) await p.click(`[data-lock=${h}]`); await p.click('[data-do=start]'); await p.waitForSelector('.map'); check(await p.evaluate(() => vepre.state.game.light) === 8, 'huit braises au départ'); check((await p.locator('.room.veiled > span:first-of-type').allTextContents()).every((t) => t === '…'), 'les portes ne disent plus rien'); await p.locator('.room.open').first().click(); await shot(p, `${n}-plan`);
+    await p.click('.where [data-do=gloom]'); check(await p.locator('.gloom .on').count() === 7, 'sept règles éclairées'); await shot(p, `${n}-regles`); await p.click('.x');
+    const { begin } = await import('../docs/js/combat.js'), key = await p.evaluate(() => Object.keys(localStorage).find((k) => k.startsWith('vp2-host'))), saved = JSON.parse(await p.evaluate((k) => localStorage[k], key)), L = saved.room.game;
+    begin(L, [], { kind: 'ascent', foes: [{ type: 'rampant' }], plan: 0 }); Object.assign(L, { gloom: 8, phase: 'combat', step: null, rising: true, deepest: 2, floors: [], treasure: 40 }); L.combat.gate.done = L.combat.gate.need; for (const [i, u] of L.combat.units.filter((x) => x.side === 'hero').entries()) { u.c = L.combat.exit[i]; if (i) { u.out = true; } }
+    await p.evaluate(([k, v]) => { addEventListener('pagehide', () => { localStorage[k] = v; }); localStorage[k] = v; }, [key, JSON.stringify(saved)]); await p.reload(); await p.click('[value=resume]'); await p.click('[data-do=exit]'); await p.waitForSelector('.opened'); check((await p.locator('.opened').textContent()).includes('Ténèbres 9'), 'la victoire ouvre le palier suivant'); await p.locator('.opened').scrollIntoViewIfNeeded(); await shot(p, `${n}-fin`);
   },
   /** Le Registre à deux : chacun apporte ses morts, l'invité donne son avis devant un corps, puis les deux navigateurs inscrivent la même expédition. */
   registre: async () => {

@@ -1,5 +1,5 @@
 // Ce qui agit en ce moment sur un héros, en clair. Lit la vue d'un joueur ; suit les règles de combat.js.
-import { dist, freeBoosts } from './combat.js';
+import { darkBlow, dist, freeBoosts } from './combat.js';
 import { HEROES, RELICS } from './content.js';
 
 /** Renvoie { good, bad, base } : listes de { icon, name, n, text, when }. `S` : { heroes, combat, bearer }. */
@@ -25,7 +25,7 @@ export function effectsOn(S, i) {
     add(good, C.candles.some((k) => dist(C, k.c, u.c) <= 1), 'candle', 'Près d’un cierge', '+2', 'Donne 2 Garde au début de la prochaine manche, en restant ici.', 'à 1 case au plus');
     const dark = !C.lit[u.c];
     add(good, dark && h.cls === 'nyra', 'eye', 'Dans le noir', '', 'Ses lignes Sournois s’activent, et les tireurs ne la voient pas.', 'tant que Nyra y reste');
-    add(bad, dark && h.cls !== 'nyra', 'eye', 'Dans le noir', has('verre') ? '' : '+1', has('verre') ? 'Le Verre fumé annule le dégât en plus. Embraser demande d’être dans la lumière.' : 'Chaque coup d’un ennemi fait +1 dégât. Embraser demande d’être dans la lumière.', 'jusqu’au retour dans la lumière');
+    add(bad, dark && h.cls !== 'nyra', 'eye', 'Dans le noir', has('verre') ? '' : `+${darkBlow(S)}`, has('verre') ? 'Le Verre fumé annule le dégât en plus. Embraser demande d’être dans la lumière.' : `Chaque coup d’un ennemi fait +${darkBlow(S)} dégât${darkBlow(S) > 1 ? 's' : ''}. Embraser demande d’être dans la lumière.`, 'jusqu’au retour dans la lumière');
     add(bad, blow, 'target', 'Visé', blow, `Les ennemis visibles préparent ${blow} dégât${blow > 1 ? 's' : ''} contre ce héros, avant sa Garde.`, 'si rien ne change');
     add(bad, lured, 'bell', 'Attire les coups', lured, `${lured} ennemi${lured > 1 ? 's visent' : ' vise'} ce héros en priorité.`, round);
     add(bad, u.fire, 'flame', 'Feu', u.fire, `Subit ${u.fire} dégât${u.fire > 1 ? 's' : ''} à la fin de la manche, puis le Feu baisse de 1.`);

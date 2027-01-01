@@ -483,8 +483,18 @@ Principe : **de la variété, pas de la puissance**. Un héros débloqué n'est 
   - **4 braises ou plus :** on trouve le corps. Le Porteur choisit : prendre une carte signée, de n'importe quelle classe (+2 ombres) ; veiller (1 braise, 5 points de vie chacun, la prochaine chute du groupe n'a pas lieu) ; ou le réveiller pour le combattre.
   - **Moins de 4 braises :** le Revenant attaque.
   - Veillé ou vaincu, il quitte le Registre de son joueur. Sinon il y reste, avec le compte des groupes qu'il a fait tomber.
-- **Les Ténèbres** (pas encore construites), dix paliers de difficulté, chacun ajoutant une règle plutôt que des points de vie.
-- **Dix exploits**, dont sortir à 0 braise, sans aucune chute, sans Cupidité, veiller un Précédent, vaincre un Revenant, retrouver un de ses propres morts, ramener chacun des huit héros.
+- **Les Ténèbres**, dix paliers de difficulté cumulés, choisis par l'hôte au salon. Chacun ajoute une règle et un dixième de vestiges. Le palier le plus haut ouvert par un joueur présent vaut pour toute la table. Pour ouvrir le suivant, il faut remonter au palier le plus haut, de l'étage 2 au moins, puis de l'étage 3 à partir du palier 5.
+  1. Huile coupée : 8 braises au départ
+  2. Oreilles fines : le bruit compte dès la 5e manche
+  3. Vieille rancune : les Desseins coûtent 1 ombre de moins
+  4. Meutes : un quart d'ennemis en plus
+  5. Lits froids : 6 points de vie au bivouac au lieu de 10
+  6. Lames neuves : +1 dégât par attaque ennemie
+  7. Portes muettes : plus d'indice derrière les portes
+  8. Gardiens réveillés : deux cinquièmes de vie en plus
+  9. Mal remis : chaque héros part avec une Blessure
+  10. Sans lune : la lanterne éclaire 1 case de moins, et le noir coûte 3 dégâts par coup au lieu de 1
+- **Douze exploits**, dont sortir à 0 braise, sans aucune chute, sans Cupidité, veiller un Précédent, vaincre un Revenant, retrouver un de ses propres morts, ramener chacun des huit héros.
 
 Sans compte, cette progression vit dans le navigateur, avec un code d'export pour la sauvegarder ou changer d'appareil. Tricher ne rapporte rien, puisque rien ne rend plus fort.
 

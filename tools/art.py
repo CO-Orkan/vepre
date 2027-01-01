@@ -66,6 +66,11 @@ for i, names in enumerate(CARDS, 1):
             if name not in info['hot']: t = cool(t)
             t = t.resize((340, 340), Image.LANCZOS)
         t.save(OUT / f'{name}.webp', quality=74, method=6)
+# Planche 18 : quatre vignettes, deux par deux.
+im = Image.open('assets/planche-18.png').convert('RGB'); n = im.width; half = [(12, n // 2 - 14), (n // 2 + 14, n - 12)]
+for k, name in enumerate('x-precedent x-revenant x-veillee x-registre'.split()):
+    (x0, x1), (y0, y1) = half[k % 2], half[k // 2]
+    im.crop((x0, y0, x1, y1)).resize((400, 400), Image.LANCZOS).save(OUT / f'{name}.webp', quality=74, method=6)
 assert sorted(seen) == sorted(info['all']), set(seen) ^ set(info['all'])
 
 # Figurines : fond gris retiré par la couleur (le fond est neutre, l'argile est chaude), puis teinte rapprochée de l'os.

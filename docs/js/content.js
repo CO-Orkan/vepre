@@ -94,6 +94,19 @@ export const SCHEMES = {
   mue: { name: 'Mue', cost: 5, text: 'Un ennemi du prochain combat devient une élite.' },
 };
 
+/** Les Ténèbres : dix paliers. Chacun ajoute sa règle à celles d'avant. Les nombres sont lus par le moteur. */
+export const GLOOM = [
+  { name: 'Huile coupée', text: 'L’expédition part avec 8 braises au lieu de 10.' },
+  { name: 'Oreilles fines', text: 'Le bruit d’un combat donne 1 ombre par manche au donjon dès la 5e manche, au lieu de la 7e.' },
+  { name: 'Vieille rancune', text: 'Chaque Dessein coûte 1 ombre de moins au donjon.' },
+  { name: 'Meutes', text: 'Les ennemis sont plus nombreux dans chaque salle et pendant la Remontée.' },
+  { name: 'Lits froids', text: 'Au bivouac, soigner rend 6 points de vie au lieu de 10.' },
+  { name: 'Lames neuves', text: 'Chaque attaque d’un ennemi fait 1 dégât de plus.' },
+  { name: 'Portes muettes', text: 'Plus aucun indice derrière les portes inconnues. Il faut les éclairer, ou entrer.' },
+  { name: 'Gardiens réveillés', text: 'Les gardiens ont deux cinquièmes de vie en plus.' },
+  { name: 'Mal remis', text: 'Chaque héros part avec une Blessure dans son deck.' },
+  { name: 'Sans lune', text: 'La lanterne éclaire 1 case de moins, avec un minimum de 1. Dans le noir, chaque coup fait 3 dégâts de plus au lieu de 1.' },
+];
 export const RELICS = {
   gant: { name: 'Gant de faïence', aff: ['aldric', 'brom'], text: '+4 points de vie.', full: 'Ta première Garde de chaque combat est doublée.' },
   diapason: { name: "Diapason d'os", aff: ['silas', 'seraphine'], text: 'Ton premier Relais de chaque combat est actif d’office.', full: 'À chaque manche.' },

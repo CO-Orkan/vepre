@@ -118,6 +118,19 @@ Lecture : garder les réverbères fait toute la différence. L'automate parfait 
 
 Un groupe distrait qui réveille tout tombe d'environ 23 à 6 % : c'est un vrai risque. `node tools/sim.js 84 2 etage=2 morts=veiller` refait la mesure, `paquetages` change les decks.
 
+## Les Ténèbres
+
+- `GLOOM` (`content.js`) porte les noms et les textes, `S.gloom` le palier de la partie. Partout dans le moteur, `grim(S, n)` demande si la règle du palier n s'applique. Une partie enregistrée avant les Ténèbres est au palier 0.
+- Le Registre garde le palier ouvert (`reg.gloom`), envoyé à la table avec les morts. L'hôte règle le palier par `{ t: 'gloom', v }`, borné par `Room.reach`.
+
+Mesures à 2 héros, automate parfait, étages 1 et 2, 70 à 84 expéditions par ligne (environ 5 points d'incertitude). Le palier 7 ne change rien pour l'automate, qui ne lit pas les indices : à lui seul, un joueur y perd plus.
+
+| Palier | 0 | 1 | 3 | 4 | 6 | 8 | 9 | 10 |
+|---|---|---|---|---|---|---|---|---|
+| Victoires | 80 % | 79 % | 74 % | 65 % | 54 % | 38 % | 33 % | 17 % |
+
+À 3 héros : 67 % au palier 5, 30 % au palier 10 (mesuré avant « Mal remis »). Jusqu'à l'étage 3, à 2 héros, palier 5 : 55 %. `node tools/sim.js 84 2 etage=2 tenebres=8` refait la mesure. Le palier 6 a été mesuré avec des Meutes un peu plus faibles que la version publiée.
+
 ## Ajouter un héros
 
 Une entrée dans `HEROES` (avec `res` s'il a une ressource propre), une dans `PACKS`, dix cartes dans `CARDS`, une figurine dans `sculpt.js`. Son pouvoir se branche dans `combat.js`.

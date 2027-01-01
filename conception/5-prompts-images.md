@@ -862,7 +862,7 @@ No text, no letters, no numbers, no captions, no card frames, no borders, no ico
 
 ## H. Le Registre : planche 18 (Précédents)
 
-Fichier : `planche-18.png`. Joins la planche 1 ou 16 comme référence de style. L'encre est le vert-de-gris de l'étage 1.
+Fichier : `planche-18.png`, livrée et intégrée le 2 janvier 2027. Joins la planche 1 ou 16 comme référence de style. L'encre est le vert-de-gris de l'étage 1.
 
 ```text
 A 2x2 grid of four separate square illustrations, equal size, separated by plain black gutters, square image.

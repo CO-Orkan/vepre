@@ -153,3 +153,49 @@ test('La table reçoit les morts de chacun, les vérifie, et les place au dépar
   assert.equal(room.game.tombs.length, 1); assert.ok(room.game.heroes.find((h) => h.cls === 'brom').pack);
   assert.ok(new Room({ saved: JSON.parse(JSON.stringify(room)) }).seats[0].graves.length);
 });
+
+// --- Les Ténèbres ---
+import { GLOOM, SCHEMES } from '../docs/js/content.js';
+import { campHeal, foeMax, radius, schemeCost } from '../docs/js/combat.js';
+const dark = (n, seed = 4) => createExpedition(duo, seed, [], n);
+test('Chaque palier applique sa règle, et garde celles d’avant', () => {
+  assert.equal(GLOOM.length, 10);
+  assert.equal(dark(0).light, 10); assert.equal(dark(1).light, 8);
+  assert.equal(schemeCost(dark(2), 'mue'), SCHEMES.mue.cost); assert.equal(schemeCost(dark(3), 'mue'), SCHEMES.mue.cost - 1);
+  assert.equal(campHeal(dark(4)), 10); assert.equal(campHeal(dark(5)), 6);
+  const blow = (n) => { const S = dark(n); begin(S, [], { kind: 'fight', foes: [{ type: 'rampant' }], plan: 0 }); S.combat.bright = true; return viewFor(S, 0).combat.units.find((u) => u.side === 'foe').intent.dmg; };
+  assert.equal(blow(6), blow(5) + 1);
+  const signs = (n) => viewFor(dark(n), 0).floor.rooms.filter((r) => !r.type).map((r) => r.sign);
+  assert.ok(signs(6).every(Boolean)); assert.ok(signs(7).length && signs(7).every((s) => s === null));
+  assert.ok(foeMax(dark(8), { type: 'concierge' }) > foeMax(dark(7), { type: 'concierge' })); assert.equal(foeMax(dark(8), { type: 'rampant' }), foeMax(dark(7), { type: 'rampant' }));
+  assert.ok(dark(9).heroes.every((h) => h.wounds === 1 && h.deck.includes('blessure')));
+  const r = (n, light) => { const S = dark(n); begin(S, [], { kind: 'fight', foes: [{ type: 'rampant' }], plan: 0 }); S.light = light; return radius(S); };
+  assert.deepEqual([r(9, 8), r(10, 8), r(10, 1), r(10, 0)], [3, 2, 1, -1]);
+});
+test('Une partie d’avant les Ténèbres continue sans elles', () => { const S = dark(0); delete S.gloom; assert.equal(viewFor(S, 0).gloom, 0); assert.ok(botMove(S, 0)); });
+test('Chaque palier se joue jusqu’au bout', () => {
+  for (const n of [5, 10]) { let S = dark(n, 70 + n); for (let k = 0; S.phase !== 'end'; k++) { assert.ok(k < 6000); const s = [0, 1].find((x) => botMove(S, x)); S = perform(S, s, botMove(S, s)).state; } assert.equal(S.ended.gloom, n); }
+});
+test('Un palier s’ouvre en remontant d’assez bas, au palier le plus haut', () => {
+  const go = (reg, o) => record(reg, over({ seed: Math.floor(Math.random() * 1e9), ...o }), 0);
+  assert.equal(go(blank(), { depth: 1 }).opened, 0); assert.equal(go(blank(), { depth: 2, won: false }).opened, 0);
+  const a = go(blank(), { depth: 2 }); assert.deepEqual([a.opened, a.reg.gloom], [1, 1]);
+  assert.equal(go(a.reg, { depth: 2 }).opened, 0); assert.equal(go(a.reg, { depth: 2, gloom: 1 }).reg.gloom, 2);
+  assert.equal(go({ ...blank(), gloom: 5 }, { depth: 2, gloom: 5 }).opened, 0); assert.equal(go({ ...blank(), gloom: 5 }, { depth: 3, gloom: 5 }).opened, 6);
+  assert.equal(go({ ...blank(), gloom: 10 }, { depth: 3, gloom: 10 }).reg.gloom, 10);
+  assert.equal(go({ ...blank(), gloom: 5, feats: ['sortie', 'mains', 'couchant', 'penombre'] }, { depth: 3, gloom: 5, treasure: 20 }).gained, 30);
+});
+test('Un Registre d’avant garde le bénéfice d’une remontée de l’étage 2', () => {
+  const old = record(blank(), over({ depth: 2 }), 0).reg; delete old.gloom; assert.equal(clean(old).gloom, 1); assert.equal(clean({ ...blank(), gloom: undefined }).gloom, 0); assert.equal(clean({ ...blank(), gloom: 99 }).gloom, 10);
+});
+test('L’hôte choisit le palier, dans la limite de ce que la table a ouvert', () => {
+  const room = new Room({ graceMs: 1e6 }), box = [[], []], conns = box.map((b) => ({ send: (m) => b.push(m), kick() {} })), last = (i) => box[i].at(-1);
+  room.handle(conns[0], { t: 'join', name: 'Ana' }); room.handle(conns[1], { t: 'join', name: 'Bo' });
+  room.handle(conns[0], { t: 'gloom', v: 1 }); assert.equal(last(0).t, 'error');
+  room.handle(conns[1], { t: 'legacy', graves: [], gloom: 4 }); assert.equal(last(0).reach, 4);
+  room.handle(conns[1], { t: 'gloom', v: 2 }); assert.equal(last(1).t, 'error');
+  room.handle(conns[0], { t: 'gloom', v: 4 }); assert.equal(last(1).gloom, 4);
+  room.handle(conns[0], { t: 'lock', cls: 'brom' }); room.handle(conns[1], { t: 'lock', cls: 'nyra' }); room.handle(conns[0], { t: 'start' });
+  assert.equal(room.game.gloom, 4); assert.equal(room.game.light, 8);
+  const other = new Room({ graceMs: 1e6 }); other.handle(conns[0] = { send() {}, kick() {} }, { t: 'join', name: 'A' }); other.handle(conns[0], { t: 'legacy', graves: [], gloom: 'x' }); assert.equal(other.reach, 0);
+});

@@ -1,10 +1,16 @@
 // Moteur de combat. Aucune dépendance à l'affichage ni au réseau ; tout le hasard passe par S.rng.
 // S : l'expédition entière. S.combat (C) : le combat en cours, en données simples et sérialisables.
 import { card, values } from './cards.js';
-import { FLOORS, FOES, HEROES, TRAITS, RELICS } from './content.js';
+import { FLOORS, FOES, HEROES, TRAITS, RELICS, SCHEMES } from './content.js';
 
 export const fail = (msg) => { throw Object.assign(new Error(msg), { userFacing: true }); };
 export const HAND = 5, PA = 3, MAX_FOES = 7, NOISE = 7, BURN = 3; // BURN : dégâts d'une case brûlante, en fin de manche
+
+/** La règle du palier `n` des Ténèbres s'applique-t-elle ? Lit l'état du moteur comme la vue d'un joueur. */
+export const grim = (S, n) => (S.gloom ?? 0) >= n;
+export const schemeCost = (S, id) => SCHEMES[id].cost - (grim(S, 3) ? 1 : 0);
+export const darkBlow = (S) => (grim(S, 10) ? 3 : 1); // dégâts en plus par coup reçu dans le noir
+export const campHeal = (S) => (grim(S, 5) ? 6 : 10);
 
 // --- Hasard à graine (mulberry32) ---------------------------------------------
 export function rand(S) {
@@ -65,7 +71,7 @@ export const sees = (C, a, b) => [...ray(C, a, b)].every((c) => c === b || !C.wa
 // --- Lumière ----------------------------------------------------------------------
 export const lanternAt = (C) => (C.lantern.on ? unit(C, C.lantern.on).c : C.lantern.at);
 export function radius(S) {
-  const C = S.combat, r = S.light >= 7 ? 3 : S.light >= 3 ? 2 : S.light >= 1 ? 1 : -1;
+  const C = S.combat, full = S.light >= 7 ? 3 : S.light >= 3 ? 2 : S.light >= 1 ? 1 : -1, r = grim(S, 10) && full > 1 ? full - 1 : full;
   return r < 0 ? -1 : Math.max(0, r - C.dim + C.glow);
 }
 export function lit(S, c) {
@@ -101,7 +107,8 @@ export function recruit(S, budget, { elite = false } = {}) {
   return out;
 }
 
-export const foeMax = (S, f) => (f.type === 'revenant' ? (16 + 2 * (S.depth ?? 1)) * S.heroes.length + 4 : f.type === 'concierge' ? 41 * S.heroes.length - 21 : f.type === 'allumeur' ? 53 * S.heroes.length - 10 : FOES[f.type].voice ? 17 * S.heroes.length - 4 : Math.round(FOES[f.type].hp * (f.trait ? 1.5 : 1)));
+export const foeMax = (S, f) => Math.round(baseMax(S, f) * (FOES[f.type].boss && grim(S, 8) ? 1.4 : 1));
+const baseMax = (S, f) => (f.type === 'revenant' ? (16 + 2 * (S.depth ?? 1)) * S.heroes.length + 4 : f.type === 'concierge' ? 41 * S.heroes.length - 21 : f.type === 'allumeur' ? 53 * S.heroes.length - 10 : FOES[f.type].voice ? 17 * S.heroes.length - 4 : Math.round(FOES[f.type].hp * (f.trait ? 1.5 : 1)));
 function addFoe(S, f, c) {
   const C = S.combat, max = foeMax(S, f);
   const u = { ...(f.soul ? { soul: f.soul, draw: [] } : {}), id: `f${C.nextId++}`, side: 'foe', type: f.type, trait: f.trait ?? null, c, hp: f.hp ?? max, max, guard: 0, fire: 0, rift: false, root: false, stun: false, weak: 0, late: false, lure: null, mark: 0, intent: null, seen: !!FOES[f.type].boss, fresh: true };
@@ -174,7 +181,7 @@ function startRound(S, ev) {
   if (C.kind === 'boss') { bossOmens(S, ev); choir(S, ev); dusk(S, ev); }
   reveal(S);
   ev.push({ t: 'round', n: C.round });
-  if (C.round >= NOISE && C.kind !== 'boss') darken(S, ev, 1); // un combat qui traîne attire l'attention
+  if (C.round >= (grim(S, 2) ? 5 : NOISE) && C.kind !== 'boss') darken(S, ev, 1); // un combat qui traîne attire l'attention
 }
 function freeNear(C, c) { return [c, ...neighbours(C, c), ...neighbours(C, c).flatMap((n) => neighbours(C, n))].find((n) => !C.walls.includes(n) && !unitAt(C, n)) ?? -1; }
 
@@ -263,7 +270,7 @@ function snuffPosts(S, ev) {
 
 // --- Le Chœur ----------------------------------------------------------------------------
 const voices = (C) => foesOf(C).filter((u) => FOES[u.type].voice);
-const songDmg = (S, song) => (song === 'appel' ? 0 : { grondement: 7 + S.heroes.length, cri: 4 + Math.ceil(S.heroes.length / 2) }[song] + (S.combat.cresc ?? 0));
+const songDmg = (S, song) => (song === 'appel' ? 0 : (grim(S, 6) ? 1 : 0) + { grondement: 7 + S.heroes.length, cri: 4 + Math.ceil(S.heroes.length / 2) }[song] + (S.combat.cresc ?? 0));
 export const CRESCENDO = 3;
 /** Un mort laisse ses mesures aux autres : dès lors, deux chants par manche. Chaque chant mené au bout renforce les suivants ; en briser un fait tout retomber. */
 function choir(S, ev) {
@@ -320,7 +327,7 @@ function hurt(S, ev, u, n, src = null, why = null) {
   if (src && u.rift) { n += 2; u.rift = false; }
   if (src && u.mark) n += u.mark;
   if (u.side === 'foe' && u.trait === 'cuirasse' && src) n = Math.max(1, n - 1);
-  if (u.side === 'hero' && src?.side === 'foe' && u.cls !== 'nyra' && !relic(S, u, 'verre') && nightly(S, u)) n++;
+  if (u.side === 'hero' && src?.side === 'foe' && u.cls !== 'nyra' && !relic(S, u, 'verre') && nightly(S, u)) n += darkBlow(S);
   if (src && u.firm) n = Math.ceil(n / 2);
   if (n <= 0) return false;
   const blocked = Math.min(u.guard, n);
@@ -631,7 +638,7 @@ export function plan(S, u) {
   const C = S.combat, F = rulesOf(u), { dmg } = u.intent ?? {};
   let act = u.intent?.act ?? 'none';
   if (u.stun || ['none', 'rise', 'hush'].includes(act)) return { path: [], hit: null, dmg: 0 };
-  const n = Math.max(0, dmg - u.weak + (u.trait === 'enrage' && u.hp <= u.max / 2 ? 2 : 0) + (dmg ? aura(C, u) : 0) + (u.heat ?? 0) + (u.type === 'allumeur' ? might(C) : 0));
+  const n = Math.max(0, dmg - u.weak + (u.trait === 'enrage' && u.hp <= u.max / 2 ? 2 : 0) + (dmg ? aura(C, u) + (grim(S, 6) ? 1 : 0) : 0) + (u.heat ?? 0) + (u.type === 'allumeur' ? might(C) : 0));
   if (act === 'song') return { path: [], hit: null, dmg: Math.max(...u.intent.songs.map((s) => sung(S, u, s))) };
   if (act === 'slam') return { path: [], hit: null, dmg: n };
   const reach = u.root ? new Map([[u.c, []]]) : paths(C, u.c, F.mv, { climbs: F.climbs, through: (o) => o.side === 'foe' });
