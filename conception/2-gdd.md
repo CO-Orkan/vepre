@@ -338,6 +338,8 @@ Elle porte le nom de la prière du soir. Le donjon aussi la connaît, et il est 
 ### Choisir son héros
 Dans le salon, chacun affiche le héros qu'il **convoite**. Seul sur un héros, on le verrouille aussitôt. À plusieurs, le **pierre-feuille-ciseaux** se lance : 8 secondes pour choisir en secret, puis révélation simultanée. Sans choix, le jeu tire au hasard. À trois ou quatre, si exactement deux signes sortent, les perdants sont éliminés ; sinon on rejoue. Chaque perdant reçoit 1 point de Rancune.
 
+Un héros **déjà verrouillé reste disputable** : le choisir défie son joueur. Chacun n'a qu'un essai par héros, et un perdant qui avait déjà un autre héros le garde.
+
 ## 6. Cartes
 
 - Deck de 10 cartes au départ, 18 à 20 en fin d'expédition. Jamais moins de 8.

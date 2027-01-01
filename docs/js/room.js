@@ -124,8 +124,6 @@ export class Room {
   #open(cls) {
     if (this.game) fail('L’expédition est déjà partie.');
     if (!HEROES[cls]) fail('Héros inconnu.');
-    const by = this.seats.find((s) => s.locks.includes(cls));
-    if (by) fail(`${HEROES[cls].name} part déjà avec ${by.name}.`);
   }
   #want(i, cls) { if (cls !== null) this.#open(cls); if (this.duel?.in.includes(i)) fail('Le duel d’abord.'); this.seats[i].want = cls; this.#broadcast(); }
   #free(i, cls) { if (this.game) return; const s = this.seats[i]; s.locks = s.locks.filter((c) => c !== cls); this.#broadcast(); }
@@ -133,14 +131,19 @@ export class Room {
     this.#open(cls);
     if (this.duel) fail('Un duel est en cours.');
     const s = this.seats[i];
-    if (!this.#room(i)) { if (this.alone) fail('Deux héros suffisent. Libère-en un d’abord.'); s.locks = []; }
+    if (s.locks.includes(cls)) return;
+    if (this.alone && !this.#room(i)) fail('Deux héros suffisent. Libère-en un d’abord.');
+    // Un héros déjà pris se dispute, une seule fois par joueur : le duel perdu, on ne redemande pas.
+    const by = this.seats.find((o) => o.locks.includes(cls));
+    if (by && !by.conn) fail(`${HEROES[cls].name} part déjà avec ${by.name}, qui n’est pas là pour se défendre.`);
+    if (by && s.lost?.includes(cls)) fail(`Tu as déjà perdu ${HEROES[cls].name} en duel.`);
     s.want = cls;
-    const rivals = this.seats.flatMap((o, k) => (k !== i && o.conn && o.want === cls && this.#room(k) ? [k] : []));
+    const rivals = this.seats.flatMap((o, k) => (k !== i && o.conn && (o === by || (o.want === cls && !(by && o.lost?.includes(cls)))) ? [k] : []));
     if (!rivals.length) { this.#award(i, cls); return this.#broadcast(); }
     this.duel = { cls, all: [i, ...rivals], in: [i, ...rivals], picks: {}, round: 1, shown: null, winner: null };
     this.#deal();
   }
-  #award(i, cls) { const s = this.seats[i]; s.locks.push(cls); s.want = null; for (const o of this.seats) if (o.want === cls) o.want = null; }
+  #award(i, cls) { const s = this.seats[i]; for (const o of this.seats) { o.locks = o.locks.filter((c) => c !== cls); if (o.want === cls) o.want = null; } s.locks = this.alone ? [...s.locks, cls] : [cls]; s.want = null; }
   #deal() {
     const d = this.duel;
     Object.assign(d, { picks: {}, shown: null, left: this.duelMs });
@@ -162,7 +165,7 @@ export class Room {
     d.in = settleSigns(d.picks);
     if (d.in.length === 1) {
       [d.winner] = d.in;
-      for (const k of d.all) if (k !== d.winner) { this.seats[k].grudge++; this.seats[k].want = null; }
+      for (const k of d.all) if (k !== d.winner) { const o = this.seats[k]; o.grudge = Math.min(2, o.grudge + 1); o.want = null; o.lost = [...(o.lost ?? []), d.cls]; }
       this.#award(d.winner, d.cls);
     }
     this.timer = setTimeout(() => { if (d.winner !== null) { this.duel = null; this.#broadcast(); } else { d.round++; this.#deal(); } }, this.showMs);
@@ -214,7 +217,7 @@ export class Room {
     if (this.game?.phase !== 'end') fail('L’expédition n’est pas finie.');
     this.game = null;
     this.seats = this.seats.filter((s) => s.conn);
-    for (const s of this.seats) Object.assign(s, { locks: [], want: null, grudge: 0 });
+    for (const s of this.seats) Object.assign(s, { locks: [], want: null, grudge: 0, lost: [] });
     this.#broadcast();
   }
   #emote(conn, by, i) {
@@ -230,7 +233,7 @@ export class Room {
 
   #broadcast(events = []) {
     this.onChange(this);
-    const seats = this.seats.map((s, i) => ({ name: s.name, online: !!s.conn, vacant: this.#vacant(s), auto: s.auto, host: i === 0, want: s.want, locks: s.locks, grudge: s.grudge }));
+    const seats = this.seats.map((s, i) => ({ name: s.name, online: !!s.conn, vacant: this.#vacant(s), auto: s.auto, host: i === 0, want: s.want, locks: s.locks, grudge: s.grudge, lost: s.lost ?? [] }));
     const d = this.duel;
     this.seats.forEach((s, me) => s.conn?.send({
       t: 'state', code: this.code, me, seats, events, game: this.game && viewFor(this.game, me),

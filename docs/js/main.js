@@ -140,10 +140,10 @@ function lobby() {
     return `<article class="hero ${by ? 'taken' : ''} ${mine ? 'mine' : ''} ${me.want === cls ? 'want' : ''}"><button class="face" data-want="${cls}" ${by ? 'disabled' : ''} aria-label="Convoiter ${esc(H.name)}">${pic(`f-${cls}`)}</button>
       <h3>${esc(H.name)}</h3><p class="ti">${esc(H.title)}</p><p class="ro">${H.roles.join(', ')} · ${H.hp} vie</p><p class="li">${esc(H.line)}</p><p class="po"><b>${H.power}.</b> ${esc(H.powerText)}</p>
       <p class="who">${by ? `Avec ${esc(by.name)}` : want.length ? `Convoité par ${want.map((s) => esc(s.name)).join(', ')}` : '&nbsp;'}</p>
-      <div class="row">${mine ? `<button data-free="${cls}">Libérer</button>` : `<button class="main" data-lock="${cls}" ${by ? 'disabled' : ''}>Choisir</button>`}<button class="quiet" data-deck="${cls}">Son deck</button></div></article>`;
+      <div class="row">${mine ? `<button data-free="${cls}">Libérer</button>` : by ? `<button data-lock="${cls}" ${!by.online || me.lost.includes(cls) ? 'disabled' : ''} title="Pierre, feuille, ciseaux : le gagnant part avec ${esc(H.name)}">${me.lost.includes(cls) ? 'Duel perdu' : `Défier ${esc(by.name)}`}</button>` : `<button class="main" data-lock="${cls}">Choisir</button>`}<button class="quiet" data-deck="${cls}">Son deck</button></div></article>`;
   }).join('');
   app.innerHTML = `<header class="bar"><strong class="logo">Vêpre</strong>${net.solitary ? '<span>Partie en solitaire</span>' : `<span class="code">Table <b>${M.code}</b></span><button data-do="copy">Copier le lien</button>`}<span class="grow"></span><button data-do="menu">Menu</button></header>
-    <section class="roster"><h2>${alone ? (net.solitary ? 'Choisis deux héros' : 'Invite des amis, ou choisis deux héros et pars seul') : 'Qui descend ?'}</h2><div class="heroes">${heroes}</div>
+    <section class="roster"><h2>${alone ? (net.solitary ? 'Choisis deux héros' : 'Invite des amis, ou choisis deux héros et pars seul') : 'Qui descend ?'}</h2>${alone ? '' : '<p class="hint">Le héros que tu veux est déjà pris ? Défie son joueur à pierre-feuille-ciseaux.</p>'}<div class="heroes">${heroes}</div>
     <footer class="crew"><ul>${M.seats.map((s, i) => `<li data-seat="${i}" class="${s.online ? '' : 'off'}"><b>${esc(s.name)}</b>${s.host ? ' <small>hôte</small>' : ''}<span>${s.locks.length ? s.locks.map((c) => first(HEROES[c].name)).join(' et ') : 'hésite encore'}</span>${s.grudge ? `<small class="gr" title="+${s.grudge * 2} au prochain jet de butin">Rancune ${s.grudge}</small>` : ''}</li>`).join('')}</ul>
     ${M.me === 0 ? `<button class="main big" data-do="start" ${ready ? '' : 'disabled'}>Descendre</button>` : '<p>L’hôte donne le départ.</p>'}</footer></section>`;
   duel(); frame();
@@ -154,7 +154,7 @@ function duel() {
   const inIt = d.in.includes(M.me) || (d.shown && d.shown[M.me]), H = HEROES[d.cls];
   const people = d.all.map((i) => `<li class="${d.in.includes(i) ? '' : 'out'} ${d.winner === i ? 'win' : ''}">${d.shown?.[i] ? icon(d.shown[i], 'sign') : `<span class="sign wait">${d.chosen.includes(i) ? '✓' : '…'}</span>`}<b>${esc(M.seats[i].name)}</b></li>`).join('');
   over.innerHTML = `<div class="veil"><section class="duel sheet" role="dialog" aria-label="Duel">${d.shown || d.winner !== null ? '' : pic('x-duel')}<h2>${d.winner !== null ? `${esc(M.seats[d.winner].name)} part avec ${esc(H.name)}` : `Qui part avec ${esc(H.name)} ?`}</h2>
-    <p>${d.winner !== null ? 'Les autres gagnent 1 point de Rancune : +2 à leur prochain jet de butin.' : d.shown ? 'Égalité. On recommence.' : inIt ? 'Choisis en secret.' : 'Le duel est en cours.'}</p><ul class="fighters">${people}</ul>
+    <p>${d.winner !== null ? 'Les autres gagnent 1 point de Rancune : +2 à leur prochain jet de butin.' : d.shown ? 'Égalité. On recommence.' : inIt ? `${d.all[0] === M.me ? 'Tu lances le défi' : `${esc(M.seats[d.all[0]].name)} te défie`}. Choisis en secret.` : 'Le duel est en cours.'}</p><ul class="fighters">${people}</ul>
     ${!d.shown && d.in.includes(M.me) ? `<div class="signs">${SIGNS.map((s) => `<button data-sign="${s}" class="${d.mine === s ? 'on' : ''}" ${d.mine ? 'disabled' : ''}>${icon(s)}<span>${s}</span></button>`).join('')}</div><div class="fuse" style="animation-duration:${d.ms}ms"></div>` : ''}</section></div>`;
 }
 

@@ -32,7 +32,23 @@ test('duel : secret, rejoué à égalité, le perdant gagne une Rancune', async 
   await wait(12);
   assert.equal(a.state.duel, null); assert.deepEqual(a.state.seats[1].locks, ['nyra']); assert.equal(a.state.seats[0].grudge, 1);
   room.handle(a, { t: 'lock', cls: 'nyra' });
-  assert.match(a.error, /part déjà/);
+  assert.match(a.error, /déjà perdu/);
+  room.close();
+});
+
+test('duel : un héros déjà choisi se dispute, et le perdant garde son ancien héros', async () => {
+  const { room, conns: [a, b, c] } = table(['Ana', 'Bob', 'Cleo']), fight = async (x, y, sx, sy) => { room.handle(x, { t: 'sign', v: sx }); room.handle(y, { t: 'sign', v: sy }); await wait(12); }, locks = () => room.seats.map((s) => s.locks.join());
+  room.handle(a, { t: 'lock', cls: 'nyra' }); room.handle(b, { t: 'lock', cls: 'brom' });
+  room.handle(b, { t: 'lock', cls: 'nyra' });
+  assert.deepEqual(b.state.duel.all, [1, 0]); assert.deepEqual(locks(), ['nyra', 'brom', '']);
+  await fight(b, a, 'pierre', 'feuille');
+  assert.deepEqual(locks(), ['nyra', 'brom', '']); assert.equal(room.seats[1].grudge, 1);
+  room.handle(b, { t: 'lock', cls: 'nyra' }); assert.equal(room.duel, null); // pas de second essai
+  room.handle(c, { t: 'lock', cls: 'nyra' }); await fight(c, a, 'ciseaux', 'feuille');
+  assert.deepEqual(locks(), ['', 'brom', 'nyra']);
+  room.handle(a, { t: 'lock', cls: 'nyra' }); assert.equal(room.duel, null);
+  room.handle(c, { t: 'free', cls: 'nyra' }); room.handle(a, { t: 'lock', cls: 'nyra' }); // libéré, il redevient libre pour tous
+  assert.deepEqual(locks(), ['nyra', 'brom', '']);
   room.close();
 });
 

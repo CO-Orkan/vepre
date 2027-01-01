@@ -92,7 +92,7 @@ const scenarios = {
   async duo() {
     const a = await player('Ana'); await a.click('[value=create]'); const code = (await a.locator('.code b').textContent({ timeout: 25000 })).trim();
     const c = await player('Bastien', { width: 390, height: 844 }, true); await c.fill('[name=code]', code.toLowerCase()); await c.click('[value=join]'); await a.waitForSelector('.crew li:nth-child(2)', { timeout: 30000 });
-    await c.click('[data-want=nyra]'); await a.waitForSelector('.hero .who:has-text("Bastien")'); await a.click('[data-lock=nyra]'); await a.waitForSelector('.signs'); await shot(a, 'duo-duel');
+    await c.click('[data-lock=nyra]'); await a.waitForSelector('[data-lock=nyra]:has-text("Défier Bastien")'); await shot(a, 'duo-defi'); await a.click('[data-lock=nyra]'); await c.waitForSelector('.signs'); await a.waitForSelector('.signs'); await shot(a, 'duo-duel');
     await a.click('[data-sign=pierre]'); await c.click('[data-sign=ciseaux]'); await a.waitForSelector('.duel .win'); await shot(c, 'duo-duel-fin'); await a.waitForSelector('.duel', { state: 'detached' });
     check((await a.locator('.hero.mine h3').textContent()) === 'Nyra', 'le duel donne Nyra à Ana'); await c.click('[data-lock=seraphine]'); await a.click('[data-do=start]:not([disabled])'); await c.waitForSelector('.map'); check(true, 'les deux joueurs sont partis');
     await until([[a, 'duo'], [c, 'duo-tel']], async () => (await state(a)).phase === 'combat' && (await state(a)).round >= 2, 30000);

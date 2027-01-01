@@ -1,5 +1,6 @@
 export const RULES = `<h2>Les règles de Vêpre</h2>
 <h3>Le but</h3><p>Trouvez la Concierge au fond de l’étage, battez-la, puis ressortez vivants.</p>
+<h3>Choisir son héros</h3><p>Chaque héros est unique. S’il est déjà pris, défie son joueur à pierre-feuille-ciseaux : le gagnant part avec. Le perdant gagne 1 point de Rancune et ne peut plus disputer ce héros. Sans réponse en 8 secondes, le signe est tiré au hasard.</p>
 <h3>La lumière change de camp</h3><p>Vous partagez une lanterne de 10 braises. Ouvrir une salle, embraser une carte ou relever un allié en coûte une. Une braise dépensée devient une ombre pour le donjon. Dès qu’il en a assez, il déclenche le Dessein affiché en haut de l’écran.</p>
 <h3>Une manche de combat</h3><ol><li>Chaque héros pioche jusqu’à 5 cartes et reçoit 3 points d’action (PA).</li><li>Tous les héros jouent en même temps, dans l’ordre qu’ils veulent.</li><li>Quand chacun a fini, les ennemis agissent.</li></ol>
 <h3>Trois façons d’utiliser une carte</h3><ul><li><b>Jouer</b> : paie son coût en PA.</li><li><b>Embraser</b> : ajoute 1 braise pour l’effet renforcé. Il faut être dans la lumière.</li><li><b>Marcher</b> : sacrifie la carte, sans PA, pour avancer de 2 cases.</li></ul><p>Tu peux aussi <b>garder</b> une carte pour la manche suivante.</p>
