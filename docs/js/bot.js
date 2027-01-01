@@ -1,0 +1,107 @@
+// Automate : remplace un joueur absent, et joue des milliers de parties pour régler le jeu.
+// En combat, il essaie chaque coup sur une copie, laisse les ennemis répondre, et garde le meilleur résultat.
+import { act, canPlay, destinations, dist, foesOf, foesTurn, standing, steps, targets, unit } from './combat.js';
+import { card } from './cards.js';
+import { FOES, RELICS } from './content.js';
+import { doorsOf, room } from './floor.js';
+
+const copy = (S) => ({ ...S, heroes: S.heroes.map((h) => ({ ...h, deck: [...h.deck] })), stats: { ...S.stats }, curses: { ...S.curses }, combat: JSON.parse(JSON.stringify(S.combat)) });
+
+/** `careless` : n'anticipe pas la réponse des ennemis, comme un joueur distrait. */
+function score(S, careless) {
+  let C = S.combat, v = 0;
+  if (!C.over && !careless) { const T = copy(S); foesTurn(T, []); S = T; C = T.combat; }
+  if (C.over === 'lost') return -1000;
+  if (C.over === 'won') v += 60;
+  v += S.light * 2.6 - S.shadow * 0.4;
+  const foes = foesOf(C), climb = C.kind === 'ascent';
+  for (const f of foes) { const F = FOES[f.type]; v -= climb ? 0.3 * f.hp : (f.hp * (F.boss ? 1.4 : 1) + 4 + F.dmg + (f.fed ? 3 : 0)) * (0.9 + C.round * 0.15); v += Math.min(f.fire, 4) * 0.8 + (f.rift ? 1 : 0); }
+  for (const u of C.units) {
+    if (u.side !== 'hero') continue;
+    if (S.heroes[u.h].dead) { v -= 90; continue; }
+    if (u.out) { v += 30 + u.hp * 0.5; continue; }
+    if (u.down) { v -= 32; continue; }
+    v += Math.min(u.hp, 10) * 1.5 + Math.max(0, u.hp - 10) * 0.9 + u.plates;
+    if (climb) v -= 5 * Math.min(...C.exit.map((c) => dist(C, c, u.c)));
+    else if (foes.length) v -= 0.5 * Math.min(...foes.map((f) => dist(C, f.c, u.c)));
+  }
+  return v;
+}
+
+function options(S, me) {
+  const C = S.combat, out = [], seen = new Set();
+  me.hand.forEach((ref, i) => {
+    if (seen.has(ref)) return;
+    seen.add(ref);
+    for (const boost of [false, true]) {
+      if (canPlay(S, me, ref, boost)) continue;
+      const list = targets(S, me, ref);
+      if (!list) { out.push({ t: 'card', i, boost }); continue; }
+      for (const to of list.length > 14 ? list.filter((_, k) => k % 2 === C.round % 2) : list) {
+        if (!card(ref).to.then) out.push({ t: 'card', i, boost, to });
+        else destinations(S, ref, unit(C, to)).forEach((cell, k) => { if (k % 2 === 0) out.push({ t: 'card', i, boost, to, cell }); });
+      }
+    }
+  });
+  if (me.hand.length) {
+    const worth = (r) => (card(r).dead ? -1 : canPlay(S, me, r) ? 0 : 1 + card(r).cost);
+    const i = me.hand.map((r, k) => [worth(r), k]).sort((a, b) => a[0] - b[0])[0][1];
+    for (const cell of steps(S, me)) out.push({ t: 'step', i, cell });
+  }
+  if (!me.down) {
+    if (C.bell && me.cls === 'maelle') for (const f of foesOf(C)) out.push({ t: 'bell', foe: f.id });
+    if (!C.lantern.on && me.pa > 0 && dist(C, C.lantern.at, me.c) <= 1) out.push({ t: 'grab' });
+    for (const u of C.units) if (u.down && !u.out && dist(C, u.c, me.c) <= 1 && me.pa >= (S.light ? 1 : 2)) out.push({ t: 'lift', to: u.id });
+    if (C.kind === 'ascent' && C.exit.includes(me.c)) out.push({ t: 'exit' });
+  }
+  return out;
+}
+
+/** Une action pour un héros en combat. */
+export function combatMove(S, h, careless = false) {
+  const me = unit(S.combat, `h${h}`);
+  const now = score(S, careless);
+  let best = { t: 'ready' }, top = now + 0.4;
+  for (const o of options(S, me)) {
+    const T = copy(S);
+    try { act(T, [], unit(T.combat, me.id), o); } catch { continue; }
+    const s = score(T, careless) - (o.t === 'step' ? 0.3 : 0);
+    if (s > top) { top = s; best = o; }
+  }
+  return { ...best, h };
+}
+
+/** Prochaine action d'un siège, ou null s'il n'a rien à faire. */
+export function botMove(S, seat, careless = false) {
+  const own = S.heroes.flatMap((h, i) => (h.seat === seat ? [i] : []));
+  const lead = own.includes(S.bearer);
+  switch (S.phase) {
+    case 'combat': { const h = own.find((i) => { const u = unit(S.combat, `h${i}`); return !u.out && !u.ready; }); return h === undefined ? null : combatMove(S, h, careless); }
+    case 'reward': { const h = own.find((i) => !S.step.done[i]); if (h === undefined) return null; const p = S.step.picks[h]; const rank = { legendaire: 4, epique: 3, rare: 2, commune: 1, maudite: 0 }; return { t: 'take', h, i: p.map((c, i) => [rank[card(c).rar] + (card(c).cls ? 0.5 : 0), i]).sort((a, b) => b[0] - a[0])[0][1] }; }
+    case 'loot': { const h = own.find((i) => !S.step.votes[i]); if (h === undefined) return null; const { aff } = RELICS[S.step.relic]; return { t: 'loot', h, v: aff.includes(S.heroes[h].cls) ? 'need' : S.heroes[h].relics.length ? 'pass' : 'greed' }; }
+    case 'event': {
+      if (S.step.id === 'morts') return lead ? { t: 'choose', h: S.bearer, v: S.heroes.some((h) => h.wounds > 1) ? 'veiller' : 'fouiller' } : null;
+      const h = own.find((i) => !S.step.votes[i]); if (h === undefined) return null;
+      const H = S.heroes[h];
+      return { t: 'choose', h, v: S.step.id === 'table' ? (H.hp < H.max - 5 ? 'manger' : 'jeuner') : h % 2 ? 'garder' : 'jeter' };
+    }
+    case 'camp': {
+      const h = own.find((i) => !S.step.ready[i]); if (h === undefined) return null;
+      if (S.step.acted[h]) return { t: 'leave', h };
+      const weak = S.heroes.map((x, i) => [x.max - x.hp, i]).sort((a, b) => b[0] - a[0])[0];
+      if (weak[0] >= 6) return { t: 'rest', h, to: weak[1] };
+      const i = S.heroes[h].deck.findIndex((c) => !c.endsWith('+') && card(c).cls);
+      return i < 0 ? { t: 'leave', h } : { t: 'hone', h, i };
+    }
+    case 'climb': return lead ? { t: 'climb' } : null;
+    case 'map': {
+      if (!lead) return null;
+      const want = { brasero: S.light < 7 ? 6 : 3, coffre: 5, evenement: 4, elite: 3, combat: 3, bivouac: 1, gardien: 0 };
+      const hurt = S.heroes.reduce((s, h) => s + h.hp / h.max, 0) / S.heroes.length < 0.55;
+      // Une porte inconnue vaut la moyenne des salles possibles ; blessé, le groupe va au plus court.
+      const rate = (c) => { const r = room(S.floor, c); return (r.known ? want[r.type] - (hurt && ['elite', 'combat'].includes(r.type) ? 4 : 0) : 3.5) + (r.type === 'bivouac' && hurt ? 4 : 0); };
+      return { t: 'go', room: doorsOf(S.floor).sort((a, b) => rate(b) - rate(a))[0] };
+    }
+    default: return null;
+  }
+}

@@ -1,0 +1,30 @@
+# Vêpre, la dernière expédition
+
+Donjon coopératif de cartes et de lumière pour 1 à 4 joueurs, dans le navigateur. Vous partagez une seule lanterne, et chaque braise que vous brûlez revient au donjon, qui s'en sert contre vous.
+
+Une personne ouvre une table, envoie le code ou le lien, et c'est parti : ni compte, ni installation, ni serveur de jeu. Seul, on dirige deux héros.
+
+**État : prototype.** Un étage complet, 4 héros, 53 cartes, 5 ennemis, un boss et la Remontée. La suite est dans [conception/](conception/).
+
+## Mettre en ligne
+
+Sur GitHub : **Settings → Pages → Deploy from a branch**, branche `main`, dossier `/docs`. Le jeu sera sur `https://co-orkan.github.io/vepre/`.
+
+## Développer
+
+`npm install`, `npm start`, puis http://localhost:3000.
+
+| Commande | Effet |
+|---|---|
+| `npm test` | Règles, secrets, salon, reconnexion, 40 expéditions entières |
+| `node tools/sim.js 120 3` | Équilibrage : 120 expéditions à 3 héros (ajouter `distrait` pour un groupe qui n'anticipe pas) |
+| `node tools/e2e.mjs solo` | Une vraie partie par clics dans Edge (aussi : `solomobile`, `duo`, `quatre`) ; `npm start` lancé |
+| `npm run stamp` | Versionne les fichiers, à lancer avant chaque publication |
+| `npm run vendor` | Régénère `docs/vendor/` |
+
+## Limites connues
+
+- L'hôte porte la partie : s'il ferme son onglet, elle s'interrompt. Elle est sauvegardée à chaque action et reprend depuis son accueil.
+- Certains réseaux d'entreprise bloquent les connexions directes entre navigateurs.
+
+Bruitages : Kenney (CC0), voir `docs/audio/CREDITS.txt`.

@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Room, settleSigns } from '../docs/js/room.js';
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+function table(names, o = {}) {
+  const room = new Room({ graceMs: 5, duelMs: 40, showMs: 5, botMs: 1, ...o });
+  const conns = names.map((name) => { const c = { got: [], kicked: false, send: (m) => c.got.push(structuredClone(m)), kick() { c.kicked = true; }, get state() { return c.got.findLast((m) => m.t === 'state'); }, get error() { return c.got.findLast((m) => m.t === 'error')?.msg; }, get token() { return c.got.find((m) => m.t === 'welcome').token; } }; room.handle(c, { t: 'join', name }); return c; });
+  return { room, conns };
+}
+
+test('pierre-feuille-ciseaux : deux signes éliminent, un ou trois font rejouer', () => {
+  assert.deepEqual(settleSigns({ 0: 'pierre', 1: 'ciseaux' }), [0]);
+  assert.deepEqual(settleSigns({ 0: 'pierre', 1: 'feuille' }), [1]);
+  assert.deepEqual(settleSigns({ 0: 'ciseaux', 1: 'feuille', 2: 'feuille' }), [0]);
+  assert.deepEqual(settleSigns({ 0: 'pierre', 1: 'pierre' }), [0, 1]);
+  assert.deepEqual(settleSigns({ 0: 'pierre', 1: 'feuille', 2: 'ciseaux' }), [0, 1, 2]);
+});
+
+test('duel : secret, rejoué à égalité, le perdant gagne une Rancune', async () => {
+  const { room, conns: [a, b] } = table(['Ana', 'Bob']);
+  room.handle(b, { t: 'want', cls: 'isaure' });
+  room.handle(a, { t: 'lock', cls: 'isaure' });
+  assert.ok(a.state.duel);
+  room.handle(a, { t: 'sign', v: 'pierre' });
+  assert.equal(b.state.duel.mine, null); assert.equal(b.state.duel.shown, null); assert.deepEqual(b.state.duel.chosen, [0]);
+  room.handle(b, { t: 'sign', v: 'pierre' });
+  await wait(12);
+  assert.equal(a.state.duel.round, 2);
+  room.handle(a, { t: 'sign', v: 'pierre' }); room.handle(b, { t: 'sign', v: 'feuille' });
+  assert.equal(a.state.duel.winner, 1);
+  await wait(12);
+  assert.equal(a.state.duel, null); assert.deepEqual(a.state.seats[1].locks, ['isaure']); assert.equal(a.state.seats[0].grudge, 1);
+  room.handle(a, { t: 'lock', cls: 'isaure' });
+  assert.match(a.error, /part déjà/);
+  room.close();
+});
+
+test('duel : un joueur qui ne répond pas joue au hasard', async () => {
+  const { room, conns: [a, b] } = table(['Ana', 'Bob']);
+  room.handle(b, { t: 'want', cls: 'maelle' }); room.handle(a, { t: 'lock', cls: 'maelle' });
+  for (let i = 0; i < 60 && room.duel; i++) await wait(15);
+  assert.equal(room.duel, null); assert.equal(room.seats.filter((s) => s.locks[0] === 'maelle').length, 1);
+  room.close();
+});
+
+test('départ : règles du salon, seul avec deux héros', () => {
+  const { room, conns: [a] } = table(['Ana']);
+  room.handle(a, { t: 'lock', cls: 'tancrede' }); room.handle(a, { t: 'start' });
+  assert.match(a.error, /deux héros/);
+  room.handle(a, { t: 'lock', cls: 'anselme' }); room.handle(a, { t: 'start' });
+  assert.equal(a.state.game.heroes.length, 2); assert.equal(a.state.game.solo, true);
+});
+
+test('reconnexion, reprise par l’automate, sauvegarde de l’hôte', async () => {
+  const { room, conns: [a, b] } = table(['Ana', 'Bob']);
+  room.handle(a, { t: 'lock', cls: 'tancrede' }); room.handle(b, { t: 'lock', cls: 'maelle' }); room.handle(b, { t: 'start' });
+  assert.match(b.error, /hôte/);
+  room.handle(a, { t: 'start' });
+  room.disconnect(b);
+  room.handle(a, { t: 'auto', seat: 1 });
+  assert.match(a.error, /revenir/);
+  await wait(70);
+  room.handle(a, { t: 'auto', seat: 1 });
+  assert.equal(a.state.seats[1].auto, true);
+  const c = { got: [], send: (m) => c.got.push(m), kick() {} };
+  room.handle(c, { t: 'join', token: b.token });
+  assert.equal(c.got.at(-1).me, 1); assert.equal(c.got.at(-1).seats[1].auto, false);
+  const saved = JSON.parse(JSON.stringify(room)), again = new Room({ saved });
+  const d = { got: [], send: (m) => d.got.push(m), kick() {} };
+  again.handle(d, { t: 'join', token: a.token });
+  assert.deepEqual(d.got.at(-1).game, a.got.findLast((m) => m.t === 'state').game);
+  room.close();
+});

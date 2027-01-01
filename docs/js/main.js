@@ -1,0 +1,479 @@
+// Interface : messages de la table, file d'animation, écrans. Aucune règle ici, tout vient du moteur.
+import { Net, local, savedGame } from './net.js';
+import { Stage } from './scene.js';
+import { EMOTES, SIGNS } from './room.js';
+import { canPlay, destinations, dist, freeBoosts, steps, targets, unit } from './combat.js';
+import { CARDS, card, fill } from './cards.js';
+import { EVENTS, FOES, HEROES, RELICS, ROOMS, SCHEMES, TRAITS, starter } from './content.js';
+import { icon, RELIC_ICON, ROOM_ICON } from './icons.js';
+import { ambience, levels, play as sound, setVolume } from './audio.js';
+import { RULES } from './rules.js';
+
+const $ = (s, el = document) => el.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const app = $('#app'), tags = $('#tags'), over = $('#over'), book = $('#book');
+const stage = new Stage($('#stage'));
+const net = new Net(receive);
+let M = null;            // dernier message d'état affiché
+let sel = null;          // { i, mode: play | boost | step, to }
+let cur = 0;             // héros dirigé (utile seul, avec deux héros)
+let keep = {};           // carte gardée, par héros
+let roomPick = null, campPick = null, busy = false, offline = false;
+const queue = [], scenes = [];
+const first = (n) => n.split(' ')[0];
+const G = () => M?.game;
+const ours = (i) => G()?.heroes[i]?.seat === M.me;
+const own = () => G().heroes.flatMap((h, i) => (h.seat === M.me ? [i] : []));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const act = (a) => net.send({ t: 'act', a });
+
+// --- Messages -----------------------------------------------------------------------
+function receive(m) {
+  if (m.t === 'state') { offline = false; queue.push(m); pump(); } else if (m.t === 'welcome') history.replaceState(null, '', net.solitary ? location.pathname : `#${m.code}`);
+  else if (m.t === 'error') { toast(m.msg, 'bad'); } else if (m.t === 'emote') bubble(m.by, EMOTES[m.i]);
+  else if (m.t === 'point') ping(m.by, m.cell);
+  else if (m.t === 'offline') { offline = true; toast('Connexion perdue. On essaie de rejoindre la table…', 'bad'); } else if (m.t === 'closed' || m.t === 'replaced') { M = null; queue.length = 0; scenes.length = 0; home(m.t === 'closed' ? "L'hôte a fermé la table." : 'Tu as rejoint cette table depuis un autre onglet.'); }
+}
+async function pump() {
+  if (busy) return;
+  busy = true;
+  while (queue.length) {
+    const m = queue.shift();
+    stage.pace = queue.length > 2 ? 0.45 : 1;
+    try { await show(m); } catch (e) { console.error(e); M = m; render(); }
+  }
+  busy = false;
+}
+/** Joue les événements d'un message, puis affiche l'état final. */
+async function show(m) {
+  const C = m.game?.combat, was = G()?.combat;
+  for (const e of m.events ?? []) {
+    if (e.t === 'combat') { M = { ...m, events: [] }; sel = null; keep = {}; stage.arena(C, `c${C?.id}`); if (e.kind === 'boss') scenes.push({ kind: 'tale', title: 'La Concierge', text: 'Elle est courbée sous un plafond que personne d’autre ne voit. Ses clés sonnent avant elle. « On ne sort pas », dit-elle. « On rentre. »' }); render(); continue; }
+    if (e.t === 'tale' || e.t === 'loot') { scenes.push({ kind: e.t, ...e, names: m.game.heroes.map((h) => h.name) }); sound(e.t === 'loot' ? 'loot' : 'door'); continue; }
+    await animate(e, C);
+  }
+  if (was && !C) { await wait(650); stage.mark({}); }
+  const turn = was && C && was.round !== C.round;
+  M = m;
+  if (turn || !C) { sel = null; keep = {}; }
+  if (G() && !ours(cur)) cur = own()[0] ?? 0;
+  if (C && ours(cur)) { const u = unit(C, `h${cur}`); if (!u || u.out || u.ready) cur = own().find((i) => { const x = unit(C, `h${i}`); return x && !x.out && !x.ready; }) ?? cur; }
+  render();
+}
+async function animate(e, C) {
+  const names = { spend: 'spend', ember: 'ember', die: 'die', fall: 'fall', death: 'lost', foes: 'foes', slam: 'slam', blast: 'blast', bell: 'bell', guard: 'guard', heal: 'heal', scheme: 'scheme', enter: 'door', round: 'round' };
+  if (names[e.t]) sound(names[e.t]);
+  if (e.t === 'play') { sound(e.boost ? 'boost' : 'card'); if (!ours(Number(e.id.slice(1)))) float(e.id, `${card(e.card).name}${e.boost ? ', embrasé' : ''}`, 'word'); else if (e.relay) float(e.id, 'Relais !', 'word'); }
+  if (e.t === 'move') sound('step');
+  if (e.t === 'hit') { sound(e.n ? 'hit' : 'block', e); if (e.plate) sound('plate'); float(e.id, e.n ? `−${e.n}` : 'Paré', e.n ? 'dmg' : 'word'); setHp(e.id, e.hp); }
+  if (e.t === 'heal') { float(e.id, `+${e.n}`, 'good'); setHp(e.id, e.hp); }
+  if (e.t === 'guard') float(e.id, `+${e.n} Garde`, 'word');
+  if (e.t === 'note') float(e.id, e.text, 'word');
+  if (e.t === 'dark') float(e.id, 'L’obscurité mord', 'dmg');
+  if (e.t === 'spawn') sound('door');
+  if (e.t === 'bell') toast('Le Glas est plein : Maëlle peut sonner la cloche.');
+  if (e.t === 'phase') toast(e.text, 'bad');
+  if (e.t === 'scheme') scenes.push({ kind: 'tale', dark: true, title: SCHEMES[e.id].name, text: `Le donjon dépense ${SCHEMES[e.id].cost} ombres. ${SCHEMES[e.id].text}` });
+  if (e.t === 'fall') toast(`${first(nameOf(e.id))} est à terre.`, 'bad');
+  if (e.t === 'end') sound(e.won ? 'won' : 'lost');
+  await stage.play(e, C);
+}
+const nameOf = (id) => { const u = G()?.combat && unit(G().combat, id); return id[0] === 'h' ? G().heroes[+id.slice(1)].name : u?.hidden ? 'Silhouette' : FOES[u?.type]?.name ?? ''; };
+
+// --- Petits messages ---------------------------------------------------------------------
+function toast(text, cls = '') { const d = document.createElement('div'); d.className = `toast ${cls}`; d.textContent = text; $('#toasts').append(d); setTimeout(() => d.remove(), 4200); while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove(); }
+function float(id, text, cls) { const d = document.createElement('div'), p = stage.project(id, stage.height(id) + 0.1); d.className = `float ${cls}`; d.textContent = text; d.style.left = `${p.x}px`; d.style.top = `${p.y}px`; tags.append(d); setTimeout(() => d.remove(), 1100); }
+function setHp(id, hp) { const t = $(`[data-tag="${id}"]`, tags); if (!t) return; $('b', t) && ($('b', t).textContent = hp); const bar = $('i', t); if (bar) bar.style.width = `${(100 * hp) / t.dataset.max}%`; }
+function bubble(by, text) { const row = $(`[data-seat="${by}"]`, app); sound('alert'); if (!row) return toast(`${M?.seats[by]?.name} : ${text}`); const r = row.getBoundingClientRect(), d = document.createElement('div'); d.className = 'bubble'; d.textContent = text; d.style.left = `${Math.min(innerWidth - 170, r.left + 20)}px`; d.style.top = `${r.bottom - 6}px`; document.body.append(d); setTimeout(() => d.remove(), 3200); }
+function ping(by, cell) { if (stage.mode !== 'board') return; const p = stage.project(cell, 0), d = document.createElement('div'); d.className = 'ping'; d.textContent = M?.seats[by]?.name ?? ''; d.style.left = `${p.x}px`; d.style.top = `${p.y}px`; tags.append(d); sound('tap'); setTimeout(() => d.remove(), 1600); }
+
+// --- Cartes ---------------------------------------------------------------------------------
+const RAR = { base: 'de départ', commune: 'commune', rare: 'rare', epique: 'épique', legendaire: 'légendaire', maudite: 'maudite', wound: 'blessure' };
+function cardText(ref) { const K = card(ref), line = (k, n) => (K[k] ? `<span class="l ${k}"><b>${n}</b> ${esc(fill(ref, K[k]))}</span>` : ''); return `<span class="t">${esc(fill(ref, K.text))}</span>${line('relay', 'Relais :')}${line('night', 'Nuit :')}${line('boost', 'Embrasé :')}`; }
+function cardHtml(ref, { tag = 'button', attrs = '', cls = '' } = {}) {
+  const K = card(ref);
+  return `<${tag} class="card ${K.rar} ${cls}" ${attrs} ${tag === 'button' ? 'type="button"' : ''}><span class="cost">${K.dead ? '✕' : K.cost}</span><span class="n">${esc(K.name)}${ref.endsWith('+') ? '<em>+</em>' : ''}</span>${icon(K.art, 'art')}<span class="d">${cardText(ref)}</span>${['base', 'wound'].includes(K.rar) ? '' : `<span class="rar">${RAR[K.rar]}</span>`}</${tag}>`;
+}
+
+// --- Accueil -----------------------------------------------------------------------------------
+function home(msg = '') {
+  document.body.className = 'home'; tags.innerHTML = over.innerHTML = '';
+  stage.home(); ambience(1);
+  const saved = savedGame(), code = location.hash.slice(1).toUpperCase().replace(/[^A-Z]/g, '');
+  app.innerHTML = `<section class="title"><h1>Vêpre</h1><p class="sub">La dernière expédition</p>
+    <p class="pitch">Le soleil est tombé sous terre. Vous descendez le chercher, à quatre au plus, avec une seule lanterne. Chaque braise que vous brûlez revient au donjon.</p>
+    <form id="door"><label>Ton nom<input name="name" maxlength="16" autocomplete="nickname" required value="${esc(local.get('vp-name') ?? '')}"></label>
+    ${code ? `<button class="main" name="go" value="join">Rejoindre la table ${esc(code)}</button><input type="hidden" name="code" value="${esc(code)}"><button name="go" value="other" class="quiet" formnovalidate>Autre chose</button>` : `
+    ${saved ? `<button class="main" name="go" value="resume">Reprendre l’expédition <small>${esc(saved.heroes.map(first).join(', '))}</small></button>` : ''}
+    <button class="${saved ? '' : 'main'}" name="go" value="create">Ouvrir une table</button>
+    <div class="join"><input name="code" aria-label="Code de la table" placeholder="Code de la table" maxlength="5" autocapitalize="characters" autocomplete="off"><button name="go" value="join">Rejoindre</button></div>
+    <button name="go" value="solo">Partir seul, avec deux héros</button>`}</form>
+    <p class="foot"><button class="link" data-do="rules">Les règles</button><button class="link" data-do="sound">Le son</button></p>
+    ${msg ? `<p class="msg" role="alert">${esc(msg)}</p>` : ''}</section>`;
+  frame();
+}
+app.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const f = new FormData(ev.target, ev.submitter), name = String(f.get('name') ?? '').trim(), go = f.get('go') ?? 'create', code = String(f.get('code') ?? '').toUpperCase().replace(/[^A-Z]/g, '');
+  if (go === 'other') { history.replaceState(null, '', location.pathname); return home(); }
+  local.set('vp-name', name);
+  if (go === 'solo') return net.solo(name);
+  if (go === 'join' && code.length !== 5) return toast('Un code de table compte 5 lettres.', 'bad');
+  for (const b of ev.target.elements) b.disabled = true;
+  ev.submitter.textContent = go === 'create' ? 'Ouverture…' : 'On descend te chercher…';
+  try { if (go === 'create') await net.create(name); else await net.enter(go === 'resume' ? savedGame().code : code, name); } catch (e) { home(e.message); }
+});
+
+// --- Salon ----------------------------------------------------------------------------------------
+function lobby() {
+  document.body.className = 'lobby'; tags.innerHTML = '';
+  const me = M.seats[M.me], alone = M.seats.length === 1, ready = alone ? me.locks.length === 2 : M.seats.every((s) => s.locks.length);
+  stage.home(); ambience(1);
+  const heroes = Object.entries(HEROES).map(([cls, H]) => {
+    const by = M.seats.find((s) => s.locks.includes(cls)), want = M.seats.filter((s) => s.want === cls), mine = me.locks.includes(cls);
+    return `<article class="hero ${by ? 'taken' : ''} ${mine ? 'mine' : ''} ${me.want === cls ? 'want' : ''}"><button class="face" data-want="${cls}" ${by ? 'disabled' : ''} aria-label="Convoiter ${esc(H.name)}"><img src="${stage.portrait(cls)}" alt=""></button>
+      <h3>${esc(H.name)}</h3><p class="ti">${esc(H.title)}</p><p class="ro">${H.roles.join(', ')} · ${H.hp} vie</p><p class="li">${esc(H.line)}</p><p class="po"><b>${H.power}.</b> ${esc(H.powerText)}</p>
+      <p class="who">${by ? `Avec ${esc(by.name)}` : want.length ? `Convoité par ${want.map((s) => esc(s.name)).join(', ')}` : '&nbsp;'}</p>
+      <div class="row">${mine ? `<button data-free="${cls}">Libérer</button>` : `<button class="main" data-lock="${cls}" ${by ? 'disabled' : ''}>Choisir</button>`}<button class="quiet" data-deck="${cls}">Son deck</button></div></article>`;
+  }).join('');
+  app.innerHTML = `<header class="bar"><strong class="logo">Vêpre</strong>${net.solitary ? '<span>Partie en solitaire</span>' : `<span class="code">Table <b>${M.code}</b></span><button data-do="copy">Copier le lien</button>`}<span class="grow"></span><button data-do="menu">Menu</button></header>
+    <section class="roster"><h2>${alone ? (net.solitary ? 'Choisis deux héros' : 'Invite des amis, ou choisis deux héros et pars seul') : 'Qui descend ?'}</h2><div class="heroes">${heroes}</div>
+    <footer class="crew"><ul>${M.seats.map((s, i) => `<li data-seat="${i}" class="${s.online ? '' : 'off'}"><b>${esc(s.name)}</b>${s.host ? ' <small>hôte</small>' : ''}<span>${s.locks.length ? s.locks.map((c) => first(HEROES[c].name)).join(' et ') : 'hésite encore'}</span>${s.grudge ? `<small class="gr" title="+${s.grudge * 2} au prochain jet de butin">Rancune ${s.grudge}</small>` : ''}</li>`).join('')}</ul>
+    ${M.me === 0 ? `<button class="main big" data-do="start" ${ready ? '' : 'disabled'}>Descendre</button>` : '<p>L’hôte donne le départ.</p>'}</footer></section>`;
+  duel(); frame();
+}
+function duel() {
+  const d = M.duel;
+  if (!d) { if ($('.duel', over)) over.innerHTML = ''; return; }
+  const inIt = d.in.includes(M.me) || (d.shown && d.shown[M.me]), H = HEROES[d.cls];
+  const people = d.all.map((i) => `<li class="${d.in.includes(i) ? '' : 'out'} ${d.winner === i ? 'win' : ''}">${d.shown?.[i] ? icon(d.shown[i], 'sign') : `<span class="sign wait">${d.chosen.includes(i) ? '✓' : '…'}</span>`}<b>${esc(M.seats[i].name)}</b></li>`).join('');
+  over.innerHTML = `<div class="veil"><section class="duel sheet" role="dialog" aria-label="Duel"><h2>${d.winner !== null ? `${esc(M.seats[d.winner].name)} part avec ${esc(H.name)}` : `Qui part avec ${esc(H.name)} ?`}</h2>
+    <p>${d.winner !== null ? 'Les autres gagnent 1 point de Rancune : +2 à leur prochain jet de butin.' : d.shown ? 'Égalité. On recommence.' : inIt ? 'Choisis en secret.' : 'Le duel est en cours.'}</p><ul class="fighters">${people}</ul>
+    ${!d.shown && d.in.includes(M.me) ? `<div class="signs">${SIGNS.map((s) => `<button data-sign="${s}" class="${d.mine === s ? 'on' : ''}" ${d.mine ? 'disabled' : ''}>${icon(s)}<span>${s}</span></button>`).join('')}</div><div class="fuse" style="animation-duration:${d.ms}ms"></div>` : ''}</section></div>`;
+}
+
+// --- Partie : éléments communs --------------------------------------------------------------------------
+function topbar(title) {
+  const g = G(), s = SCHEMES[g.scheme], n = Math.min(g.shadow, s.cost);
+  return `<header class="hud"><div class="lamp ${g.light <= 2 ? 'low' : ''}" title="Braises de la lanterne">${icon('lantern')}<span class="pips">${Array.from({ length: 10 }, (_, i) => `<i class="${i < g.light ? 'on' : ''}"></i>`).join('')}</span><b>${g.light}</b><span class="lab">braise${g.light > 1 ? 's' : ''}</span></div>
+    <div class="where">${title}</div>
+    <button class="dread" data-do="scheme" title="${esc(s.text)}"><span class="lab">Le donjon prépare</span><b>${esc(s.name)}</b><span class="pips">${Array.from({ length: s.cost }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span></button>
+    <button data-do="menu" class="menu" aria-label="Menu">☰</button></header>`;
+}
+function party() {
+  const g = G(), C = g.combat;
+  return `<ul class="party">${g.heroes.map((h, i) => {
+    const u = C && unit(C, `h${i}`), s = M.seats[h.seat], hp = u ? u.hp : h.hp, bearer = C ? C.lantern.on === `h${i}` : g.bearer === i;
+    return `<li data-seat="${h.seat}" data-hero="${i}" class="${ours(i) && C && i === cur ? 'cur' : ''} ${u?.down ? 'down' : ''} ${u?.ready ? 'rdy' : ''}"><img src="${stage.portrait(h.cls)}" alt=""><div><b>${esc(first(h.name))}</b>${bearer ? icon('lantern', 'hold') : ''}<small>${esc(s?.name ?? '')}${s && !s.online ? (s.auto ? ', automate' : ', absent') : ''}</small>
+      <span class="hp"><i style="width:${(100 * hp) / h.max}%"></i></span><small class="st">${hp}/${h.max}${u ? (u.out ? ' · sorti' : u.down ? ' · à terre' : ` · ${u.pa} PA<span class="held"> · ${u.held} cartes</span>`) : ''}${h.wounds ? ` · ${h.wounds} Blessure${h.wounds > 1 ? 's' : ''}` : ''}${h.grudge ? ` · Rancune ${h.grudge}` : ''}</small></div>
+      ${s?.vacant && !s.auto ? `<button data-auto="${h.seat}">Confier à l’automate</button>` : ''}</li>`;
+  }).join('')}</ul>`;
+}
+const waiting = (l) => `<p class="wait">En attente de ${l.map(esc).join(', ')}…</p>`;
+const names = (f) => G().heroes.filter((h, i) => f(h, i)).map((h) => first(h.name));
+
+// --- Combat -----------------------------------------------------------------------------------------------
+const ACTS = { strike: 'blade', shoot: 'push', snuff: 'candle', flee: 'wind', run: 'step', slam: 'key', none: 'eye' };
+const sim = () => ({ light: G().light, heroes: G().heroes, combat: G().combat }); // le moteur accepte la vue d'un joueur pour ses calculs de portée
+function combat() {
+  const g = G(), C = g.combat;
+  document.body.className = 'fight';
+  stage.arena(C, `c${C.id}`); stage.sync(C); ambience(g.light / 10);
+  const title = { fight: 'Combat', elite: 'Salle maudite', boss: 'La Concierge', ascent: 'La Remontée' }[C.kind];
+  const limit = C.kind === 'ascent' ? `Sortez avant la fin de la manche ${C.limit}` : C.round >= C.limit ? 'L’obscurité mord' : C.round >= 7 && C.kind !== 'boss' ? 'Le bruit attire le donjon' : '';
+  app.innerHTML = `${topbar(`<b>${title}</b><span>Manche ${C.round}${limit ? ` · ${limit}` : ''}${C.reinforce ? ' · renforts à la manche 2' : ''}</span>`)}${party()}<aside id="info"></aside><section class="table">${table(C)}</section>`;
+  tagsFor(C); marks(); frame();
+}
+function table(C) {
+  const mine = ours(cur) && unit(C, `h${cur}`);
+  if (!mine) return '<p class="wait">Tu regardes.</p>';
+  const u = mine, S = sim(), K = sel && u.hand[sel.i] !== undefined ? card(u.hand[sel.i]) : null;
+  const tip = tipFor(C, u);
+  const near = (f) => C.units.filter((o) => o.side === 'hero' && o !== u && !o.out && dist(C, o.c, u.c) <= 1 && f(o));
+  const does = [];
+  if (!u.out && !u.ready) {
+    if (C.bell && u.cls === 'maelle' && !u.down) does.push(`<button class="glow ${sel?.mode === 'bell' ? 'on' : ''}" data-do="bell">${icon('bell')}Sonner la cloche</button>`);
+    if (!u.down) {
+      for (const o of near((x) => x.down)) does.push(`<button class="glow" data-lift="${o.id}">Relever ${first(nameOf(o.id))} <small>${g1(S.light)}</small></button>`);
+      if (C.lantern.on === u.id && !C.passed) for (const o of near((x) => !x.down)) does.push(`<button data-pass="${o.id}">${icon('lantern')}Donner à ${first(nameOf(o.id))}</button>`);
+      if (!C.lantern.on && dist(C, C.lantern.at, u.c) <= 1) does.push(`<button class="glow" data-do="grab">${icon('lantern')}Ramasser <small>1 PA</small></button>`);
+      if (C.exit.includes(u.c) && C.kind !== 'boss') does.push(`<button class="${C.kind === 'ascent' ? 'glow' : ''}" data-do="exit">${C.kind === 'ascent' ? 'Sortir !' : 'Fuir par la porte'}</button>`);
+    }
+  }
+  const team = own().length > 1 ? `<div class="swap">${own().map((i) => `<button data-hero="${i}" class="${i === cur ? 'on' : ''}">${first(G().heroes[i].name)}</button>`).join('')}</div>` : '';
+  const why = K && canPlay(S, u, u.hand[sel.i], sel.mode === 'boost');
+  const modes = K && !u.ready ? `<div class="modes" role="group" aria-label="Que faire de cette carte ?">
+      <button data-mode="play" class="${sel.mode === 'play' ? 'on' : ''}" ${canPlay(S, u, u.hand[sel.i]) ? 'disabled' : ''}>Jouer</button>
+      ${K.boost && u.cls !== 'isaure' ? `<button data-mode="boost" class="fire ${sel.mode === 'boost' ? 'on' : ''}" ${canPlay(S, u, u.hand[sel.i], true) ? 'disabled' : ''} title="${esc(canPlay(S, u, u.hand[sel.i], true) ?? '')}">Embraser <small>${freeBoosts(S, u) > 0 ? 'gratuit' : '1 braise'}</small></button>` : ''}
+      <button data-mode="step" class="${sel.mode === 'step' ? 'on' : ''}" ${steps(S, u).length ? '' : 'disabled'}>Marcher <small>sacrifie</small></button>
+      <button data-do="keep" class="${keep[cur] === sel.i ? 'on' : ''}">Garder</button>
+      ${K.to.kind === 'none' && ['play', 'boost'].includes(sel.mode) && !why ? '<button class="main" data-do="confirm">Confirmer</button>' : ''}</div>` : '';
+  const ask = !K || u.ready ? '' : why ? why : sel.mode === 'step' ? 'Choisis une case, à 2 pas au plus.' : sel.to ? 'Où l’envoyer ?' : { foe: targets(S, u, u.hand[sel.i])?.length ? 'Choisis un ennemi.' : 'Aucun ennemi à portée. Approche, ou éclaire-le.', ally: 'Choisis un allié.', cell: 'Choisis une case.', candle: 'Choisis un cierge.', none: '' }[K.to.kind];
+  const glas = C.units.some((x) => x.cls === 'maelle' && !x.out) ? `<span class="glas" title="Chaque carte jouée par un allié de Maëlle avance le Glas">${icon('bell')}${C.bell ? 'prêt' : `${C.glas}/${C.glasMax}`}</span>` : '';
+  const state = u.out ? 'Sorti. Les autres arrivent.' : u.ready ? `Prêt. ${C.units.filter((x) => x.side === 'hero' && !x.out && !x.ready).map((x) => first(nameOf(x.id))).join(', ') || 'Les ennemis'} ${C.units.filter((x) => x.side === 'hero' && !x.out && !x.ready).length > 1 ? 'jouent' : 'joue'} encore.` : '';
+  return `${does.length ? `<div class="does">${does.join('')}</div>` : ''}<div class="order"><div class="line">${state || ask || tip}</div>${modes}</div><div class="detail">${K ? cardText(u.hand[sel.i]) : ''}</div>
+    <div class="hand ${u.ready || u.out ? 'off' : ''}" style="--n:${u.hand.length}">${u.hand.map((r, i) => cardHtml(r, { attrs: `data-card="${i}" aria-pressed="${sel?.i === i}"`, cls: `${sel?.i === i ? 'sel' : ''} ${canPlay(S, u, r) ? 'no' : ''} ${keep[cur] === i ? 'kept' : ''}` })).join('')}</div>
+    <div class="foot">${team}<span class="pa" title="Points d’action">${u.down ? 'À terre : 1 carte par manche' : `${Array.from({ length: Math.max(3, u.pa) }, (_, i) => `<i class="${i < u.pa ? 'on' : ''}"></i>`).join('')} ${u.pa} PA`}</span>${u.plates ? `<span class="pl">${icon('shard')}${u.plates}</span>` : ''}${glas}<button class="quiet" data-do="piles">Pioche ${u.drawn}</button><span class="grow"></span>
+    ${u.out ? '' : u.ready ? '<button data-do="unready">Je reprends</button>' : '<button class="main" data-do="ready">Finir ma manche</button>'}</div>`;
+}
+const g1 = (light) => (light > 0 ? '1 PA, 1 braise' : '2 PA');
+function tipFor(C, u) {
+  const n = Math.floor(local.get('vp-tips') ?? 0);
+  if (!C.round || n > 3) return u.relay && u.hand.some((r) => card(r).relay) ? 'Relais actif : un allié vient de jouer.' : '';
+  return [
+    'Choisis une carte, puis sa cible. Une carte sacrifiée fait marcher de 2 cases.',
+    'Le chiffre au-dessus d’un ennemi éclairé est le coup qu’il prépare. Déplace-toi pour le fausser.',
+    'Dans la lumière, une braise embrase ta carte. Mais le donjon récupère cette braise.',
+    'Touche un ennemi pour lire sa règle. Touche une case vide pour la montrer aux autres.'][n];
+}
+function tagsFor(C) {
+  const hits = {};
+  for (const u of C.units) if (u.intent?.hit) hits[u.intent.hit] = (hits[u.intent.hit] ?? 0) + u.intent.dmg;
+  if (C.slam.length) { const b = C.units.find((u) => u.intent?.act === 'slam'); for (const h of C.units) if (h.side === 'hero' && C.slam.includes(h.c)) hits[h.id] = (hits[h.id] ?? 0) + (b?.intent.dmg ?? 0); }
+  for (const t of [...tags.querySelectorAll('[data-tag]')]) t.remove();
+  tags.insertAdjacentHTML('beforeend', C.units.filter((u) => !u.out).map((u) => {
+    if (u.hidden) return `<div class="tag foe lurk" data-tag="${u.id}"><span class="it">?</span></div>`;
+    const st = [u.guard && `<span class="s g">${icon('shield')}${u.guard}</span>`, u.fire && `<span class="s f">Feu ${u.fire}</span>`, u.rift && '<span class="s">Faille</span>', u.root && '<span class="s">Entravé</span>', u.plates && `<span class="s">${icon('shard')}${u.plates}</span>`, u.bonus && `<span class="s">+${u.bonus}</span>`, u.veil && '<span class="s">Caché</span>'].filter(Boolean).join('');
+    const it = u.intent, tgt = it?.aim ? first(nameOf(it.aim)) : '';
+    const why = u.side === 'hero' ? (hits[u.id] ? `<span class="in" title="Dégâts annoncés">−${hits[u.id]}</span>` : '') : it ? (it.act === 'none' ? '<span class="it">étourdi</span>' : `<span class="it ${it.hit || it.act === 'slam' ? 'hot' : ''}">${icon(ACTS[it.act])}${it.dmg || ''}${it.hit ? ` ${esc(tgt)}` : it.aim ? ` → ${esc(tgt)}` : ''}</span>`) : '<span class="it">?</span>';
+    return `<div class="tag ${u.side} ${u.id === `h${cur}` ? 'me' : ''} ${u.dark ? 'dark' : ''} ${u.down ? 'down' : ''}" data-tag="${u.id}" data-max="${u.max}">${why}<span class="bar"><i style="width:${(100 * u.hp) / u.max}%"></i><b>${u.hp}</b></span>${st ? `<span class="sts">${st}</span>` : ''}</div>`;
+  }).join(''));
+}
+stage.onFrame = () => {
+  const l = [...tags.children].filter((t) => t.dataset.tag).map((t) => ({ t, w: (t.w ??= t.offsetWidth), h: (t.h ??= t.offsetHeight), ...stage.project(t.dataset.tag, stage.height(t.dataset.tag) + 0.08) })).sort((a, b) => b.y - a.y), set = [];
+  for (const k of l) { // de l'avant vers le fond : une étiquette qui en couvre une autre monte d'un cran
+    for (const o of set) if (Math.abs(o.x - k.x) < (o.w + k.w) / 2 && k.y > o.y - o.h - 1 && k.y - k.h < o.y) k.y = o.y - o.h - 2;
+    set.push(k); k.t.style.transform = `translate(${k.x}px,${k.y}px) translate(-50%,-100%)`;
+  }
+};
+
+/** Cibles et cases valides pour la carte choisie. */
+function choices() {
+  const C = G()?.combat, u = C && ours(cur) && unit(C, `h${cur}`);
+  if (!u || !sel || u.ready) return null;
+  if (sel.mode === 'bell') return { units: C.units.filter((x) => x.side === 'foe').map((x) => x.id) };
+  const ref = u.hand[sel.i], S = sim();
+  if (ref === undefined) return null;
+  if (sel.mode === 'step') return { cells: steps(S, u) };
+  if (canPlay(S, u, ref, sel.mode === 'boost')) return null;
+  if (sel.to) return { cells: destinations(S, ref, unit(C, sel.to)) };
+  const l = targets(S, u, ref);
+  return !l ? null : ['foe', 'ally'].includes(card(ref).to.kind) ? { units: l } : { cells: l };
+}
+function marks() {
+  const C = G()?.combat;
+  if (!C) return stage.mark({});
+  const c = choices(), set = { danger: C.slam, door: C.doors.filter((d) => d.state === 'marked').map((d) => d.c), exit: C.kind === 'ascent' || C.units.every((u) => u.side === 'foe' || u.out || C.exit.includes(u.c)) ? C.exit : [] };
+  if (c?.cells) set.go = c.cells;
+  if (c?.units) set.foe = c.units.map((id) => unit(C, id).c);
+  if (sel?.to) set.chosen = [unit(C, sel.to)?.c ?? 0];
+  stage.mark(set);
+}
+function useCard(extra) { act({ t: 'card', h: cur, i: sel.i, boost: sel.mode === 'boost', ...extra }); if ((local.get('vp-tips') ?? 0) < 9) local.set('vp-tips', (local.get('vp-tips') ?? 0) + 0.34); dropCard(); }
+/** Après usage, la main se décale : la carte gardée suit. */
+function dropCard() { const i = sel.i; if (keep[cur] === i) delete keep[cur]; else if (keep[cur] > i) keep[cur]--; sel = null; }
+function clickBoard(x, y) {
+  const C = G()?.combat, p = C && stage.pick(x, y);
+  if (!p) return;
+  const at = (c) => C.units.find((u) => u.c === c && !u.out), c = choices();
+  // Une petite figurine peut se cacher derrière une grande : on retient la première cible valide sous le doigt.
+  const under = [...p.units.map((id) => unit(C, id)), at(p.cell)].filter(Boolean), u = (c?.units && under.find((x) => c.units.includes(x.id))) || under[0];
+  if (c?.units) { if (u && c.units.includes(u.id)) { if (sel.mode === 'bell') { act({ t: 'bell', h: cur, foe: u.id }); sel = null; return render(); } const ref = unit(C, `h${cur}`).hand[sel.i]; if (card(ref).to.then) { sel.to = u.id; return render(); } return useCard({ to: u.id }); } } else if (c?.cells) {
+    const cell = c.cells.includes(p.cell) ? p.cell : u && c.cells.includes(u.c) ? u.c : null;
+    if (cell !== null) { if (sel.mode === 'step') { act({ t: 'step', h: cur, i: sel.i, cell }); dropCard(); return; } return useCard(sel.to ? { to: sel.to, cell } : { to: cell }); }
+  }
+  if (sel) { sel = null; return render(); }
+  if (u?.side === 'hero' && ours(u.h) && u.h !== cur) { cur = u.h; return render(); }
+  if (u) return inspect(u.id);
+  $('#info')?.classList.remove('on');
+  if (p.cell !== null && !net.solitary) net.send({ t: 'point', cell: p.cell });
+}
+function inspect(id) {
+  const box = $('#info'), C = G()?.combat, u = C && unit(C, id);
+  if (!box || !u) return box?.classList.remove('on');
+  box.classList.add('on');
+  if (u.hidden) { box.innerHTML = '<h3>Silhouette</h3><p>Éclaire-la pour savoir ce que c’est. Dans le noir, on ne la vise qu’au contact.</p>'; return; }
+  if (u.side === 'foe') { const F = FOES[u.type]; box.innerHTML = `<h3>${F.name}${u.trait ? ` <small>${TRAITS[u.trait].name}</small>` : ''}</h3><p>${u.hp}/${u.max} vie · ${F.mv} cases · ${F.dmg} dégâts</p><p>${esc(F.rule)}</p>${u.trait ? `<p>${TRAITS[u.trait].text}</p>` : ''}`; return; }
+  const h = G().heroes[u.h];
+  box.innerHTML = `<h3>${esc(h.name)}</h3><p><b>${HEROES[h.cls].power}.</b> ${esc(HEROES[h.cls].powerText)}</p>${h.relics.map((r) => `<p><b>${RELICS[r].name}.</b> ${relicText(r, h.cls)}</p>`).join('')}`;
+}
+const relicText = (r, cls) => `${esc(RELICS[r].text)}${RELICS[r].full && RELICS[r].aff.includes(cls) ? ` ${esc(RELICS[r].full)}` : ''}`;
+
+// --- Exploration -----------------------------------------------------------------------------------------------
+const panel = (title, body, cls = '') => { const g = G(); document.body.className = 'camp'; for (const t of [...tags.children]) t.remove(); stage.home(g.heroes.map((h) => h.cls), 0.35 + g.light * 0.07); ambience(g.light / 10); app.innerHTML = `${topbar(title)}${party()}<section class="panel ${cls}">${body}</section>`; frame(); };
+function map() {
+  const g = G(), f = g.floor, lead = ours(g.bearer), N = 5;
+  const rows = f.rooms.map((r) => Math.floor(r.c / N)), top = Math.min(...rows), h = Math.max(...rows) - top + 1, X = (c) => ((c % N) + 0.5) * 20, Y = (c) => ((Math.floor(c / N) - top + 0.5) * 100) / h;
+  const links = f.rooms.flatMap((r) => r.doors.filter((d) => d > r.c && f.rooms.some((o) => o.c === d)).map((d) => `<line x1="${X(r.c)}" y1="${Y(r.c)}" x2="${X(d)}" y2="${Y(d)}"/>`)).join('');
+  if (roomPick !== null && !f.rooms.find((r) => r.c === roomPick && r.open)) roomPick = null;
+  const p = f.rooms.find((r) => r.c === roomPick);
+  const info = p ? `<div class="pick"><p>${p.type ? `<b>${ROOMS[p.type].name}.</b> ${p.fled ? 'Ce que vous avez fui attend encore.' : roomHint(p.type)}` : `Derrière cette porte : <b>${p.sign}</b>.`}</p>${lead ? `<div class="row"><button class="main" data-do="go">Entrer <small>${p.visited ? 'gratuit' : g.light ? '1 braise' : '+2 ombres'}</small></button>${p.type ? '' : `<button data-do="peek" ${g.light ? '' : 'disabled'}>Éclairer la porte <small>1 braise</small></button>`}</div>` : ''}</div>` : `<div class="pick"><p>${lead ? 'Tu portes la lanterne. Choisis une porte.' : `${esc(first(g.heroes[g.bearer].name))} porte la lanterne et choisit la porte.`}</p>${g.curses.length ? `<p class="curse">À l’œuvre : ${g.curses.map((c) => SCHEMES[c].name).join(', ')}.</p>` : ''}</div>`;
+  const hand = lead && g.heroes.length > 1 ? `<div class="row give"><span>Confier la lanterne à</span>${g.heroes.map((x, i) => (i === g.bearer ? '' : `<button data-bearer="${i}">${esc(first(x.name))}</button>`)).join('')}</div>` : '';
+  panel(`<b>Les Faubourgs renversés</b><span>${g.treasure} vestige${g.treasure > 1 ? 's' : ''}</span>`, `<div class="map" style="--h:${h}"><svg viewBox="0 0 100 100" preserveAspectRatio="none">${links}</svg>${f.rooms.map((r) => `<button class="room ${r.done ? 'done' : ''} ${r.open ? 'open' : ''} ${f.at === r.c ? 'at' : ''} ${roomPick === r.c ? 'on' : ''} ${r.type ?? 'veiled'}" style="left:${X(r.c)}%;top:${Y(r.c)}%" ${r.open ? `data-room="${r.c}"` : 'disabled'}>${icon(r.type ? ROOM_ICON[r.type] : 'unknown')}<span>${r.type ? ROOMS[r.type].name : r.sign}</span></button>`).join('')}</div>${info}${hand}`, 'wide');
+}
+const roomHint = (t) => ({ combat: 'Des choses y bougent.', elite: 'Quelque chose de pire, et un objet unique.', brasero: '+4 braises.', evenement: 'Impossible de savoir.', coffre: 'Un objet unique, sans se battre. En principe.', bivouac: 'Soigner, affûter, oublier. Une seule fois.', gardien: 'La sortie de l’étage, et celle qui la garde.' })[t] ?? '';
+
+function reward() {
+  const s = G().step, h = own().find((i) => !s.done[i]);
+  if (h === undefined) return panel(`<b>${esc(s.title)}</b>`, waiting(names((_, i) => !s.done[i])));
+  panel(`<b>${esc(s.title)}</b>`, `<h2>${esc(s.title)}</h2><p>Pour ${esc(G().heroes[h].name)}. Son deck compte ${G().heroes[h].size} cartes.</p><div class="cards">${s.picks[h].map((c, i) => cardHtml(c, { attrs: `data-take="${i}" data-h="${h}"` })).join('')}</div><div class="row"><button data-take="none" data-h="${h}">Ne rien prendre</button><button class="quiet" data-list="${h}">Revoir son deck</button></div>`);
+}
+const relicCard = (id) => `<div class="relic">${icon(RELIC_ICON[id])}<h3>${RELICS[id].name}</h3><p>${esc(RELICS[id].text)}</p>${RELICS[id].full ? `<p class="aff"><b>${RELICS[id].aff.map((c) => first(HEROES[c].name)).join(', ')} :</b> ${esc(RELICS[id].full)}</p>` : '<p class="aff">Sans affinité.</p>'}</div>`;
+function loot() {
+  const g = G(), s = g.step, h = own().find((i) => !s.votes[i]);
+  if (g.solo) return panel('<b>Butin</b>', `<h2>Qui le prend ?</h2>${relicCard(s.relic)}<div class="row">${g.heroes.map((x, i) => `<button class="main" data-give="${i}">${esc(first(x.name))}</button>`).join('')}</div>`);
+  if (h === undefined) return panel('<b>Butin</b>', `${relicCard(s.relic)}${waiting(names((_, i) => !s.votes[i]))}`);
+  const need = RELICS[s.relic].aff.includes(g.heroes[h].cls);
+  panel('<b>Butin</b>', `<h2>Un objet unique</h2>${relicCard(s.relic)}<div class="row votes"><button class="main" data-loot="need" data-h="${h}" ${need ? '' : 'disabled'}>Besoin <small>${need ? 'prioritaire' : 'pas pour ta classe'}</small></button><button data-loot="greed" data-h="${h}">Cupidité <small>+1 ombre si tu gagnes</small></button><button data-loot="pass" data-h="${h}">Ne pas prendre</button></div>${g.heroes[h].grudge ? `<p>Rancune : +${g.heroes[h].grudge * 2} à ton jet.</p>` : ''}`);
+}
+function event() {
+  const g = G(), s = g.step, E = EVENTS[s.id], h = E.secret ? own().find((i) => !s.votes[i]) : ours(g.bearer) ? g.bearer : undefined;
+  const body = h === undefined ? (E.secret ? waiting(names((_, i) => !s.votes[i])) : `<p class="wait">${esc(first(g.heroes[g.bearer].name))} décide. Donne ton avis.</p>`) : `<p>${E.secret ? `${esc(first(g.heroes[h].name))} choisit en secret.` : 'Tu portes la lanterne, tu décides.'}</p>`;
+  panel(`<b>${E.name}</b>`, `<h2>${E.name}</h2><p class="tale">${esc(E.text)}</p>${body}<div class="opts">${E.options.map(([k, n, d]) => `<button data-choose="${k}" data-h="${h}" ${h === undefined ? 'disabled' : ''}><b>${esc(n)}</b><span>${esc(d)}</span></button>`).join('')}</div>`);
+}
+function camp() {
+  const g = G(), s = g.step, l = own().filter((i) => !s.ready[i]), h = l.includes(campPick?.h) ? campPick.h : l[0];
+  if (h === undefined) return panel('<b>Bivouac</b>', waiting(names((_, i) => !s.ready[i])));
+  const H = g.heroes[h], cost = s.acted[h] ? ' <small>1 braise</small>' : '', what = campPick?.h === h ? campPick.what : null;
+  const deck = what ? `<h3>${what === 'hone' ? 'Quelle carte affûter ?' : 'Quelle carte oublier ?'}</h3><div class="cards small">${H.deck.map((c, i) => (what === 'hone' ? (c.endsWith('+') || card(c).dead ? '' : cardHtml(`${c}+`, { attrs: `data-deckcard="${i}"` })) : cardHtml(c, { attrs: `data-deckcard="${i}"` }))).join('')}</div><button data-camp="back">Retour</button>` : `<div class="opts">
+      ${g.heroes.map((x, i) => (x.hp < x.max ? `<button data-rest="${i}"><b>Soigner ${esc(first(x.name))}${cost}</b><span>${x.hp} → ${Math.min(x.max, x.hp + 10)} vie</span></button>` : '')).join('')}
+      <button data-camp="hone"><b>Affûter une carte${cost}</b><span>Elle devient plus forte pour toute l’expédition.</span></button><button data-camp="forget" ${H.deck.length > 8 ? '' : 'disabled'}><b>Oublier une carte${cost}</b><span>Retire une carte faible, ou une Blessure.</span></button><button data-camp="watch"><b>Veiller${cost}</b><span>Le donjon abandonne « ${SCHEMES[g.scheme].name} » et change de Dessein.</span></button></div><button class="main" data-camp="leave">${esc(first(H.name))} est prêt à repartir</button>`;
+  panel('<b>Bivouac</b>', `<h2>Bivouac</h2><p>${esc(H.name)} : ${s.acted[h] ? 'une action de plus coûte 1 braise.' : 'une action offerte.'}</p>${deck}`, what ? 'wide' : '');
+}
+function climb() {
+  const g = G(), lead = ours(g.bearer);
+  panel('<b>Le seuil de l’étage</b>', `<h2>Il faut remonter</h2><p class="tale">La Concierge est tombée, et l’escalier s’ouvre vers le bas. Ce sera pour une autre fois : cette première descente s’arrête ici. Reste à sortir vivants.</p><p>Traversez une salle déjà vue et atteignez l’autre bout en 4 manches. Ensuite, l’obscurité mord. Les ${g.shadow} ombres du donjon paieront vos poursuivants.</p>${lead ? '<button class="main big" data-do="climb">Remonter</button>' : `<p class="wait">${esc(first(g.heroes[g.bearer].name))} ouvre la marche.</p>`}`);
+}
+function end() {
+  const g = G(), e = g.ended, s = g.stats;
+  panel('<b>Fin de l’expédition</b>', `<h2>${e.won ? (e.lost.length ? 'Certains sont remontés' : 'Vous êtes remontés') : 'Personne n’est remonté'}</h2>
+    <p class="tale">${e.won ? 'Dehors, il fait toujours nuit. Mais un peu moins, autour de vous.' : 'La lanterne brûle encore un moment, toute seule, puis quelqu’un la ramasse.'}</p>
+    <dl class="tally"><div><dt>Vestiges</dt><dd>${e.treasure}</dd></div><div><dt>Braises rapportées</dt><dd>${e.won ? e.light : 0}</dd></div><div><dt>Salles</dt><dd>${s.rooms}</dd></div><div><dt>Ennemis tués</dt><dd>${s.kills}</dd></div><div><dt>Cartes jouées</dt><dd>${s.cards}</dd></div><div><dt>Desseins subis</dt><dd>${s.schemes}</dd></div></dl>
+    ${e.lost.concat(s.deaths.map((d) => d.name)).length ? `<p>Restés en bas : ${[...new Set(e.lost.concat(s.deaths.map((d) => d.name)))].map(esc).join(', ')}.</p>` : ''}
+    ${M.me === 0 ? '<button class="main big" data-do="again">Repartir avec le même groupe</button>' : '<p class="wait">L’hôte peut relancer une expédition.</p>'}<button class="quiet" data-do="leave">Quitter la table</button>`);
+}
+
+// --- Récits et dés, par-dessus le reste ----------------------------------------------------------------------------
+function scene() {
+  const s = scenes[0];
+  if (!s) { if (!M?.duel) over.innerHTML = ''; return; }
+  if (over.dataset.now === String(s.uid ??= Math.random())) return;
+  over.dataset.now = s.uid;
+  const next = '<button class="main" data-do="next">Continuer</button>';
+  if (s.kind === 'tale') { const v = s.votes ? `<ul class="said">${s.votes.map((k, i) => `<li><b>${esc(first(s.names[i]))}</b> ${esc(k)}</li>`).join('')}</ul>` : ''; over.innerHTML = `<div class="veil"><section class="sheet ${s.dark ? 'dark' : ''}" role="dialog">${s.dark ? '<p class="lab">Le donjon agit</p>' : ''}<h2>${esc(s.title)}</h2><p class="tale">${esc(s.text)}</p>${v}${next}</section></div>`; } else {
+    const say = { need: 'Besoin', greed: 'Cupidité', pass: 'Ne pas prendre' };
+    const who = s.winner === null ? 'Personne n’en veut. Le groupe en tire 1 vestige.' : `${esc(s.names[s.winner])} l’emporte${s.mode === 'greed' ? ' par Cupidité, et le donjon gagne 1 ombre' : ''}.`;
+    over.innerHTML = `<div class="veil"><section class="sheet" role="dialog">${relicCard(s.relic)}${s.votes ? `<ul class="said">${s.votes.map((k, i) => `<li><b>${esc(first(s.names[i]))}</b> ${say[k]}</li>`).join('')}</ul>` : ''}<div class="dice"></div><p class="res" hidden>${who}</p>${next}</section></div>`;
+    roll(s);
+  }
+}
+async function roll(s) {
+  const box = $('.dice', over), res = $('.res', over), d20 = (n) => `<svg viewBox="-50 -50 100 100" class="d20"><path d="M0-46L40-23V23L0 46-40 23V-23zM0-46L-24-14H24zM-24-14L0 28 24-14M-40-23L-24-14-40 23 0 28 40 23 24-14 40-23M0 28V46"/><text y="6">${n}</text></svg>`;
+  for (const r of s.rolls ?? []) {
+    sound('dice');
+    const end = performance.now() + (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 1100);
+    while (performance.now() < end && box.isConnected) { box.innerHTML = r.map((x) => `<div class="die roll">${d20(1 + Math.floor(Math.random() * 20))}<b>${esc(first(s.names[x.h]))}</b></div>`).join(''); await wait(70); }
+    const top = Math.max(...r.map((x) => x.sum));
+    box.innerHTML = r.map((x) => `<div class="die ${x.sum === top ? 'win' : ''}">${d20(x.d)}<b>${esc(first(s.names[x.h]))}</b>${x.g ? `<small>+${x.g} Rancune = ${x.sum}</small>` : ''}</div>`).join('');
+    await wait(r.filter((x) => x.sum === top).length > 1 ? 1300 : 500);
+  }
+  if (res.isConnected) res.hidden = false;
+}
+
+// --- Rendu et cadrage -------------------------------------------------------------------------------------------------
+function render() {
+  if (!M) return home();
+  if (!M.game) { scenes.length = 0; return lobby(); }
+  ({ map, combat, reward, loot, event, camp, climb, end }[G().phase])();
+  scene();
+}
+function frame() {
+  const w = innerWidth, h = innerHeight, b = (s) => $(s, app)?.getBoundingClientRect(), c = document.body.className;
+  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; stage.frame({ top: (tall ? p.bottom : b('.hud').bottom) + 26, bottom: h - t.top + 4, left: tall ? 0 : p.right, right: tall ? 0 : Math.min(p.right, 120) }); } else if (c === 'camp') stage.frame(w < 900 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
+  else if (c === 'home') stage.frame(w < 900 ? { top: 0, bottom: h * 0.62, left: 0, right: 0 } : { top: 40, bottom: 40, left: w * 0.4, right: 0 });
+  else stage.frame({ top: 0, bottom: 0, left: 0, right: 0 });
+}
+addEventListener('resize', () => { if (M || app.children.length) frame(); });
+
+// --- Commandes -----------------------------------------------------------------------------------------------------------
+function openBook(html) { book.innerHTML = `<form method="dialog"><button class="x" aria-label="Fermer">✕</button></form>${html}`; book.showModal(); book.scrollTop = 0; }
+const deckHtml = (l) => `<div class="cards small">${l.map((c) => cardHtml(c, { tag: 'div' })).join('')}</div>`;
+const DO = {
+  rules: () => openBook(RULES),
+  sound: () => openBook(`<h2>Le son</h2>${[['fx', 'Bruitages'], ['music', 'Ambiance']].map(([k, n]) => `<label class="vol">${n}<input type="range" min="0" max="1" step="0.05" value="${levels[k]}" data-vol="${k}"></label>`).join('')}`),
+  scheme: () => { const g = G(), s = SCHEMES[g.scheme]; openBook(`<h2>${s.name}</h2><p>${s.text}</p><p>Il se déclenche après la salle en cours, dès que le donjon possède ${s.cost} ombres. Il en a ${g.shadow}. Chaque braise que vous dépensez lui en donne une.</p>${g.next ? `<p>Ensuite : <b>${SCHEMES[g.next].name}</b>. ${SCHEMES[g.next].text}</p>` : ''}${g.curses.length ? `<h3>Déjà à l’œuvre</h3>${g.curses.map((c) => `<p><b>${SCHEMES[c].name}.</b> ${SCHEMES[c].text}</p>`).join('')}` : ''}`); },
+  menu: () => openBook(`<h2>Menu</h2>${M?.game ? `<h3>Dire aux autres</h3><div class="emotes">${EMOTES.map((e, i) => `<button data-emote="${i}">${esc(e)}</button>`).join('')}</div>` : ''}<h3>Le reste</h3><div class="row"><button data-do="rules">Les règles</button><button data-do="sound">Le son</button>${net.solitary || !M ? '' : '<button data-do="copy">Copier le lien</button>'}<button data-do="leave">Quitter la table</button></div><p>${M?.me === 0 ? 'Tu es l’hôte : la partie vit dans cet onglet et se sauvegarde à chaque action. Ferme-le quand tu veux, puis « Reprendre l’expédition » depuis l’accueil.' : 'Si tu te déconnectes, ta place t’attend.'}</p>`),
+  copy: async () => { const url = `${location.origin}${location.pathname}#${M.code}`; try { await navigator.clipboard.writeText(url); toast('Lien copié. Envoie-le à tes amis.'); } catch { openBook(`<h2>Le lien de la table</h2><p><code>${esc(url)}</code></p>`); } },
+  start: () => net.send({ t: 'start' }),
+  leave: () => {
+    book.open && book.close();
+    const host = M?.me === 0 && G() && G().phase !== 'end';
+    if (host) { openBook('<h2>Quitter la table ?</h2><p>Tu peux aussi fermer simplement l’onglet : l’expédition t’attendra à l’accueil. Abandonner l’efface.</p><div class="row"><button class="main" data-do="pause">Garder pour plus tard</button><button data-do="quit">Abandonner l’expédition</button></div>'); return; }
+    DO.quit();
+  },
+  pause: () => { location.hash = ''; location.reload(); },
+  quit: () => { book.open && book.close(); net.leave(); M = null; queue.length = scenes.length = 0; history.replaceState(null, '', location.pathname); home(); },
+  again: () => net.send({ t: 'lobby' }),
+  next: () => { scenes.shift(); over.dataset.now = ''; scene(); },
+  go: () => { act({ t: 'go', room: roomPick }); roomPick = null; }, peek: () => act({ t: 'peek', room: roomPick }), climb: () => act({ t: 'climb' }),
+  ready: () => { act({ t: 'ready', h: cur, keep: keep[cur] ?? null }); sel = null; }, unready: () => act({ t: 'ready', h: cur, v: false }),
+  keep: () => { if (keep[cur] === sel.i) delete keep[cur]; else keep[cur] = sel.i; render(); },
+  confirm: () => useCard({}), grab: () => act({ t: 'grab', h: cur }), exit: () => { act({ t: 'exit', h: cur }); sel = null; },
+  bell: () => { sel = sel?.mode === 'bell' ? null : { i: -1, mode: 'bell' }; render(); },
+  piles: () => { const u = unit(G().combat, `h${cur}`); openBook(`<h2>Pioche</h2><p>Triée : l’ordre reste secret.</p>${deckHtml(u.draw)}<h2>Défausse</h2>${u.disc.length ? deckHtml(u.disc) : '<p>Vide.</p>'}`); },
+};
+function pickCard(i) {
+  const u = unit(G().combat, `h${cur}`);
+  if (!u || u.ready || u.out || u.hand[i] === undefined) return;
+  sound('tap');
+  sel = sel?.i === i ? null : { i, mode: canPlay(sim(), u, u.hand[i]) ? 'step' : 'play' };
+  render();
+}
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('button, [data-hero]');
+  if (!b || b.disabled) return;
+  const d = b.dataset;
+  if (d.do) return DO[d.do]?.();
+  if (d.card !== undefined) return pickCard(+d.card);
+  if (d.mode) { sel = { i: sel.i, mode: d.mode }; return render(); }
+  if (d.auto !== undefined) return net.send({ t: 'auto', seat: +d.auto });
+  if (d.hero !== undefined) { const i = +d.hero; if (G()?.combat) { if (ours(i) && i !== cur) { cur = i; sel = null; render(); } else inspect(`h${i}`); } else if (G()) showHero(i); return; }
+  if (d.lift) return act({ t: 'lift', h: cur, to: d.lift });
+  if (d.pass) return act({ t: 'pass', h: cur, to: d.pass });
+  if (d.want) return net.send({ t: 'want', cls: M.seats[M.me].want === d.want ? null : d.want });
+  if (d.lock) return net.send({ t: 'lock', cls: d.lock });
+  if (d.free) return net.send({ t: 'free', cls: d.free });
+  if (d.sign) return net.send({ t: 'sign', v: d.sign });
+  if (d.deck) return openBook(`<h2>${esc(HEROES[d.deck].name)}</h2><p>Son deck de départ.</p>${deckHtml([...new Set(starter(d.deck))])}<h3>À trouver en chemin</h3>${deckHtml(Object.values(CARDS).filter((c) => c.cls === d.deck && c.rar !== 'base').map((c) => c.id))}`);
+  if (d.list) return showHero(+d.list);
+  if (d.room) { roomPick = +d.room; sound('tap'); return render(); }
+  if (d.bearer) return act({ t: 'bearer', h: +d.bearer });
+  if (d.take) return act({ t: 'take', h: +d.h, i: d.take === 'none' ? null : +d.take });
+  if (d.loot) return act({ t: 'loot', h: +d.h, v: d.loot });
+  if (d.give) return act({ t: 'give', h: +d.give });
+  if (d.choose) return act({ t: 'choose', h: +d.h, v: d.choose });
+  if (d.emote) { book.close(); return net.send({ t: 'emote', i: +d.emote }); }
+  if (G()?.phase === 'camp') {
+    const h = own().filter((i) => !G().step.ready[i]), me = h.includes(campPick?.h) ? campPick.h : h[0];
+    if (d.rest) return act({ t: 'rest', h: me, to: +d.rest });
+    if (d.deckcard) { act({ t: campPick.what, h: me, i: +d.deckcard }); campPick = null; return; }
+    if (d.camp === 'back') { campPick = null; return render(); }
+    if (d.camp === 'hone' || d.camp === 'forget') { campPick = { h: me, what: d.camp }; return render(); }
+    if (d.camp) return act({ t: d.camp, h: me });
+  }
+});
+function showHero(i) { const h = G().heroes[i]; openBook(`<h2>${esc(h.name)}</h2><p><b>${HEROES[h.cls].power}.</b> ${esc(HEROES[h.cls].powerText)}</p>${h.relics.map((r) => `<p>${icon(RELIC_ICON[r])} <b>${RELICS[r].name}.</b> ${relicText(r, h.cls)}</p>`).join('')}${h.deck ? `<h3>${h.deck.length} cartes</h3>${deckHtml(h.deck)}` : `<p>${h.size} cartes dans son deck.</p>`}`); }
+document.addEventListener('input', (ev) => { if (ev.target.dataset.vol) { setVolume(ev.target.dataset.vol, +ev.target.value); if (ev.target.dataset.vol === 'fx') sound('card'); } });
+$('#stage').addEventListener('click', (ev) => clickBoard(ev.clientX, ev.clientY));
+$('#stage').addEventListener('pointermove', (ev) => {
+  if (ev.pointerType !== 'mouse' || !G()?.combat || busy) return;
+  const p = stage.pick(ev.clientX, ev.clientY), C = G().combat, u = p && ((p.units[0] && unit(C, p.units[0])) || C.units.find((x) => x.c === p.cell && !x.out));
+  if (u) inspect(u.id); else $('#info')?.classList.remove('on');
+});
+addEventListener('keydown', (ev) => {
+  if (!G()?.combat || book.open || scenes.length || ev.target.matches('input')) return;
+  if (/^[1-9]$/.test(ev.key)) pickCard(+ev.key - 1);
+  else if (ev.key === 'Escape') { sel = null; render(); } else if (sel && ev.key === 'm') $('[data-mode=step]:not([disabled])')?.click(); else if (sel && ev.key === 'e') $('[data-mode=boost]:not([disabled])')?.click();
+});
+window.vepre = { stage, get state() { return M; }, get busy() { return busy || queue.length > 0; } }; // pour les essais automatiques
+home();

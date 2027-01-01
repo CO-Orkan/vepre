@@ -1,0 +1,39 @@
+// Ce que chaque siège a le droit de savoir. Rien de caché ne quitte l'hôte.
+import { base } from './cards.js';
+import { foesOf, glasMax, lit, plan, radius, relayOn } from './combat.js';
+import { ROOMS } from './content.js';
+import { doorsOf } from './floor.js';
+
+export function viewFor(S, seat) {
+  const mine = (i) => S.heroes[i].seat === seat;
+  const C = S.combat;
+  const heroes = S.heroes.map((h, i) => ({ ...h, deck: mine(i) ? h.deck : null, size: h.deck.length }));
+  const doors = doorsOf(S.floor);
+  const rooms = S.floor.rooms.filter((r) => r.seen).map((r) => ({
+    c: r.c, doors: r.doors, done: r.done, visited: !!r.visited, open: doors.includes(r.c), type: r.known ? r.type : null, sign: ROOMS[r.type].sign, fled: !!r.foes,
+  }));
+  let step = S.step;
+  if (step?.picks) step = { ...step, picks: step.picks.map((p, i) => (mine(i) ? p : null)) };
+  if (step?.votes) step = { ...step, votes: step.votes.map((v, i) => (v === null ? null : mine(i) ? v : 'secret')) };
+  return {
+    phase: S.phase, step, heroes, bearer: S.bearer, light: S.light, shadow: S.shadow, scheme: S.scheme, next: S.heroes.some((h) => h.relics.includes('bouche')) ? S.next : null,
+    curses: Object.keys(S.curses), treasure: S.treasure, solo: S.solo, ended: S.ended, stats: S.stats, seed: S.ended ? S.seed : null,
+    floor: { at: S.floor.at, rooms }, combat: C && combatView(S, C, mine),
+  };
+}
+function combatView(S, C, mine) {
+  const units = C.units.map((u) => {
+    if (u.side === 'hero') {
+      const { draw, hand, disc, used, ...pub } = u;
+      return { ...pub, hand: mine(u.h) ? hand : null, held: hand.length, draw: mine(u.h) ? [...draw].sort((a, b) => base(a).localeCompare(base(b))) : null, drawn: draw.length, disc: mine(u.h) ? disc : null, relay: relayOn(S, u) };
+    }
+    const see = lit(S, u.c);
+    if (!see && !u.seen) return { id: u.id, side: 'foe', c: u.c, hidden: true, dark: true };
+    const { intent, fresh, ...pub } = u;
+    if (!see) return { ...pub, dark: true };
+    const p = plan(S, u);
+    return { ...pub, intent: { act: u.stun ? 'none' : intent.act, dmg: p.dmg, hit: p.hit ?? null, aim: p.hit ?? p.aim ?? null, path: p.path } };
+  });
+  return { id: C.id, dim: C.dim, dimRound: C.dimRound, glow: C.glow, bright: C.bright, tocsin: C.tocsin, w: C.w, h: C.h, kind: C.kind, round: C.round, limit: C.limit, walls: C.walls, exit: C.exit, candles: C.candles, lantern: C.lantern, doors: C.doors, slam: C.slam, rage: !!C.rage, glas: C.glas, glasMax: glasMax(S), bell: C.bell,
+    radius: radius(S), black: C.black, lit: Array.from({ length: C.w * C.h }, (_, c) => lit(S, c)), passed: C.passed === C.round, reinforce: C.reinforce, last: C.last, units, left: foesOf(C).length };
+}

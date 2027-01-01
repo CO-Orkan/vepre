@@ -1,0 +1,550 @@
+// Moteur de combat. Aucune dépendance à l'affichage ni au réseau ; tout le hasard passe par S.rng.
+// S : l'expédition entière. S.combat (C) : le combat en cours, en données simples et sérialisables.
+import { card, values } from './cards.js';
+import { FOES, PLANS, BOSS_PLAN, TRAITS, RELICS } from './content.js';
+
+export const fail = (msg) => { throw Object.assign(new Error(msg), { userFacing: true }); };
+export const HAND = 5, PA = 3, MAX_FOES = 7, NOISE = 7;
+
+// --- Hasard à graine (mulberry32) ---------------------------------------------
+export function rand(S) {
+  let t = (S.rng = (S.rng + 0x6d2b79f5) | 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+export const int = (S, n) => Math.floor(rand(S) * n);
+export const pick = (S, a) => a[int(S, a.length)];
+export function shuffle(S, a) { for (let i = a.length - 1; i > 0; i--) { const j = int(S, i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+// --- Géométrie ------------------------------------------------------------------
+export const dist = (C, a, b) => Math.abs((a % C.w) - (b % C.w)) + Math.abs(Math.floor(a / C.w) - Math.floor(b / C.w));
+export function neighbours(C, c) {
+  const x = c % C.w, y = Math.floor(c / C.w), out = [];
+  if (y > 0) out.push(c - C.w);
+  if (x > 0) out.push(c - 1);
+  if (x < C.w - 1) out.push(c + 1);
+  if (y < C.h - 1) out.push(c + C.w);
+  return out;
+}
+export const unit = (C, id) => C.units.find((u) => u.id === id);
+export const unitAt = (C, c) => C.units.find((u) => u.c === c && !u.out);
+export const foesOf = (C) => C.units.filter((u) => u.side === 'foe');
+export const heroesOf = (C) => C.units.filter((u) => u.side === 'hero' && !u.out);
+export const standing = (C) => heroesOf(C).filter((u) => !u.down);
+
+/** Chemins depuis une case. `through(u)` : peut-on traverser cette unité ? Renvoie case → chemin. */
+export function paths(C, from, steps, { through = () => false, climbs = false } = {}) {
+  const seen = new Map([[from, []]]);
+  let edge = [from];
+  for (let s = 0; s < steps && edge.length; s++) {
+    const next = [];
+    for (const c of edge) for (const n of neighbours(C, c)) {
+      if (seen.has(n) || (!climbs && C.walls.includes(n))) continue;
+      const u = unitAt(C, n);
+      if (u && !through(u)) continue;
+      seen.set(n, [...seen.get(c), n]);
+      next.push(n);
+    }
+    edge = next;
+  }
+  for (const c of [...seen.keys()]) if (c !== from && (unitAt(C, c) || C.walls.includes(c))) seen.delete(c);
+  return seen;
+}
+/** Ligne de vue : aucun obstacle strictement entre les deux cases. */
+export function sees(C, a, b) {
+  const ax = a % C.w, ay = Math.floor(a / C.w), bx = b % C.w, by = Math.floor(b / C.w);
+  const n = Math.max(Math.abs(ax - bx), Math.abs(ay - by)) * 4;
+  for (let i = 1; i < n; i++) {
+    const c = Math.round(ay + ((by - ay) * i) / n) * C.w + Math.round(ax + ((bx - ax) * i) / n);
+    if (c !== a && c !== b && C.walls.includes(c)) return false;
+  }
+  return true;
+}
+
+// --- Lumière ----------------------------------------------------------------------
+export const lanternAt = (C) => (C.lantern.on ? unit(C, C.lantern.on).c : C.lantern.at);
+export function radius(S) {
+  const C = S.combat, r = S.light >= 7 ? 3 : S.light >= 3 ? 2 : S.light >= 1 ? 1 : -1;
+  return r < 0 ? -1 : Math.max(0, r - C.dim - C.dimRound + C.glow);
+}
+export function lit(S, c) {
+  const C = S.combat;
+  if (C.black) return false;
+  return C.bright || dist(C, c, lanternAt(C)) <= radius(S) || C.candles.some((k) => dist(C, c, k.c) <= k.r);
+}
+export const nightly = (S, u) => !lit(S, u.c);
+
+// --- Mise en place ------------------------------------------------------------------
+const relic = (S, u, id) => S.heroes[u.h].relics.includes(id);
+const fullOf = (S, u, id) => relic(S, u, id) && RELICS[id].aff.includes(u.cls); // effet complet
+
+export const heroBudget = (n, kind) => Math.round({ fight: 4 * n - 1.8, elite: 4 * n - 1.8, ascent: 2.4 * n }[kind] ?? 0);
+
+/** Compose un groupe d'ennemis pour un budget. */
+export function recruit(S, budget, { elite = false } = {}) {
+  const out = [], pool = ['rampant', 'rampant', 'veilleur', 'mouchette', 'arbaletrier', 'portebraise'];
+  let left = budget;
+  if (elite) { out.push({ type: pick(S, ['veilleur', 'rampant', 'arbaletrier']), trait: pick(S, Object.keys(TRAITS)) }); left -= FOES[out[0].type].cost + 1; }
+  while (left > 0 && out.length < MAX_FOES) {
+    const ok = pool.filter((t) => FOES[t].cost <= left && !(['mouchette', 'portebraise'].includes(t) && out.some((f) => f.type === t)));
+    if (!ok.length) break;
+    const type = pick(S, ok);
+    out.push({ type }); left -= FOES[type].cost;
+  }
+  if (!out.some((f) => FOES[f.type].dmg > 1)) out[0] = { type: 'rampant' };
+  for (const f of out) if (left >= 2 && !f.trait) { f.trait = pick(S, Object.keys(TRAITS)); left -= 2; } // plafond atteint : on renforce
+  return out;
+}
+
+export const foeMax = (S, f) => (f.type === 'concierge' ? 31 * S.heroes.length - 22 : Math.round(FOES[f.type].hp * (f.trait ? 1.5 : 1)));
+function addFoe(S, f, c) {
+  const C = S.combat, max = foeMax(S, f);
+  const u = { id: `f${C.nextId++}`, side: 'foe', type: f.type, trait: f.trait ?? null, c, hp: f.hp ?? max, max, guard: 0, fire: 0, rift: false, root: false, stun: false, weak: 0, late: false, lure: null, intent: null, seen: !!FOES[f.type].boss, fresh: true };
+  C.units.push(u);
+  return u;
+}
+
+/** Ouvre un combat. kind : fight, elite, boss ou ascent. */
+export function begin(S, ev, { kind, foes, plan = null, flip = false }) {
+  const rows = kind === 'boss' ? BOSS_PLAN : PLANS[plan ?? int(S, PLANS.length)];
+  const w = 7, h = rows.length, at = (ch) => {
+    const out = [];
+    rows.forEach((r, y) => [...r].forEach((k, x) => { if (ch.includes(k)) out.push(y * w + (flip ? w - 1 - x : x)); }));
+    return out;
+  };
+  const C = S.combat = {
+    id: (S.fights = (S.fights ?? 0) + 1), w, h, kind, round: 0, walls: at('#'), exit: at('E'), back: at('X'), units: [], candles: [], lantern: null,
+    dim: S.curses.courant ? 1 : 0, dimRound: 0, glow: 0, black: false, bright: false, tocsin: false, wall: null,
+    last: null, glas: 0, bell: false, slam: [], doors: kind === 'boss' ? at('D').map((c) => ({ c, state: 'shut' })) : [], reinforce: !!S.curses.renfort, limit: { ascent: 4, boss: 13 }[kind] ?? 9, nextId: 1, over: null,
+  };
+  delete S.curses.courant; delete S.curses.renfort;
+  // À la Remontée, la sortie est en face : on traverse la salle dans l'autre sens.
+  if (kind === 'ascent') C.exit = [C.back[0], C.back[0] - 1, C.back[0] + 1].filter((c) => !C.walls.includes(c));
+  const spots = at('h');
+  S.heroes.forEach((H, i) => {
+    C.units.push({ id: `h${i}`, side: 'hero', h: i, cls: H.cls, c: spots[i], hp: H.hp, max: H.max, guard: 0, hold: false, plates: H.cls === 'tancrede' ? 3 : 0, rift: false, fire: 0, root: false,
+      pa: PA, hand: [], draw: shuffle(S, [...H.deck]), disc: [], used: [], ready: false, keep: null, down: false, out: false, veil: false, bonus: 0, passed: false, boosts: 0, relayed: 0, guarded: false, acted: 0 });
+  });
+  C.lantern = { on: `h${Math.min(S.bearer, S.heroes.length - 1)}` };
+  const list = foes.slice(0, MAX_FOES);
+  if (S.curses.mue && kind !== 'boss') { const f = list.find((x) => !x.trait && x.type !== 'portebraise'); if (f) { f.trait = pick(S, Object.keys(TRAITS)); delete f.hp; } delete S.curses.mue; }
+  const nests = shuffle(S, at('f'));
+  for (const f of list) {
+    let c = nests.pop();
+    if (c === undefined) c = Array.from({ length: w * (h - 4) }, (_, i) => i).find((i) => !C.walls.includes(i) && !unitAt(C, i) && !C.exit.includes(i));
+    addFoe(S, f, c);
+  }
+  ev.push({ t: 'combat', kind });
+  startRound(S, ev);
+}
+
+// --- Manches ------------------------------------------------------------------------
+function startRound(S, ev) {
+  const C = S.combat;
+  C.round++;
+  Object.assign(C, { dimRound: 0, glow: 0, black: false, tocsin: false, wall: null, slam: [] });
+  if (C.reinforce && C.round === 2) {
+    C.reinforce = false;
+    for (let i = 0; i < 2 && foesOf(C).length < MAX_FOES; i++) { const c = freeNear(C, C.back[0] ?? 3); if (c >= 0) ev.push({ t: 'spawn', id: addFoe(S, { type: 'rampant' }, c).id }); }
+  }
+  for (const u of C.units) {
+    if (u.side === 'foe') { Object.assign(u, { weak: 0, late: false, lure: null, stun: false, fresh: false }); intend(S, u); continue; }
+    if (u.out) continue;
+    Object.assign(u, { pa: PA, ready: false, keep: null, veil: false, passed: false, acted: 0, guard: u.hold ? u.guard : 0, hold: false });
+    if (fullOf(S, u, 'diapason')) u.relayed = 0;
+    drawCards(S, u, HAND - u.hand.length);
+  }
+  if (C.kind === 'boss') bossOmens(S, ev);
+  reveal(S);
+  ev.push({ t: 'round', n: C.round });
+  if (C.round >= NOISE && C.kind !== 'boss') darken(S, ev, 1); // un combat qui traîne attire l'attention
+}
+function freeNear(C, c) { return [c, ...neighbours(C, c), ...neighbours(C, c).flatMap((n) => neighbours(C, n))].find((n) => !C.walls.includes(n) && !unitAt(C, n)) ?? -1; }
+
+function intend(S, u) {
+  const F = FOES[u.type];
+  let act = F.act;
+  if (u.fed) act = 'flee';
+  u.intent = { act, dmg: F.dmg };
+}
+/** Un ennemi vu une fois reste identifié, même s'il retourne dans le noir. */
+function reveal(S) { for (const f of foesOf(S.combat)) if (!f.seen && lit(S, f.c)) f.seen = true; }
+
+function bossOmens(S, ev) {
+  const C = S.combat, b = C.units.find((u) => u.type === 'concierge');
+  if (!b) return;
+  const rage = b.hp <= b.max / 2;
+  if (rage && !C.rage) { C.rage = true; ev.push({ t: 'phase', text: 'La Concierge arrache ses propres verrous.' }); }
+  const shut = C.doors.filter((d) => d.state !== 'open');
+  for (const d of C.doors) if (d.state === 'open') d.state = 'shut';
+  const many = (rage ? 2 : 1) - (S.heroes.length < 3 && C.round % 2 === 0 ? 1 : 0); // à deux, les portes soufflent une manche sur deux
+  for (const d of shuffle(S, [...shut]).slice(0, many)) d.state = 'marked';
+  if (C.round % 2 === 0) {
+    const t = pick(S, standing(C));
+    C.slam = Array.from({ length: C.w * C.h }, (_, c) => c).filter((c) => Math.max(Math.abs((c % C.w) - (t.c % C.w)), Math.abs(Math.floor(c / C.w) - Math.floor(t.c / C.w))) <= 1);
+    b.intent = { act: 'slam', dmg: (rage ? 10 : 8) + S.heroes.length };
+  }
+}
+
+export function drawCards(S, u, n) {
+  for (let i = 0; i < n && u.hand.length < 9; i++) {
+    if (!u.draw.length) { if (!u.disc.length) return; u.draw = shuffle(S, u.disc); u.disc = []; }
+    u.hand.push(u.draw.pop());
+  }
+}
+
+// --- Dégâts ----------------------------------------------------------------------------
+function hurt(S, ev, u, n, src = null) {
+  const C = S.combat;
+  if (src && u.rift) { n += 2; u.rift = false; }
+  if (u.side === 'foe' && u.trait === 'cuirasse' && src) n = Math.max(1, n - 1);
+  if (u.side === 'hero' && src?.side === 'foe' && u.cls !== 'isaure' && !relic(S, u, 'verre') && nightly(S, u)) n++;
+  if (n <= 0) return false;
+  const blocked = Math.min(u.guard, n);
+  u.guard -= blocked; n -= blocked;
+  let plate = false;
+  if (n > 0 && u.plates > 0 && src) { u.plates--; n = Math.max(0, n - 3); plate = true; }
+  u.hp = Math.max(0, u.hp - n);
+  ev.push({ t: 'hit', id: u.id, by: src?.id ?? null, n, blocked, plate, hp: u.hp });
+  if (u.hp > 0) return false;
+  if (u.side === 'foe') { kill(S, ev, u); return true; }
+  const H = S.heroes[u.h];
+  if (relic(S, u, 'suaire') && !H.shroud) { H.shroud = true; u.hp = 1; if (fullOf(S, u, 'suaire')) u.guard += 6; ev.push({ t: 'note', id: u.id, text: 'Suaire' }); return false; }
+  fall(S, ev, u);
+  return true;
+}
+function kill(S, ev, u) {
+  const C = S.combat;
+  C.units.splice(C.units.indexOf(u), 1);
+  S.stats.kills++;
+  ev.push({ t: 'die', id: u.id, c: u.c });
+  if (u.type === 'portebraise' || u.fed) gain(S, ev, 1);
+}
+function fall(S, ev, u) {
+  const C = S.combat, H = S.heroes[u.h];
+  Object.assign(u, { hp: 0, down: true, guard: 0, fire: 0, rift: false, root: false });
+  if (C.lantern.on === u.id) C.lantern = { at: u.c };
+  S.stats.falls++;
+  if (H.wounds >= 3) { u.out = true; H.dead = true; ev.push({ t: 'death', id: u.id }); return; }
+  H.wounds++;
+  H.deck.push('blessure'); u.disc.push('blessure');
+  ev.push({ t: 'fall', id: u.id });
+}
+export function gain(S, ev, n) { const k = Math.min(n, 10 - S.light); if (k > 0) { S.light += k; ev.push({ t: 'ember', n: k }); } }
+/** Une braise dépensée ne disparaît pas : elle passe au donjon. */
+export function spend(S, ev, n) { const k = Math.min(n, S.light); S.light -= k; S.shadow += k; S.stats.spent += k; if (k) ev.push({ t: 'spend', n: k }); return k; }
+export function darken(S, ev, n) { S.shadow += n; ev.push({ t: 'shadow', n }); }
+
+/** Pose une unité sur une case : portes ouvertes et sorties comprises. */
+function place(S, ev, u, path, forced = false) {
+  if (!path.length) return;
+  const C = S.combat;
+  u.c = path.at(-1);
+  ev.push({ t: 'move', id: u.id, path, forced });
+  const d = C.doors.find((k) => k.c === u.c);
+  if (d && forced && u.side === 'foe' && u.type !== 'concierge' && (d.state === 'open' || C.rage)) { ev.push({ t: 'note', id: u.id, text: 'Avalé par la porte' }); kill(S, ev, u); }
+}
+
+// --- Outils donnés aux cartes --------------------------------------------------------------
+function tools(S, ev, me) {
+  const C = S.combat;
+  const k = {
+    C, lit: (c) => lit(S, c),
+    near: (a, b) => dist(C, a.c, b.c) <= 1,
+    allies: (r) => standing(C).filter((u) => u !== me && dist(C, u.c, me.c) <= r),
+    around: (c, r, side) => C.units.filter((u) => !u.out && u.side === side && dist(C, u.c, c) <= r),
+    foes: (r) => k.around(me.c, r, 'foe'),
+    attack(f, n) {
+      if (!C.units.includes(f)) return false;
+      if (me.bonus) { n += me.bonus; me.bonus = 0; }
+      if (relic(S, me, 'dent') && f.hp === f.max) n += fullOf(S, me, 'dent') ? 3 : 1;
+      if (fullOf(S, me, 'verre') && nightly(S, me)) n++;
+      return hurt(S, ev, f, n, me);
+    },
+    bleed: (u, n) => hurt(S, ev, u, n + u.guard),
+    guard(u, n) { if (u.down) return; if (!u.guarded && fullOf(S, u, 'gant')) n *= 2; u.guarded = true; u.guard += n; ev.push({ t: 'guard', id: u.id, n }); },
+    heal(u, n) { if (u.down) return; const h = Math.min(n, u.max - u.hp); if (h > 0) { u.hp += h; ev.push({ t: 'heal', id: u.id, n: h, hp: u.hp }); } },
+    plates(u, n) { u.plates = Math.min(5, u.plates + n); },
+    fire: (u, n) => { if (C.units.includes(u)) { u.fire += n; ev.push({ t: 'burn', id: u.id }); } },
+    rift: (u) => { if (C.units.includes(u)) { u.rift = true; ev.push({ t: 'note', id: u.id, text: 'Faille' }); } },
+    root: (u) => { if (C.units.includes(u)) { u.root = true; ev.push({ t: 'note', id: u.id, text: 'Entravé' }); } },
+    weaken: (u, n) => { if (C.units.includes(u)) { u.weak += n; ev.push({ t: 'note', id: u.id, text: `−${n} dégâts` }); } },
+    stun(u) { if (!C.units.includes(u)) return; if (FOES[u.type].boss) return k.weaken(u, 3); u.stun = true; ev.push({ t: 'note', id: u.id, text: 'Étourdi' }); },
+    draw: (u, n) => { if (!u.down) drawCards(S, u, n); },
+    pa: (u, n) => { u.pa += n; },
+    toll: (n) => toll(S, ev, n),
+    ember: (n) => gain(S, ev, n),
+    shadow: (n) => darken(S, ev, n),
+    walk(u, c, ghost) { const p = paths(C, u.c, 6, { through: ghost ? () => true : (o) => o.side === 'hero' }).get(c); if (p) place(S, ev, u, p); },
+    move(u, c) { const p = paths(C, u.c, 4).get(c); if (p) place(S, ev, u, p, true); },
+    /** Repousse en ligne. Renvoie vrai si l'unité a heurté un obstacle. */
+    push(u, from, n) {
+      const dx = Math.sign((u.c % C.w) - (from % C.w)), dy = dx ? 0 : Math.sign(Math.floor(u.c / C.w) - Math.floor(from / C.w)), path = [];
+      let c = u.c, wall = false;
+      if (FOES[u.type]?.boss) n = Math.min(n, 1);
+      for (let i = 0; i < n; i++) {
+        const x = (c % C.w) + dx, y = Math.floor(c / C.w) + dy, t = y * C.w + x;
+        if (x < 0 || y < 0 || x >= C.w || y >= C.h || C.walls.includes(t) || unitAt(C, t)) { wall = true; break; }
+        path.push(c = t);
+      }
+      place(S, ev, u, path, true);
+      return wall;
+    },
+    pull(u, to, n) {
+      let best = null;
+      for (const [c, p] of paths(C, u.c, n)) if (!best || dist(C, c, to) < dist(C, best.at(-1) ?? u.c, to)) best = p;
+      place(S, ev, u, best ?? [], true);
+    },
+    rush(u, f, n) { const p = [...paths(C, u.c, n, { through: (o) => o.side === 'hero' })].filter(([c]) => dist(C, c, f.c) === 1).sort((a, b) => a[1].length - b[1].length)[0]; if (p) place(S, ev, u, p[1]); },
+    candle(c, r) { if (C.candles.length >= 3) C.candles.shift(); C.candles.push({ c, r }); ev.push({ t: 'candle', c }); },
+    snuff(c, r) { const i = C.candles.map((x, j) => [dist(C, x.c, c), j]).filter(([d]) => d <= r).sort((a, b) => a[0] - b[0])[0]; if (!i) return false; C.candles.splice(i[1], 1); return true; },
+    blast(c, n) { C.candles = C.candles.filter((x) => x.c !== c); ev.push({ t: 'blast', c }); for (const u of C.units.filter((o) => !o.out && !o.down && dist(C, o.c, c) <= 1)) (u.side === 'foe' ? k.attack(u, n) : hurt(S, ev, u, n)); },
+  };
+  return k;
+}
+export const glasMax = (S) => 2 + 2 * S.heroes.length;
+function toll(S, ev, n) {
+  const C = S.combat;
+  if (!heroesOf(C).some((u) => u.cls === 'maelle') || C.bell) return;
+  C.glas += n;
+  if (C.glas >= glasMax(S)) { C.glas = 0; C.bell = true; ev.push({ t: 'bell' }); }
+}
+
+// --- Visées valides ----------------------------------------------------------------------------
+/** Cibles possibles d'une carte : ids d'unités, ou cases. null si la carte ne vise rien. */
+export function targets(S, me, ref) {
+  const C = S.combat, { to } = card(ref);
+  switch (to.kind) {
+    case 'foe': return foesOf(C).filter((f) => {
+      const d = dist(C, f.c, me.c);
+      if (d <= 1) return true;
+      if (d > to.range) return false;
+      if (to.dark) return lit(S, f.c) && [...paths(C, me.c, to.range, { through: (o) => o.side === 'hero' }).keys()].some((c) => dist(C, c, f.c) === 1);
+      return lit(S, f.c) && sees(C, me.c, f.c);
+    }).map((f) => f.id);
+    case 'ally': return standing(C).filter((u) => (u !== me || to.self) && dist(C, u.c, me.c) <= to.range).map((u) => u.id);
+    case 'cell': {
+      if (to.walk) return me.root || me.down ? [] : [...paths(C, me.c, to.range, { through: to.ghost ? () => true : (o) => o.side === 'hero' }).keys()];
+      return Array.from({ length: C.w * C.h }, (_, c) => c).filter((c) => dist(C, c, me.c) <= to.range && !C.walls.includes(c) && !C.candles.some((k) => k.c === c));
+    }
+    case 'candle': return C.candles.map((k) => k.c);
+    default: return null;
+  }
+}
+/** Second choix des cartes qui déplacent leur cible. */
+export const destinations = (S, ref, u) => [...paths(S.combat, u.c, FOES[u.type]?.boss ? 1 : card(ref).to.steps).keys()];
+export const steps = (S, me) => (me.root || me.down ? [] : [...paths(S.combat, me.c, 2, { through: (o) => o.side === 'hero' }).keys()].filter((c) => c !== me.c));
+export function relayOn(S, me) {
+  const C = S.combat;
+  return C.tocsin || (C.last !== null && C.last !== me.id) || (relic(S, me, 'diapason') && me.relayed === 0);
+}
+export const freeBoosts = (S, me) => (relic(S, me, 'meche') ? (fullOf(S, me, 'meche') ? 2 : 1) : 0) - me.boosts;
+export function canPlay(S, me, ref, boost = false) {
+  const k = card(ref);
+  if (k.dead) return 'Cette carte ne se joue pas.';
+  if (me.down ? me.acted > 0 : k.cost > me.pa) return me.down ? 'À terre, tu ne joues qu’une carte par manche.' : 'Pas assez de points d’action.';
+  const why = k.need?.({ C: S.combat }, me);
+  if (why) return why;
+  if (boost) {
+    if (!k.boost) return 'Cette carte ne s’embrase pas.';
+    if (me.cls === 'isaure') return 'Isaure n’embrase jamais.';
+    if (me.down) return 'À terre, on n’embrase pas.';
+    if (nightly(S, me)) return 'Il faut être dans la lumière pour embraser.';
+    if (S.light < 1 && freeBoosts(S, me) <= 0) return 'La lanterne est vide.';
+  }
+  return null;
+}
+
+// --- Actions des héros ------------------------------------------------------------------------------
+export function act(S, ev, me, a) {
+  const C = S.combat;
+  if (me.out) fail('Ce héros n’est plus dans la salle.');
+  if (me.ready && a.t !== 'ready') fail('Tu as déjà fini ta manche.');
+  switch (a.t) {
+    case 'card': play(S, ev, me, a); break;
+    case 'step': {
+      if (me.down) fail('À terre, on ne se déplace pas.');
+      if (me.root) fail('Entravé : impossible de bouger.');
+      if (!(a.i in me.hand)) fail('Carte absente.');
+      const p = paths(C, me.c, 2, { through: (o) => o.side === 'hero' }).get(a.cell);
+      if (!p?.length) fail('Case hors d’atteinte.');
+      discard(me, a.i);
+      place(S, ev, me, p);
+      break;
+    }
+    case 'pass': {
+      const to = unit(C, a.to);
+      if (C.lantern.on !== me.id) fail('Tu ne portes pas la lanterne.');
+      if (C.passed === C.round) fail('La lanterne a déjà changé de mains cette manche.');
+      if (!to || to.side !== 'hero' || to.down || to.out || dist(C, to.c, me.c) !== 1) fail('Il faut un allié debout juste à côté.');
+      C.lantern = { on: to.id }; C.passed = C.round;
+      ev.push({ t: 'lantern', id: to.id });
+      break;
+    }
+    case 'grab':
+      if (C.lantern.on || me.down || dist(C, C.lantern.at, me.c) > 1) fail('La lanterne n’est pas à portée.');
+      pay(me, 1); C.lantern = { on: me.id }; ev.push({ t: 'lantern', id: me.id });
+      break;
+    case 'lift': {
+      const u = unit(C, a.to);
+      if (!u?.down || u.out || me.down || dist(C, u.c, me.c) > 1) fail('Personne à relever ici.');
+      pay(me, S.light > 0 ? 1 : 2);
+      spend(S, ev, 1);
+      u.down = false; u.hp = Math.min(8, u.max);
+      ev.push({ t: 'lift', id: u.id, hp: u.hp });
+      break;
+    }
+    case 'bell': {
+      const f = unit(C, a.foe);
+      if (me.cls !== 'maelle' || me.down || !C.bell) fail('La cloche n’est pas prête.');
+      if (f?.side !== 'foe') fail('Choisis un ennemi.');
+      C.bell = false; tools(S, ev, me).stun(f);
+      break;
+    }
+    case 'exit': {
+      if (me.down || !C.exit.includes(me.c)) fail('Il faut être debout, devant la porte.');
+      if (C.kind === 'boss') fail('La porte est fermée à clé.');
+      if (C.kind !== 'ascent' && heroesOf(C).some((u) => u.down)) fail('On n’abandonne personne ici.');
+      me.out = true;
+      const heir = standing(C).sort((x, y) => dist(C, x.c, me.c) - dist(C, y.c, me.c))[0];
+      if (C.lantern.on === me.id && heir) C.lantern = { on: heir.id };
+      ev.push({ t: 'leave', id: me.id });
+      break;
+    }
+    case 'ready': me.ready = a.v !== false; me.keep = Number.isInteger(a.keep) && a.keep in me.hand ? a.keep : null; break;
+    default: fail('Action inconnue.');
+  }
+  reveal(S);
+  settle(S, ev);
+  if (!C.over && heroesOf(C).every((u) => u.ready)) foesTurn(S, ev);
+}
+function pay(me, n) { if (me.pa < n) fail('Pas assez de points d’action.'); me.pa -= n; }
+function discard(me, i) { const [r] = me.hand.splice(i, 1); me.disc.push(r); return r; }
+
+function play(S, ev, me, a) {
+  const C = S.combat, ref = me.hand[a.i];
+  if (ref === undefined) fail('Carte absente.');
+  const K = card(ref), why = canPlay(S, me, ref, a.boost);
+  if (why) fail(why);
+  const x = { me, b: !!a.boost, v: values(ref), night: nightly(S, me), relay: relayOn(S, me) };
+  const list = targets(S, me, ref);
+  if (list) {
+    if (!list.includes(a.to)) fail('Cible hors d’atteinte.');
+    if (['foe', 'ally'].includes(K.to.kind)) x[K.to.kind] = unit(C, a.to); else x.cell = a.to;
+    if (K.to.then) { if (!destinations(S, ref, unit(C, a.to)).includes(a.cell)) fail('Case hors d’atteinte.'); x.cell = a.cell; }
+  }
+  if (!me.down) me.pa -= K.cost;
+  me.hand.splice(a.i, 1);
+  (K.once ? me.used : me.disc).push(ref);
+  if (x.b) { if (freeBoosts(S, me) <= 0) spend(S, ev, 1); me.boosts++; }
+  ev.push({ t: 'play', id: me.id, card: ref, boost: x.b, relay: x.relay && !!K.relay, to: a.to ?? null });
+  if (x.relay && K.relay && !C.tocsin && (C.last === null || C.last === me.id)) me.relayed++;
+  me.acted++;
+  K.run(tools(S, ev, me), x);
+  C.last = me.id;
+  S.stats.cards++;
+  if (me.cls !== 'maelle') toll(S, ev, 1);
+}
+
+// --- Ennemis ---------------------------------------------------------------------------------------------
+function target(S, u) {
+  const C = S.combat, F = FOES[u.type], ranged = F.range > 1;
+  let pool = standing(C).filter((h) => !h.veil && !(ranged && h.cls === 'isaure' && nightly(S, h)));
+  if (C.black) pool = pool.filter((h) => dist(C, h.c, u.c) <= 1);
+  if (!pool.length) return null;
+  const near = (l) => l.slice().sort((a, b) => dist(C, a.c, u.c) - dist(C, b.c, u.c) || a.hp - b.hp || a.h - b.h)[0];
+  const lured = pool.find((h) => h.id === u.lure);
+  let t = lured ?? null;
+  if (!t && F.aim === 'last') t = pool.find((h) => h.id === C.last) ?? null;
+  if (!t && F.aim === 'lantern') t = pool.find((h) => h.id === C.lantern.on) ?? null;
+  if (!t && F.aim === 'farlit') {
+    const l = pool.filter((h) => lit(S, h.c) && dist(C, h.c, u.c) <= F.range + F.mv);
+    t = l.sort((a, b) => dist(C, b.c, u.c) - dist(C, a.c, u.c) || a.h - b.h)[0] ?? null;
+  }
+  t ??= near(pool);
+  const w = C.wall && pool.find((h) => h.id === C.wall); // Rempart : le garde du corps s'interpose
+  return w && t !== w && dist(C, w.c, t.c) <= 1 ? w : t;
+}
+/** Ce qu'un ennemi ferait maintenant. Sans hasard : sert aussi à prévenir les joueurs. */
+export function plan(S, u) {
+  const C = S.combat, F = FOES[u.type], { act, dmg } = u.intent ?? { act: 'none' };
+  if (u.stun || act === 'none') return { path: [], hit: null, dmg: 0 };
+  const n = Math.max(0, dmg - u.weak + (u.trait === 'enrage' && u.hp <= u.max / 2 ? 2 : 0));
+  if (act === 'slam') return { path: [], hit: null, dmg: n };
+  const reach = u.root ? new Map([[u.c, []]]) : paths(C, u.c, F.mv, { climbs: F.climbs, through: (o) => o.side === 'foe' });
+  const toward = (score) => { let best = [], s = score(u.c); for (const [c, p] of reach) { const k = score(c) + p.length * 0.01; if (k < s) { s = k; best = p; } } return best; };
+  if (act === 'run') { const goal = C.exit[0] ?? 0, far = walkMap(C, goal); return { path: toward((c) => far[c]), hit: null, dmg: 0 }; }
+  if (act === 'flee') return { path: toward((c) => (lit(S, c) ? 50 : 0) - Math.min(...standing(C).map((h) => dist(C, h.c, c)), 9)), hit: null, dmg: 0 };
+  const t = target(S, u);
+  if (!t) return { path: [], hit: null, dmg: n };
+  const ok = (c) => dist(C, c, t.c) <= F.range && (F.range === 1 || sees(C, c, t.c));
+  const spots = [...reach].filter(([c]) => ok(c)).sort((a, b) => a[1].length - b[1].length);
+  if (spots.length) return { path: spots[0][1], hit: t.id, dmg: n };
+  const far = walkMap(C, t.c, F.climbs);
+  return { path: toward((c) => far[c]), hit: null, dmg: n, aim: t.id };
+}
+function walkMap(C, from, climbs) {
+  const d = Array(C.w * C.h).fill(99); d[from] = 0;
+  for (let q = [from]; q.length;) { const c = q.shift(); for (const n of neighbours(C, c)) if (d[n] === 99 && (climbs || !C.walls.includes(n))) { d[n] = d[c] + 1; q.push(n); } }
+  return d;
+}
+
+export function foesTurn(S, ev) {
+  const C = S.combat;
+  ev.push({ t: 'foes' });
+  const order = foesOf(C).sort((a, b) => a.late - b.late);
+  for (const u of order) {
+    if (!C.units.includes(u) || C.over) continue;
+    if (u.stun) { ev.push({ t: 'note', id: u.id, text: 'Étourdi' }); continue; }
+    const p = plan(S, u);
+    if (u.intent.act === 'slam') {
+      ev.push({ t: 'slam', id: u.id, cells: C.slam });
+      for (const h of standing(C)) if (C.slam.includes(h.c)) hurt(S, ev, h, p.dmg, u);
+    } else {
+      place(S, ev, u, p.path);
+      const h = p.hit && unit(C, p.hit);
+      if (h) {
+        ev.push({ t: 'strike', id: u.id, to: h.id, act: u.intent.act });
+        const before = h.hp;
+        hurt(S, ev, h, p.dmg, u);
+        if (u.intent.act === 'snuff') { if (spend(S, ev, 1)) { ev.push({ t: 'note', id: h.id, text: 'Braise volée' }); u.fed = true; } }
+        if (u.trait === 'avide' && h.hp < before) darken(S, ev, 1);
+      }
+      if ((u.intent.act === 'run' && C.exit.includes(u.c)) || (u.intent.act === 'flee' && !lit(S, u.c))) { C.units.splice(C.units.indexOf(u), 1); ev.push({ t: 'gone', id: u.id }); }
+    }
+    settle(S, ev);
+  }
+  if (C.over) return;
+  // Portes de la Concierge.
+  for (const d of C.doors.filter((k) => k.state === 'marked')) {
+    const u = unitAt(C, d.c);
+    d.state = 'open';
+    if (u?.side === 'hero') { d.state = 'shut'; ev.push({ t: 'note', id: u.id, text: 'Porte bloquée' }); }
+    else if (!u && foesOf(C).length < Math.min(MAX_FOES, 2 + S.heroes.length)) ev.push({ t: 'spawn', id: addFoe(S, { type: 'rampant' }, d.c).id });
+  }
+  for (const u of [...C.units]) {
+    if (u.out || u.down) continue;
+    if (u.fire > 0) { hurt(S, ev, u, u.fire); u.fire--; }
+    u.root = false;
+  }
+  if (C.round >= C.limit) for (const u of standing(C)) { ev.push({ t: 'dark', id: u.id }); hurt(S, ev, u, 3 * (C.round - C.limit + 1)); }
+  for (const u of heroesOf(C)) {
+    const keep = u.keep !== null ? u.hand.splice(u.keep, 1) : [];
+    u.disc.push(...u.hand); u.hand = keep;
+  }
+  settle(S, ev);
+  if (!C.over) startRound(S, ev);
+}
+
+/** Le combat est-il fini ? */
+function settle(S, ev) {
+  const C = S.combat;
+  if (C.over) return;
+  const all = C.units.filter((u) => u.side === 'hero'), left = all.filter((u) => u.out && !S.heroes[u.h].dead), up = standing(C);
+  if (!up.length) {
+    if (!left.length) C.over = 'lost';
+    else { C.over = 'fled'; if (C.kind === 'ascent') for (const u of heroesOf(C)) { S.heroes[u.h].dead = true; ev.push({ t: 'death', id: u.id }); } }
+  } else if (C.kind !== 'ascent' && (C.kind === 'boss' ? !foesOf(C).some((u) => FOES[u.type].boss) : !foesOf(C).length)) C.over = 'won';
+  if (C.over) ev.push({ t: 'over', how: C.over });
+}

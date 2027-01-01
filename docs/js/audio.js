@@ -1,0 +1,198 @@
+// Son : de vrais impacts (pierre, lame, bois, métal) superposés à des basses et à des cordes
+// synthétisées, le tout dans la réverbération d'une grande salle. La nappe s'amincit avec la lanterne.
+const BANK = { card: 3, cloth: 2, slash: 4, coins: 2, door: 2, creak: 1, pot: 1, tap: 2, punch: 5, stone: 5, plate: 3, wood: 3, glass: 3, bell: 2 };
+const files = new Map(), clips = new Map();
+let ctx, master, dry, hall;
+export const levels = { fx: 0.8, music: 0.55 };
+try {
+  Object.assign(levels, JSON.parse(localStorage.getItem('vp-levels')));
+} catch { /* stockage indisponible */ }
+
+async function load(file) {
+  const r = await fetch(new URL(`../audio/${file}.mp3`, import.meta.url));
+  if (!r.ok) throw new Error(`${file} : ${r.status}`);
+  return r.arrayBuffer();
+}
+for (const [name, n] of Object.entries(BANK)) for (let i = 0; i < n; i++) {
+  files.set(name + i, load(`${name}${i}`).catch(() => load(`${name}${i}`)).catch(() => null)); // un second essai si le réseau flanche
+}
+
+/** Construit la table de mixage. Accepte un OfflineAudioContext, pour les tests. */
+export async function setup(context) {
+  ctx = context;
+  const glue = ctx.createDynamicsCompressor(), clip = ctx.createWaveShaper();
+  master = ctx.createGain();
+  master.gain.value = levels.fx;
+  glue.threshold.value = -16; glue.ratio.value = 4; glue.attack.value = 0.004; glue.release.value = 0.18;
+  clip.curve = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh((i / 512 - 1) * 1.3) * 0.92);
+  master.connect(glue).connect(clip).connect(ctx.destination);
+  dry = ctx.createGain(); dry.connect(master);
+  // Réponse d'une salle de pierre : bruit décroissant, de plus en plus sourd.
+  const len = Math.floor(ctx.sampleRate * 2.4), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+  for (let c = 0; c < 2; c++) {
+    const d = ir.getChannelData(c);
+    let lp = 0;
+    for (let i = 0; i < len; i++) { const t = i / len; lp += (Math.random() * 2 - 1 - lp) * (0.65 * (1 - t) ** 2 + 0.05); d[i] = lp * (1 - t) ** 3.2; }
+  }
+  const room = ctx.createConvolver(), pre = ctx.createDelay(0.1), level = ctx.createGain();
+  room.buffer = ir; pre.delayTime.value = 0.018; level.gain.value = 0.75;
+  hall = ctx.createGain(); hall.connect(pre).connect(room).connect(level).connect(master);
+  await Promise.all([...files].map(async ([k, p]) => {
+    const raw = await p;
+    if (!raw) return;
+    try {
+      const buf = await ctx.decodeAudioData(raw.slice(0)), d = buf.getChannelData(0);
+      let peak = 0, start = 0;
+      for (const v of d) peak = Math.max(peak, Math.abs(v));
+      while (start < d.length && Math.abs(d[start]) < peak * 0.03) start++; // saute le silence d'encodage
+      clips.set(k, { buf, start: Math.max(0, start / ctx.sampleRate - 0.002), gain: 0.9 / (peak || 1) });
+    } catch { /* extrait illisible : on s'en passe */ }
+  }));
+}
+
+function out(node, vol, wet, pan = 0) {
+  const g = ctx.createGain(), p = ctx.createStereoPanner(), w = ctx.createGain();
+  g.gain.value = vol; p.pan.value = pan; w.gain.value = wet;
+  node.connect(g).connect(p);
+  p.connect(dry); p.connect(w).connect(hall);
+}
+const last = {};
+/** Joue un extrait au hasard dans sa famille, jamais deux fois le même de suite. */
+function hit(name, { vol = 0.6, rate = 1, at = 0, wet = 0.25, pan = 0, low = 0 } = {}) {
+  const n = BANK[name];
+  let i = Math.floor(Math.random() * n);
+  if (n > 1 && i === last[name]) i = (i + 1) % n;
+  last[name] = i;
+  const c = clips.get(name + i);
+  if (!c) return;
+  const s = ctx.createBufferSource();
+  s.buffer = c.buf;
+  s.playbackRate.value = rate * (0.96 + Math.random() * 0.08);
+  let node = s;
+  if (low) { node = ctx.createBiquadFilter(); node.type = 'lowpass'; node.frequency.value = low; s.connect(node); }
+  out(node, vol * c.gain, wet, pan);
+  s.start(ctx.currentTime + at, c.start);
+}
+/** Basse de choc : une note qui plonge. */
+function sub(vol, { from = 130, to = 36, dur = 0.5, at = 0 } = {}) {
+  const t = ctx.currentTime + at, o = ctx.createOscillator(), g = ctx.createGain();
+  o.frequency.setValueAtTime(from, t); o.frequency.exponentialRampToValueAtTime(to, t + dur * 0.35);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); out(g, vol, 0.08);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+/** Souffle d'air filtré : montée avant un grand coup, ou sifflement. */
+function air(vol, { from = 300, to = 3000, dur = 0.4, at = 0, swell = true, q = 1.4 } = {}) {
+  const t = ctx.currentTime + at, n = Math.ceil(ctx.sampleRate * dur), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < n; i++) { const x = i / n; d[i] = (Math.random() * 2 - 1) * (swell ? x ** 2.4 * Math.min(1, (1 - x) * 30) : Math.sin(Math.PI * x) ** 2); }
+  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter();
+  s.buffer = b; f.type = 'bandpass'; f.Q.value = q;
+  f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur);
+  s.connect(f); out(f, vol, 0.3); s.start(t);
+}
+/** Corde pincée (Karplus-Strong) : cordes graves et lointaines. */
+const strings = new Map();
+function lute(freq, { vol = 0.4, at = 0, pan = 0, wet = 0.5, steel = false } = {}) {
+  const key = freq + (steel ? 's' : ''), soft = steel ? 0.12 : 0.5; // une corde d'acier perd moins ses aigus
+  let b = strings.get(key);
+  if (!b || b.sampleRate !== ctx.sampleRate) {
+    const sr = ctx.sampleRate, len = Math.floor(sr * 1.9), N = Math.round(sr / freq - soft); // compense le retard du filtre
+    b = ctx.createBuffer(1, len, sr);
+    const d = b.getChannelData(0);
+    let prev = 0, mean = 0;
+    for (let i = 0; i < N; i++) { prev += (Math.random() * 2 - 1 - prev) * (steel ? 0.95 : 0.55); d[i] = prev; mean += prev / N; }
+    for (let i = 0; i < N; i++) d[i] -= mean; // un décalage constant, inaudible, fausserait le volume
+    for (let i = N; i < len; i++) d[i] = 0.997 * (d[i - N] * (1 - soft) + d[i - N - (i > N ? 1 : 0)] * soft);
+    for (let i = 0; i < 2000; i++) d[len - 1 - i] *= i / 2000;
+    // Chaque corde part d'un bruit aléatoire : on égalise son niveau.
+    let power = 0;
+    const head = Math.floor(sr * 0.3);
+    for (let i = 0; i < head; i++) power += d[i] * d[i];
+    const level = 0.13 / Math.sqrt(power / head || 1);
+    for (let i = 0; i < len; i++) d[i] *= level;
+    strings.set(key, b);
+  }
+  const s = ctx.createBufferSource();
+  s.buffer = b; out(s, vol, wet, pan); s.start(ctx.currentTime + at);
+}
+/** Son frappé : des partiels [rapport, niveau, durée] qui s'éteignent chacun à leur rythme. */
+function struck(freq, partials, { vol = 0.3, wet = 0.5, at = 0 } = {}) {
+  const t = ctx.currentTime + at, mix = ctx.createGain();
+  for (const [ratio, level, dur] of partials) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = freq * ratio;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(level, t + 0.003); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(mix);
+    o.start(t); o.stop(t + dur + 0.02);
+  }
+  out(mix, vol, wet);
+}
+
+const N = { D2: 73.4, A2: 110, D3: 146.8, F3: 174.6, A3: 220, Bb3: 233.1, D4: 293.7, E4: 329.6, F4: 349.2, A4: 440, D5: 587.3 };
+const strum = (notes, step, o = {}) => notes.forEach((n, i) => lute(N[n], { ...o, at: (o.at ?? 0) + i * step }));
+const SOUNDS = {
+  tap: () => hit('tap', { vol: 0.5, rate: 1.4, wet: 0.05 }),
+  card: () => { hit('card', { vol: 0.6, wet: 0.12 }); hit('tap', { vol: 0.3, at: 0.06, wet: 0.1 }); },
+  boost: () => { air(0.5, { from: 300, to: 2600, dur: 0.35 }); struck(587, [[1, 1, 0.9], [2.4, 0.4, 0.4]], { vol: 0.12, wet: 0.8, at: 0.1 }); },
+  step: () => { hit('tap', { vol: 0.35, rate: 0.7, wet: 0.2 }); hit('cloth', { vol: 0.15 }); },
+  hit: ({ n = 3 } = {}) => { const v = Math.min(0.9, 0.35 + n * 0.06); hit('slash', { vol: v * 0.6 }); hit('punch', { vol: v, wet: 0.15 }); if (n > 5) { hit('stone', { vol: v * 0.6, rate: 0.8 }); sub(v * 0.5); } },
+  block: () => hit('plate', { vol: 0.45, rate: 1.2, wet: 0.4 }),
+  plate: () => { hit('pot', { vol: 0.5, rate: 1.3 }); hit('glass', { vol: 0.5, wet: 0.4 }); },
+  guard: () => hit('plate', { vol: 0.28, rate: 0.9, wet: 0.35 }),
+  heal: () => strum(['D4', 'F4', 'A4'], 0.07, { vol: 0.22 }),
+  die: () => { hit('creak', { vol: 0.35, rate: 0.8 }); for (let i = 0; i < 4; i++) hit('stone', { vol: 0.32 - i * 0.05, rate: 0.8 + Math.random() * 0.5, at: i * 0.07, wet: 0.4 }); },
+  fall: () => { hit('cloth', { vol: 0.6 }); hit('stone', { vol: 0.6, rate: 0.6, at: 0.12 }); sub(0.6, { from: 80, to: 28, dur: 0.9, at: 0.1 }); strum(['F3', 'D3', 'A2'], 0.2, { vol: 0.3, at: 0.15 }); },
+  // Une braise qui part : souffle descendant, et la pièce qui tombe de l'autre côté.
+  spend: () => { air(0.3, { from: 1800, to: 240, dur: 0.4, swell: false }); hit('coins', { vol: 0.14, rate: 0.6, at: 0.3, wet: 0.9 }); },
+  ember: () => { air(0.35, { from: 260, to: 2200, dur: 0.4 }); strum(['A3', 'D4', 'A4'], 0.08, { vol: 0.24 }); },
+  scheme: () => { sub(0.6, { from: 52, to: 31, dur: 1.6 }); hit('creak', { vol: 0.5, rate: 0.5, wet: 0.8 }); hit('door', { vol: 0.4, rate: 0.5, at: 0.5, wet: 0.8 }); },
+  door: () => { hit('door', { vol: 0.6, rate: 0.8, wet: 0.5 }); hit('creak', { vol: 0.35, at: 0.05 }); },
+  bell: () => { hit('bell', { vol: 0.6, rate: 0.6, wet: 0.9 }); sub(0.3, { from: 74, to: 72, dur: 1.4 }); },
+  foes: () => { sub(0.22, { from: 64, to: 46, dur: 0.5 }); hit('wood', { vol: 0.2, rate: 0.6, wet: 0.5 }); },
+  round: () => strum(['D3', 'A3'], 0.1, { vol: 0.2 }),
+  slam: () => { hit('plate', { vol: 0.7, rate: 0.5, wet: 0.5 }); hit('stone', { vol: 0.8, rate: 0.6 }); sub(0.9, { dur: 0.8 }); hit('coins', { vol: 0.5, rate: 0.7, at: 0.04 }); },
+  blast: () => { air(0.5, { from: 2200, to: 200, dur: 0.4, swell: false }); hit('glass', { vol: 0.6 }); sub(0.7, { dur: 0.5 }); },
+  dice: () => { for (let i = 0; i < 6; i++) hit('wood', { vol: 0.35 - i * 0.03, rate: 1.5 + Math.random() * 0.5, at: i * 0.12 + Math.random() * 0.05, wet: 0.1 }); },
+  loot: () => { hit('coins', { vol: 0.45 }); strum(['D4', 'A4', 'D5'], 0.09, { vol: 0.28 }); },
+  won: () => { strum(['D3', 'A3', 'D4', 'F4', 'A4', 'D5'], 0.11, { vol: 0.36, wet: 0.8 }); hit('bell', { vol: 0.35, rate: 0.8, at: 0.6, wet: 0.9 }); },
+  lost: () => { strum(['A3', 'F3', 'E4', 'D3', 'A2', 'D2'], 0.28, { vol: 0.38, wet: 0.9 }); hit('bell', { vol: 0.5, rate: 0.35, at: 1.4, wet: 1 }); },
+  alert: () => strum(['D4', 'A4'], 0.11, { vol: 0.3 }),
+};
+
+/** Ouvre la sortie audio à la demande. Renvoie null si le navigateur n'en a pas. */
+export function boot() {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!ctx && Ctx) setup(new Ctx({ latencyHint: 'interactive' })).then(() => ambience(warmth));
+  return ctx ?? null;
+}
+export function play(name, arg) {
+  if (!levels.fx || !navigator.userActivation?.hasBeenActive) return;
+  try { if (!boot()) return; if (ctx.state === 'suspended') ctx.resume(); SOUNDS[name]?.(arg); } catch (e) { console.warn('son', e); }
+}
+addEventListener('pointerdown', () => { try { boot(); } catch { /* pas de son */ } }, { once: true });
+
+// --- Nappe : un bourdon, et des voix qui s'éteignent une à une quand la lanterne baisse ---------
+let pad = null, warmth = 1;
+export function ambience(light) {
+  warmth = light;
+  if (!ctx || !master) return;
+  if (!pad) {
+    pad = { out: ctx.createGain(), voices: [] };
+    pad.out.gain.value = levels.music * 0.5; pad.out.connect(ctx.destination);
+    const wet = ctx.createGain(); wet.gain.value = 0.5; pad.out.connect(wet).connect(hall);
+    for (const [f, from, vol] of [[36.7, 0, 0.5], [73.4, 0, 0.22], [110, 0.15, 0.1], [146.8, 0.35, 0.07], [220, 0.55, 0.045], [174.6, 0.55, 0.045], [329.6, 0.75, 0.022], [440, 0.85, 0.014]]) {
+      const g = ctx.createGain(), lp = ctx.createBiquadFilter(); g.gain.value = 0; lp.frequency.value = f * 3.2;
+      for (const d of [-3.5, 3.5]) { const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = d; o.connect(lp); o.start(); }
+      const lfo = ctx.createOscillator(), depth = ctx.createGain(), swell = ctx.createGain(); lfo.frequency.value = 0.05 + Math.random() * 0.07; depth.gain.value = 0.35; swell.gain.value = 0.65; lfo.connect(depth).connect(swell.gain); lfo.start();
+      lp.connect(swell).connect(g).connect(pad.out);
+      pad.voices.push({ g, from, vol });
+    }
+  }
+  for (const v of pad.voices) v.g.gain.setTargetAtTime(light >= v.from ? v.vol : 0, ctx.currentTime, 1.6);
+}
+/** Règle un volume ('fx' ou 'music'), de 0 à 1, et le mémorise. */
+export function setVolume(kind, v) {
+  levels[kind] = v;
+  if (ctx) { if (kind === 'fx') master.gain.setTargetAtTime(v, ctx.currentTime, 0.02); else pad?.out.gain.setTargetAtTime(v * 0.5, ctx.currentTime, 0.1); }
+  try { localStorage.setItem('vp-levels', JSON.stringify(levels)); } catch { /* stockage indisponible */ }
+}

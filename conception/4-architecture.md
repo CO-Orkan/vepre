@@ -1,0 +1,75 @@
+# Vêpre : architecture
+
+Document 4 sur 4. Décrit le prototype tel qu'il est construit.
+
+## Vue d'ensemble
+
+```
+navigateur de l'hôte                                navigateur d'un invité
+┌──────────────────────────────┐                    ┌──────────────────┐
+│ main.js   écran              │                    │ main.js          │
+│   │ actions      ▲ vue       │                    │   │        ▲     │
+│ net.js ──────────┼───────────┼── WebRTC (PeerJS) ─┼─ net.js ───┘     │
+│   ▼              │           │  actions → ← vues  └──────────────────┘
+│ room.js   table, duels       │
+│   ▼              │           │
+│ expedition.js ── view.js     │  view.js retire tout ce que le siège
+│ combat.js, floor.js          │  n'a pas le droit de voir
+└──────────────────────────────┘
+```
+
+| Fichier (`docs/js/`) | Rôle |
+|---|---|
+| `cards.js`, `content.js` | Le contenu : cartes, héros, ennemis, Desseins, reliques, événements, plans de salles |
+| `combat.js` | Règles du combat, comportement des ennemis |
+| `floor.js` | Génération et parcours d'un étage |
+| `expedition.js` | Exploration, butin, événements, bivouac, Remontée. Entrée unique : `perform(état, siège, action)` |
+| `view.js` | La vue propre à chaque siège |
+| `bot.js` | L'automate : remplace un absent, et joue les simulations |
+| `room.js` | Sièges, choix des héros, pierre-feuille-ciseaux, reconnexion |
+| `net.js` | Hôte et invités, sauvegarde |
+| `ink.js`, `sculpt.js`, `scene.js` | Rendu carte à gratter, figurines, animation |
+| `main.js`, `icons.js`, `rules.js`, `audio.js` | Interface et son |
+
+## Les règles à respecter
+
+1. **Le moteur ne connaît ni l'écran ni le réseau.** Il tourne aussi dans Node, pour les tests.
+2. **`perform` ne modifie jamais l'état reçu.** Il renvoie `{ state, events }`, ou refuse avec un message lisible par le joueur. Une action refusée ne laisse aucune trace.
+3. **Tout le hasard passe par `S.rng`.** Même graine et mêmes actions donnent la même partie.
+4. **L'état est du JSON simple.** Il se sauvegarde et s'envoie tel quel.
+5. **Rien de caché ne quitte l'hôte** : mains, ordre de pioche, salles inconnues, identité et intentions des ennemis non éclairés, votes secrets. Un test le vérifie.
+6. **Les événements servent à animer, l'état fait foi.** Un client qui manque une animation reste juste.
+
+## Ajouter du contenu
+
+- **Une carte :** une entrée dans `CARDS`. Son effet s'écrit avec les outils du moteur (`k.attack`, `k.guard`, `k.push`…).
+- **Un ennemi :** une entrée dans `FOES`, avec sa règle de ciblage, et une figurine dans `sculpt.js`.
+- **Une salle :** un plan en texte dans `PLANS`.
+
+Ensuite : `npm test`, puis `npm run sim` pour vérifier l'équilibre.
+
+## Mesures du prototype
+
+Deux profils d'automate encadrent un groupe humain : l'un calcule parfaitement la réponse des ennemis, l'autre ne l'anticipe pas. 120 expéditions par ligne.
+
+| Héros | Victoires, distrait | Victoires, parfait | Manches par combat |
+|---|---|---|---|
+| 2 | 58 % | 88 % | 2,8 à 4,3 |
+| 3 | 67 % | 89 % | 3,1 à 5,0 |
+| 4 | 63 % | 97 % | 3,4 à 5,3 |
+
+Avec 120 parties, un écart de moins de 9 points environ n'est pas significatif. À surveiller : à deux, les équipes avec Maëlle gagnent moins (48 % en distrait, contre 55 à 68 % pour les autres héros).
+
+## Écarts avec le document de conception
+
+| Sujet | Dans le prototype | Raison |
+|---|---|---|
+| Combats interminables | +1 ombre par manche dès la 7e, puis l'obscurité blesse | Les simulations trouvaient des positions où attendre était sans risque |
+| Mouchette | Disparaît avec la braise volée ; la tuer avant la rend | Donne une vraie urgence |
+| Phase 2 de la Concierge | Un ennemi poussé dans n'importe quelle porte disparaît | Plus lisible |
+| Portes de la Concierge à deux héros | Une manche sur deux | Trop dur sinon |
+| Dégâts et vie des ennemis | Plus de dégâts, moins de vie | Combats plus courts et plus tendus |
+| Rescapé | Un héros libre au hasard, ou un inconnu de la même classe à quatre | Seulement quatre héros pour l'instant |
+| Joueur lent | Pas de sablier | À décider après de vraies parties |
+| Héros à terre à la Remontée | On le relève, on ne le porte pas | Une règle de moins |
+| Passages secrets, marchand, version alternative des decks | Absents | Jalon 5 |

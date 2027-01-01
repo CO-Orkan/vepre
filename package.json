@@ -1,0 +1,22 @@
+{
+  "name": "vepre",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Vêpre, la dernière expédition : donjon coopératif de cartes et de lumière, 1 à 4 joueurs, dans le navigateur.",
+  "scripts": {
+    "start": "node tools/serve.js",
+    "test": "node --test test/*.test.js",
+    "sim": "node tools/sim.js",
+    "vendor": "node tools/vendor.js",
+    "stamp": "node tools/stamp.js"
+  },
+  "devDependencies": {
+    "@fontsource-variable/texturina": "^6.0.2",
+    "@fontsource/alegreya-sans": "^6.0.2",
+    "esbuild": "^0.28.2",
+    "peerjs": "^1.5.5",
+    "playwright-core": "^1.66.1",
+    "three": "^0.188.0"
+  }
+}

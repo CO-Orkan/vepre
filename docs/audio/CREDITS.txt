@@ -1,0 +1,3 @@
+Enregistrements : « Impact Sounds » et « RPG Audio » par Kenney (www.kenney.nl).
+Licence Creative Commons Zero (CC0) : http://creativecommons.org/publicdomain/zero/1.0/
+Convertis en mono MP3. Les cordes pincées, les basses et la réverbération sont synthétisées par audio.js.

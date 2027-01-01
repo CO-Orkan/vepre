@@ -1,0 +1,154 @@
+// Carte à gratter : plaque noire, la lumière de la lanterne y gratte le dessin.
+// Passe 1 : traits et géométrie. Passe 2 : contours et grain de la plaque.
+import * as THREE from '../vendor/three.js';
+THREE.ColorManagement.enabled = false;
+
+export const BONE = '#f1e7d0', EMBER = '#ff8b3d', DANGER = '#e0405a', VERDIGRIS = '#58b09c', BLACK = '#0b0a0d';
+
+const NOISE = /* glsl */`
+float hash(vec3 p){ p=fract(p*.3183099+.1); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
+float noise(vec3 x){ vec3 i=floor(x), f=fract(x); f=f*f*(3.-2.*f);
+  return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z); }
+`;
+/** Réglages partagés par toute la scène : lanterne, masque des cases éclairées, encre de l'étage. */
+export const shared = {
+  uLamp: { value: new THREE.Vector4(0, 1.2, 0, 1) }, uMask: { value: null }, uBoard: { value: new THREE.Vector2(7, 9) },
+  uHue: { value: new THREE.Color(VERDIGRIS) }, uBone: { value: new THREE.Color(BONE) }, uEmber: { value: new THREE.Color(EMBER) }, uTime: { value: 0 },
+};
+
+/** Chaque sommet porte aInk = (clarté propre, nature, finesse). Nature : 0 matière, 0.3 œil qui luit dans le noir, 1 flamme, 2 sol. */
+export function scratch() {
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
+    uniforms: { ...shared, uFade: { value: 0 }, uFlash: { value: 0 }, uShade: { value: 0 } },
+    vertexShader: /* glsl */`
+      in vec3 aInk; out vec3 vL, vN, vW, vInk; out float vZ;
+      void main(){ vL=position; vInk=aInk; vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=mat3(modelMatrix)*normal;
+        vec4 mv=viewMatrix*w; vZ=-mv.z; gl_Position=projectionMatrix*mv; }`,
+    fragmentShader: /* glsl */`
+      precision highp float;
+      layout(location=0) out vec4 oCol; layout(location=1) out vec4 oGeo;
+      in vec3 vL, vN, vW, vInk; in float vZ;
+      uniform vec4 uLamp; uniform sampler2D uMask; uniform vec2 uBoard; uniform vec3 uHue, uBone, uEmber; uniform float uTime, uFade, uFlash, uShade;
+      ${NOISE}
+      float hatch(float c, float d){
+        float w=fwidth(c)*1.3, f=abs(fract(c)-.5)*2., line=1.-smoothstep(d-w,d+w,f);
+        return mix(line,d,smoothstep(.6,1.4,w))*smoothstep(.03,.1,d);
+      }
+      void main(){
+        if(uFade>0. && noise(vL*9.)*.7+noise(vL*27.)*.3 < uFade) discard;
+        vec3 N=normalize(vN), V=normalize(cameraPosition-vW); if(dot(N,V)<0.) N=-N;
+        float floorK=step(1.5,vInk.y), flame=step(.5,vInk.y)*(1.-floorK);
+        // Le bord de la lumière suit exactement les cases, avec une lisière grattée à la main.
+        vec2 jit=(vec2(noise(vW*5.),noise(vW*5.+9.))-.5)*.34;
+        float mask=texture(uMask,(vW.xz+jit*floorK+uBoard*.5)/uBoard).r;
+        mask=smoothstep(.35,.65,mask)*(1.-uShade);
+        vec3 L=uLamp.xyz-vW; float D=length(L); L/=max(D,.01);
+        float lam=pow(clamp(dot(N,L)*.6+.4,0.,1.),2.1), att=1./(1.+D*D*.05);
+        float key=max(dot(N,normalize(vec3(-.5,.8,.45))),0.);
+        float rim=pow(1.-max(dot(N,V),0.),3.);
+        float b=mask*uLamp.w*(lam*att*.95+key*.2+rim*.12+vInk.x*.6);
+        float fr=vInk.z, wob=(noise(vL*3.2)-.5)*.75;
+        float ink;
+        if(floorK>.5){
+          // Au sol, les traits rayonnent en cercles depuis la lanterne.
+          float d2=length(vW.xz-uLamp.xz);
+          ink=hatch(d2*fr+wob*1.3, clamp(b*.42,0.,.36));
+        } else {
+          ink=hatch((vL.y+vL.z*.3+vL.x*.12)*fr+wob, clamp(b,0.,.92));
+          if(b>.55) ink=max(ink, hatch((vL.x*.8+vL.y*.55)*fr*.85+wob, (b-.55)*1.1));
+          ink=max(ink, smoothstep(1.05,1.3,b));
+        }
+        vec3 col=uBone*ink;
+        // Hors de la lumière : quelques traits rares, dans l'encre de l'étage.
+        float dim=(1.-mask)*(.1+.22*key);
+        float far=floorK>.5 ? hatch((vW.x+vW.z)*fr*.55+wob, dim*.35) : hatch((vL.y*.8+vL.x*.4)*fr*.7+wob, dim*1.1+rim*.3*(1.-mask));
+        col+=uHue*far*.62;
+        if(flame>.5) col=mix(uEmber,uBone,smoothstep(.55,1.,dot(N,V))*.35)*(.9+.1*sin(uTime*9.+vW.x*7.));
+        if(vInk.y>.2&&vInk.y<.4) col=uBone*.95;
+        col=mix(col,uBone,uFlash);
+        oCol=vec4(col, max(mask,flame)*(floorK>.5?.45:1.)); oGeo=vec4(N*.5+.5,vZ);
+      }`,
+  });
+}
+
+/** Marque au sol, dessinée dans la case : style 0 cadre, 1 cadre épais, 2 hachures de danger, 3 porte, 4 flèche de sortie. */
+export function marker(color, style) {
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { uCol: { value: new THREE.Color(color) }, uTime: shared.uTime, uStyle: { value: style } },
+    vertexShader: 'out vec2 vU; out float vZ; out vec3 vN; void main(){ vU=uv-.5; vN=mat3(modelMatrix)*normal; vec4 m=modelViewMatrix*vec4(position,1.); vZ=-m.z; gl_Position=projectionMatrix*m; }',
+    fragmentShader: /* glsl */`
+      precision highp float; layout(location=0) out vec4 oCol; layout(location=1) out vec4 oGeo;
+      in vec2 vU; in float vZ; in vec3 vN; uniform vec3 uCol; uniform float uTime, uStyle;
+      void main(){
+        vec2 a=abs(vU); float m=max(a.x,a.y), k=0.;
+        if(uStyle<.5) k=step(.36,m)*step(m,.43)*step(.14,min(a.x,a.y))+step(length(vU),.09);
+        else if(uStyle<1.5) k=step(.38,m)*step(m,.46)*step(.1+.05*sin(uTime*4.),min(a.x,a.y));
+        else if(uStyle<2.5) k=max(step(.43,m)*step(m,.47), step(m,.43)*step(.62,abs(fract((vU.x+vU.y)*4.+uTime*.35)-.5)*2.));
+        else if(uStyle<3.5) k=step(.3,m)*step(m,.47)*step(.3,abs(fract(atan(vU.y,vU.x)*2.5+uTime*.25)-.5)*2.);
+        else k=step(abs(vU.y*.9+a.x-.05+.06*sin(uTime*3.)),.06)*step(a.x,.3)+step(abs(vU.y*.9+a.x-.24+.06*sin(uTime*3.)),.05)*step(a.x,.3);
+        if(k<.5) discard;
+        oCol=vec4(uCol,1.); oGeo=vec4(normalize(vN)*.5+.5,vZ);
+      }`,
+  });
+}
+
+export class Plate {
+  constructor(renderer) {
+    this.renderer = renderer;
+    this.post = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false,
+      uniforms: { tCol: { value: null }, tGeo: { value: null }, uRes: { value: new THREE.Vector2() }, uPx: { value: 1 }, uHue: shared.uHue, uBone: shared.uBone, uBack: { value: new THREE.Color(BLACK) }, uHurt: { value: 0 }, uAlpha: { value: 1 } },
+      vertexShader: 'out vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
+      fragmentShader: /* glsl */`
+        precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D tCol, tGeo; uniform vec2 uRes; uniform float uPx, uHurt, uAlpha; uniform vec3 uHue, uBone, uBack;
+        ${NOISE}
+        void main(){
+          vec2 px=uPx/uRes, q=vUv*uRes/uPx;
+          vec2 uv=vUv+(vec2(noise(vec3(q*.07,1.)),noise(vec3(q*.07,9.)))-.5)*px*1.5;
+          float r=.8+.6*noise(vec3(q*.03,3.));
+          vec4 c=texture(tGeo,uv), a=texture(tGeo,uv+vec2(px.x*r,0.)), b=texture(tGeo,uv-vec2(px.x*r,0.)), d=texture(tGeo,uv+vec2(0.,px.y*r)), e=texture(tGeo,uv-vec2(0.,px.y*r));
+          float here=step(.001,max(c.a,max(max(a.a,b.a),max(d.a,e.a))));
+          float z=max(abs(a.a+b.a-2.*c.a),abs(d.a+e.a-2.*c.a))/max(c.a,.1), n=max(distance(a.rgb,b.rgb),distance(d.rgb,e.rgb));
+          float edge=max(smoothstep(.006,.014,z),smoothstep(.45,.8,n)*.8)*here;
+          vec4 k=texture(tCol,uv);
+          vec3 col=uBack+k.rgb;
+          col=mix(col, mix(uHue*.62,uBone,k.a), edge*mix(.75,.95,k.a));
+          // Éraflures et poussière de la plaque.
+          float dust=step(.985,hash(vec3(floor(q*.8),2.)))*.07, scr=smoothstep(.985,1.,noise(vec3(q.x*.9+q.y*.16,q.y*.012,4.)))*.05;
+          col+=uHue*(dust+scr)*here;
+          vec2 v=vUv-.5; col*=1.-dot(v,v)*.5;
+          col=mix(col,vec3(.88,.25,.35),uHurt*smoothstep(.25,.75,length(v)*1.3)*.55);
+          o=vec4(col, mix(max(here,0.),1.,uAlpha));
+        }`,
+    });
+    this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.post);
+    this.quad.frustumCulled = false;
+    this.flat = new THREE.Scene().add(this.quad);
+    this.cam = new THREE.Camera();
+    this.main = this.#target(4, 4);
+  }
+  #target(w, h) { return new THREE.WebGLRenderTarget(w, h, { count: 2, samples: 4, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }); }
+  print(scene, camera, { from = this.main, out = null, w, h, px }) {
+    if (from.width !== w || from.height !== h) from.setSize(w, h);
+    const r = this.renderer, u = this.post.uniforms;
+    r.setRenderTarget(from); r.setClearColor(0, 0); r.clear(); r.render(scene, camera);
+    u.tCol.value = from.textures[0]; u.tGeo.value = from.textures[1]; u.uRes.value.set(w, h); u.uPx.value = px;
+    r.setRenderTarget(out); r.render(this.flat, this.cam); r.setRenderTarget(null);
+  }
+  /** Tire une petite épreuve à fond transparent (portraits). */
+  proof(scene, camera, w, h, px) {
+    this.small ??= this.#target(w, h); this.sheet ??= new THREE.WebGLRenderTarget(w, h);
+    if (this.sheet.width !== w || this.sheet.height !== h) this.sheet.setSize(w, h);
+    const hurt = this.post.uniforms.uHurt.value; this.post.uniforms.uHurt.value = 0; this.post.uniforms.uAlpha.value = 0;
+    this.print(scene, camera, { from: this.small, out: this.sheet, w, h, px });
+    this.post.uniforms.uHurt.value = hurt; this.post.uniforms.uAlpha.value = 1;
+    const buf = new Uint8Array(w * h * 4);
+    this.renderer.readRenderTargetPixels(this.sheet, 0, 0, w, h, buf);
+    const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h }), img = new ImageData(w, h);
+    for (let y = 0; y < h; y++) img.data.set(buf.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4);
+    canvas.getContext('2d').putImageData(img, 0, 0);
+    return canvas.toDataURL();
+  }
+}

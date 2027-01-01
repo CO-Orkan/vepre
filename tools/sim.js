@@ -1,0 +1,40 @@
+// Simule des expéditions entières jouées par l'automate. Usage : node tools/sim.js [parties] [héros] [distrait]
+import { createExpedition, perform } from '../docs/js/expedition.js';
+import { botMove } from '../docs/js/bot.js';
+import { HEROES } from '../docs/js/content.js';
+
+const N = Number(process.argv[2]) || 40, only = Number(process.argv[3]) || 0, careless = process.argv[4] === 'distrait', cls = Object.keys(HEROES);
+const combos = (k, l = cls) => (k === 0 ? [[]] : l.flatMap((c, i) => combos(k - 1, l.slice(i + 1)).map((r) => [c, ...r])));
+const pct = (a, b) => `${Math.round((100 * a) / (b || 1))} %`;
+for (const n of only ? [only] : [2, 3, 4]) {
+  const teams = combos(n), sum = { won: 0, light: 0, falls: 0, deaths: 0, schemes: 0, spent: 0, rooms: 0 }, per = {}, fights = {}, lostAt = {}, by = Object.fromEntries(cls.map((c) => [c, [0, 0]]));
+  const t0 = performance.now();
+  for (let g = 0; g < N; g++) {
+    const team = teams[g % teams.length];
+    let S = createExpedition(team.map((c, i) => ({ seat: i, cls: c })), 1000 * n + g), guard = 0, rounds = 0, kind = null, hp0 = 0;
+    while (S.phase !== 'end') {
+      if (++guard > 6000) throw new Error(`partie bloquée : graine ${1000 * n + g}, phase ${S.phase}`);
+      let moved = false;
+      for (let seat = 0; seat < n && !moved; seat++) {
+        const a = botMove(S, seat, careless);
+        if (!a) continue;
+        const was = S.combat;
+        S = perform(S, seat, a).state; moved = true;
+        if (!was && S.combat) { kind = S.combat.kind; hp0 = S.heroes.reduce((s, h) => s + h.hp, 0); }
+        if (S.combat) rounds = S.combat.round;
+        if (was && !S.combat) { const f = (fights[kind] ??= { n: 0, r: 0, loss: 0 }); f.n++; f.r += rounds; f.loss += (hp0 - S.heroes.reduce((s, h) => s + h.hp, 0)) / n; if (S.ended && !S.ended.won) lostAt[kind] = (lostAt[kind] ?? 0) + 1; }
+      }
+      if (!moved) throw new Error(`personne ne peut jouer : graine ${1000 * n + g}, phase ${S.phase}`);
+    }
+    const w = S.ended.won;
+    sum.won += w; sum.light += S.light; sum.falls += S.stats.falls; sum.deaths += S.stats.deaths.length; sum.schemes += S.stats.schemes; sum.spent += S.stats.spent; sum.rooms += S.stats.rooms;
+    (per[team.join('+')] ??= [0, 0])[0] += w; per[team.join('+')][1]++;
+    for (const c of team) { by[c][0] += w; by[c][1]++; }
+  }
+  const avg = (k) => (sum[k] / N).toFixed(1);
+  console.log(`\n${n} héros${careless ? ' distraits' : ''} · ${N} expéditions · ${((performance.now() - t0) / N / 1000).toFixed(2)} s chacune`);
+  console.log(`  victoires ${pct(sum.won, N)} · salles ${avg('rooms')} · braises dépensées ${avg('spent')}, restantes ${avg('light')} · Desseins ${avg('schemes')} · chutes ${avg('falls')} · morts ${avg('deaths')}`);
+  for (const [k, f] of Object.entries(fights)) console.log(`  ${k.padEnd(7)} ${String(f.n).padStart(4)} combats · ${(f.r / f.n).toFixed(1)} manches · ${(f.loss / f.n).toFixed(1)} vie perdue par héros · défaites ${lostAt[k] ?? 0}`);
+  console.log('  par héros :', cls.map((c) => `${c} ${pct(...by[c])}`).join(' · '));
+  if (n < 4) console.log('  par équipe :', Object.entries(per).map(([k, [a, b]]) => `${k} ${pct(a, b)}`).join(' · '));
+}
