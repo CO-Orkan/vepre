@@ -279,12 +279,15 @@ function party() {
       ${effectsTab(i)}${u && !u.out ? gauge(h.cls, u) : ''}${s?.vacant && !s.auto ? `<button data-auto="${h.seat}">Confier à l’automate</button>` : ''}</li>`;
   }).join('')}</ul>`;
 }
+/** Portraits de ceux qui préfèrent le choix `k`. */
+const fans = (wish, k) => wish.flatMap((v, i) => (v === k ? [`<span class="fan ${ours(i) ? 'me' : ''}" title="${esc(first(G().heroes[i].name))} préfère ce choix">${pic(`h-${G().heroes[i].cls}`)}<small>${esc(first(G().heroes[i].name))}</small></span>`] : [])).join('');
 /** Qui a déjà choisi, et qui la table attend encore. `done(i)` : le héros i a fini. */
-function quorum(done) {
-  const g = G(); if (g.solo) return '';
+function quorum(done, mine = () => null) {
+  const g = G(), back = own().filter((i) => done(i) && mine(i)).map((i) => `<div class="mychoice"><span>${g.solo ? `${esc(first(g.heroes[i].name))} : ` : 'Ton choix : '}<b>${esc(mine(i))}</b></span><button data-undo="${i}">Changer d’avis</button></div>`).join('');
+  if (g.solo) return back;
   const left = g.heroes.flatMap((h, i) => (done(i) ? [] : [i])), me = left.some(ours), last = me && left.every(ours);
   const say = last ? 'Tous les autres ont choisi. Il ne reste que toi.' : me ? '' : `En attente de ${left.map((i) => esc(first(g.heroes[i].name))).join(', ')}…`;
-  return `<div class="roll ${last ? 'last' : ''}" role="status"><ul>${g.heroes.map((h, i) => `<li class="${done(i) ? 'done' : ''} ${ours(i) ? 'me' : ''}">${pic(`h-${h.cls}`)}<i aria-hidden="true">${done(i) ? '✓' : '…'}</i><b>${esc(first(h.name))}</b><small>${done(i) ? 'a choisi' : ours(i) ? 'à toi' : 'réfléchit'}</small></li>`).join('')}</ul>${say ? `<p>${say}</p>` : ''}</div>`;
+  return `<div class="roll ${last ? 'last' : ''}" role="status"><ul>${g.heroes.map((h, i) => `<li class="${done(i) ? 'done' : ''} ${ours(i) ? 'me' : ''}">${pic(`h-${h.cls}`)}<i aria-hidden="true">${done(i) ? '✓' : '…'}</i><b>${esc(first(h.name))}</b><small>${done(i) ? 'a choisi' : ours(i) ? 'à toi' : 'réfléchit'}</small></li>`).join('')}</ul>${say ? `<p>${say}</p>` : ''}${back}</div>`;
 }
 
 // --- Combat -----------------------------------------------------------------------------------------------
@@ -434,39 +437,39 @@ function map() {
   const ways = f.rooms.flatMap((r) => r.doors.map((d) => f.rooms.find((o) => o.c === d)).filter((o) => o && o.c > r.c).map((o) => `<g class="${r.done && o.done ? 'walked' : ''}">${['edge', 'floor', 'slabs'].map((k) => `<line class="${k}" x1="${X(r.c)}" y1="${Y(r.c)}" x2="${X(o.c)}" y2="${Y(o.c)}"/>`).join('')}</g>`)).join(''), here = f.rooms.find((r) => r.c === f.at);
   if (roomPick !== null && !f.rooms.find((r) => r.c === roomPick && r.open)) roomPick = null;
   const p = f.rooms.find((r) => r.c === roomPick);
-  const info = p ? `<div class="pick ${ROOM_PIC[p.type] ? 'seen' : ''}">${ROOM_PIC[p.type] ? pic(ROOM_PIC[p.type]) : ''}<p>${p.type ? `<b>${ROOMS[p.type].name}.</b> ${p.fled ? 'Ce que vous avez fui attend encore.' : roomHint(p.type)}` : `Derrière cette porte : <b>${p.sign}</b>.`}</p>${lead ? `<div class="row"><button class="main" data-do="go">Entrer <small>${p.visited ? 'gratuit' : g.light ? '1 braise' : '+2 ombres'}</small></button>${p.type ? '' : `<button data-do="peek" ${g.light ? '' : 'disabled'}>Éclairer la porte <small>1 braise</small></button>`}</div>` : ''}</div>` : `<div class="pick"><p>${lead ? 'Tu portes la lanterne. Choisis une porte.' : `${esc(first(g.heroes[g.bearer].name))} porte la lanterne et choisit la porte.`}</p>${g.curses.length ? `<p class="curse">À l’œuvre : ${g.curses.map((c) => SCHEMES[c].name).join(', ')}.</p>` : ''}</div>`;
+  const info = p ? `<div class="pick ${ROOM_PIC[p.type] ? 'seen' : ''}">${ROOM_PIC[p.type] ? pic(ROOM_PIC[p.type]) : ''}<p>${p.type ? `<b>${ROOMS[p.type].name}.</b> ${p.fled ? 'Ce que vous avez fui attend encore.' : roomHint(p.type)}` : `Derrière cette porte : <b>${p.sign}</b>.`}${!lead && f.wishes[own()[0]] === p.c ? ` C’est ton avis. ${esc(first(g.heroes[g.bearer].name))} décide.` : ''}</p>${lead ? `<div class="row"><button class="main" data-do="go">Entrer <small>${p.visited ? 'gratuit' : g.light ? '1 braise' : '+2 ombres'}</small></button>${p.type ? '' : `<button data-do="peek" ${g.light ? '' : 'disabled'}>Éclairer la porte <small>1 braise</small></button>`}</div>` : ''}</div>` : `<div class="pick"><p>${lead ? 'Tu portes la lanterne. Choisis une porte.' : `${esc(first(g.heroes[g.bearer].name))} porte la lanterne et choisit la porte. Touche celle que tu préfères : ton portrait s’y affichera pour tout le monde.`}</p>${g.curses.length ? `<p class="curse">À l’œuvre : ${g.curses.map((c) => SCHEMES[c].name).join(', ')}.</p>` : ''}</div>`;
   const hand = lead && g.heroes.length > 1 ? `<div class="row give"><span>Confier la lanterne à</span>${g.heroes.map((x, i) => (i === g.bearer ? '' : `<button data-bearer="${i}">${esc(first(x.name))}</button>`)).join('')}</div>` : '';
-  panel(`<b>Les Faubourgs renversés</b><span>${g.treasure} vestige${g.treasure > 1 ? 's' : ''}</span>`, `<div class="map" style="--h:${h};--x:${X(here.c)}%;--y:${Y(here.c)}%">${ROSE}<svg class="ways" viewBox="0 0 100 100" preserveAspectRatio="none">${ways}</svg>${f.rooms.map((r) => `<button class="room ${r.done ? 'done' : ''} ${r.open ? 'open' : ''} ${f.at === r.c ? 'at' : ''} ${roomPick === r.c ? 'on' : ''} ${r.type ?? 'veiled'}" style="left:${X(r.c)}%;top:${Y(r.c)}%" ${r.open ? `data-room="${r.c}"` : 'disabled'}>${arch(r.type)}${f.at === r.c ? pic('lanterne', 'here') : ''}<span>${r.type ? ROOMS[r.type].name : r.sign}</span></button>`).join('')}</div>${info}${hand}`, 'wide');
+  panel(`<b>Les Faubourgs renversés</b><span>${g.treasure} vestige${g.treasure > 1 ? 's' : ''}</span>`, `<div class="map" style="--h:${h};--x:${X(here.c)}%;--y:${Y(here.c)}%">${ROSE}<svg class="ways" viewBox="0 0 100 100" preserveAspectRatio="none">${ways}</svg>${f.rooms.map((r) => `<button class="room ${r.done ? 'done' : ''} ${r.open ? 'open' : ''} ${f.at === r.c ? 'at' : ''} ${roomPick === r.c ? 'on' : ''} ${r.type ?? 'veiled'}" style="left:${X(r.c)}%;top:${Y(r.c)}%" ${r.open ? `data-room="${r.c}"` : 'disabled'}>${arch(r.type)}${f.at === r.c ? pic('lanterne', 'here') : ''}<span>${r.type ? ROOMS[r.type].name : r.sign}</span>${r.open && f.wishes.includes(r.c) ? `<span class="fans">${fans(f.wishes, r.c)}</span>` : ''}</button>`).join('')}</div>${info}${hand}`, 'wide');
 }
 const roomHint = (t) => ({ combat: 'Des choses y bougent.', elite: 'Quelque chose de pire, et un objet unique.', brasero: '+4 braises.', evenement: 'Impossible de savoir.', coffre: 'Un objet unique, sans se battre. En principe.', bivouac: 'Soigner, affûter, oublier. Une seule fois.', gardien: 'La sortie de l’étage, et celle qui la garde.' })[t] ?? '';
 
 function reward() {
   const s = G().step, h = own().find((i) => !s.done[i]);
-  if (h === undefined) return panel(`<b>${esc(s.title)}</b>`, `<h2>${esc(s.title)}</h2>${quorum((i) => s.done[i])}`);
-  panel(`<b>${esc(s.title)}</b>`, `<h2>${esc(s.title)}</h2><p>Pour ${esc(G().heroes[h].name)}. Son deck compte ${G().heroes[h].size} cartes.</p><div class="cards">${s.picks[h].map((c, i) => cardHtml(c, { attrs: `data-take="${i}" data-h="${h}"` })).join('')}</div><div class="row"><button data-take="none" data-h="${h}">Ne rien prendre</button><button class="quiet" data-list="${h}">Revoir son deck</button></div>${quorum((i) => s.done[i])}`);
+  if (h === undefined) return panel(`<b>${esc(s.title)}</b>`, `<h2>${esc(s.title)}</h2>${quorum((i) => s.done[i], (i) => (s.took?.[i] === 'none' ? 'ne rien prendre' : s.picks[i]?.[s.took?.[i]] ? card(s.picks[i][s.took[i]]).name : null))}`);
+  panel(`<b>${esc(s.title)}</b>`, `<h2>${esc(s.title)}</h2><p>Pour ${esc(G().heroes[h].name)}. Son deck compte ${G().heroes[h].size} cartes.</p><div class="cards">${s.picks[h].map((c, i) => cardHtml(c, { attrs: `data-take="${i}" data-h="${h}"` })).join('')}</div><div class="row"><button data-take="none" data-h="${h}">Ne rien prendre</button><button class="quiet" data-list="${h}">Revoir son deck</button></div>${quorum((i) => s.done[i], (i) => (s.took?.[i] === 'none' ? 'ne rien prendre' : s.picks[i]?.[s.took?.[i]] ? card(s.picks[i][s.took[i]]).name : null))}`);
 }
 const relicCard = (id) => `<div class="relic">${pic(`r-${id}`)}<h3>${RELICS[id].name}</h3><p>${esc(RELICS[id].text)}</p>${RELICS[id].full ? `<p class="aff"><b>${RELICS[id].aff.map((c) => first(HEROES[c].name)).join(', ')} :</b> ${esc(RELICS[id].full)}</p>` : '<p class="aff">Sans affinité.</p>'}</div>`;
 function loot() {
   const g = G(), s = g.step, h = own().find((i) => !s.votes[i]);
   if (g.solo) return panel('<b>Butin</b>', `<h2>Qui le prend ?</h2>${relicCard(s.relic)}<div class="row">${g.heroes.map((x, i) => `<button class="main" data-give="${i}">${esc(first(x.name))}</button>`).join('')}</div>`);
-  if (h === undefined) return panel('<b>Butin</b>', `<h2>Un objet unique</h2>${relicCard(s.relic)}${quorum((i) => s.votes[i])}`);
+  if (h === undefined) return panel('<b>Butin</b>', `<h2>Un objet unique</h2>${relicCard(s.relic)}${quorum((i) => s.votes[i], (i) => ({ need: 'Besoin', greed: 'Cupidité', pass: 'ne pas prendre' })[s.votes[i]])}`);
   const need = RELICS[s.relic].aff.includes(g.heroes[h].cls);
-  panel('<b>Butin</b>', `<h2>Un objet unique</h2>${relicCard(s.relic)}<div class="row votes"><button class="main" data-loot="need" data-h="${h}" ${need ? '' : 'disabled'}>Besoin <small>${need ? 'prioritaire' : 'pas pour ta classe'}</small></button><button data-loot="greed" data-h="${h}">Cupidité <small>+1 ombre si tu gagnes</small></button><button data-loot="pass" data-h="${h}">Ne pas prendre</button></div>${g.heroes[h].grudge ? `<p>Rancune : +${g.heroes[h].grudge * 2} à ton jet.</p>` : ''}${quorum((i) => s.votes[i])}`);
+  panel('<b>Butin</b>', `<h2>Un objet unique</h2>${relicCard(s.relic)}<div class="row votes"><button class="main" data-loot="need" data-h="${h}" ${need ? '' : 'disabled'}>Besoin <small>${need ? 'prioritaire' : 'pas pour ta classe'}</small></button><button data-loot="greed" data-h="${h}">Cupidité <small>+1 ombre si tu gagnes</small></button><button data-loot="pass" data-h="${h}">Ne pas prendre</button></div>${g.heroes[h].grudge ? `<p>Rancune : +${g.heroes[h].grudge * 2} à ton jet.</p>` : ''}${quorum((i) => s.votes[i], (i) => ({ need: 'Besoin', greed: 'Cupidité', pass: 'ne pas prendre' })[s.votes[i]])}`);
 }
 function event() {
   const g = G(), s = g.step, E = EVENTS[s.id], h = E.secret ? own().find((i) => !s.votes[i]) : ours(g.bearer) ? g.bearer : undefined;
-  const me = E.secret || h !== undefined ? undefined : own()[0], wish = s.wishes ?? [], fans = (k) => wish.flatMap((v, i) => (v === k ? [`<span class="fan ${ours(i) ? 'me' : ''}" title="${esc(first(g.heroes[i].name))} préfère ce choix">${pic(`h-${g.heroes[i].cls}`)}<small>${esc(first(g.heroes[i].name))}</small></span>`] : [])).join('');
-  const body = h === undefined ? (E.secret ? '' : `<p>${esc(first(g.heroes[g.bearer].name))} porte la lanterne et décide. Touche le choix que tu préfères : ton portrait s’y affichera pour tout le monde.</p>`) : `<p>${E.secret ? `${esc(first(g.heroes[h].name))} choisit en secret.` : `Tu portes la lanterne, tu décides.${g.solo ? '' : ' Les portraits montrent ce que les autres préfèrent.'}`}</p>`;
-  panel(`<b>${E.name}</b>`, `${lead(`e-${s.id}`, `<h2>${E.name}</h2><p class="tale">${esc(E.text)}</p>`)}${body}<div class="opts">${E.options.map(([k, n, d]) => `<button ${me === undefined ? `data-choose="${k}" data-h="${h}" ${h === undefined ? 'disabled' : ''}` : `data-wish="${k}" data-h="${me}" aria-pressed="${wish[me] === k}"`}><b>${esc(n)}</b><span>${esc(d)}</span><span class="fans">${fans(k)}</span></button>`).join('')}</div>${E.secret ? quorum((i) => s.votes[i]) : ''}`);
+  const me = E.secret || h !== undefined ? undefined : own()[0], wish = s.wishes ?? [];
+  const votes = E.secret ? quorum((i) => s.votes[i], (i) => E.options.find(([k]) => k === s.votes[i])?.[1]) : '', body = h === undefined ? (E.secret ? votes : `<p>${esc(first(g.heroes[g.bearer].name))} porte la lanterne et décide. Touche le choix que tu préfères : ton portrait s’y affichera pour tout le monde.</p>`) : `<p>${E.secret ? `${esc(first(g.heroes[h].name))} choisit en secret.` : `Tu portes la lanterne, tu décides.${g.solo ? '' : ' Les portraits montrent ce que les autres préfèrent.'}`}</p>`;
+  panel(`<b>${E.name}</b>`, `${lead(`e-${s.id}`, `<h2>${E.name}</h2><p class="tale">${esc(E.text)}</p>`)}${body}<div class="opts">${E.options.map(([k, n, d]) => `<button ${me === undefined ? `data-choose="${k}" data-h="${h}" ${h === undefined ? 'disabled' : ''}` : `data-wish="${k}" data-h="${me}" aria-pressed="${wish[me] === k}"`}><b>${esc(n)}</b><span>${esc(d)}</span><span class="fans">${fans(wish, k)}</span></button>`).join('')}</div>${E.secret && h !== undefined ? votes : ''}`);
 }
 function camp() {
   const g = G(), s = g.step, l = own().filter((i) => !s.ready[i]), h = l.includes(campPick?.h) ? campPick.h : l[0];
-  if (h === undefined) return panel('<b>Bivouac</b>', `<h2>Bivouac</h2>${quorum((i) => s.ready[i])}`);
+  if (h === undefined) return panel('<b>Bivouac</b>', `<h2>Bivouac</h2>${quorum((i) => s.ready[i], () => 'prêt à repartir')}`);
   const H = g.heroes[h], cost = s.acted[h] ? ' <small>1 braise</small>' : '', what = campPick?.h === h ? campPick.what : null;
   const deck = what ? `<h3>${what === 'hone' ? 'Quelle carte affûter ?' : 'Quelle carte oublier ?'}</h3><div class="cards small">${H.deck.map((c, i) => (what === 'hone' ? (c.endsWith('+') || card(c).dead ? '' : cardHtml(`${c}+`, { attrs: `data-deckcard="${i}"` })) : cardHtml(c, { attrs: `data-deckcard="${i}"` }))).join('')}</div><button data-camp="back">Retour</button>` : `<div class="opts">
       ${g.heroes.map((x, i) => (x.hp < x.max ? `<button data-rest="${i}"><b>Soigner ${esc(first(x.name))}${cost}</b><span>${x.hp} → ${Math.min(x.max, x.hp + 10)} vie</span></button>` : '')).join('')}
       <button data-camp="hone"><b>Affûter une carte${cost}</b><span>Elle devient plus forte pour toute l’expédition.</span></button><button data-camp="forget" ${H.deck.length > 8 ? '' : 'disabled'}><b>Oublier une carte${cost}</b><span>Retire une carte faible, ou une Blessure.</span></button><button data-camp="watch"><b>Veiller${cost}</b><span>Le donjon abandonne « ${SCHEMES[g.scheme].name} » et change de Dessein.</span></button></div><button class="main" data-camp="leave">${esc(first(H.name))} est prêt à repartir</button>`;
-  panel('<b>Bivouac</b>', `${lead(what ? '' : 'x-bivouac', `<h2>Bivouac</h2><p>${esc(H.name)} : ${s.acted[h] ? 'une action de plus coûte 1 braise.' : 'une action offerte.'}</p>${quorum((i) => s.ready[i])}`)}${deck}`, what ? 'wide' : '');
+  panel('<b>Bivouac</b>', `${lead(what ? '' : 'x-bivouac', `<h2>Bivouac</h2><p>${esc(H.name)} : ${s.acted[h] ? 'une action de plus coûte 1 braise.' : 'une action offerte.'}</p>${quorum((i) => s.ready[i], () => 'prêt à repartir')}`)}${deck}`, what ? 'wide' : '');
 }
 function climb() {
   const g = G(), mine = ours(g.bearer);
@@ -634,11 +637,12 @@ document.addEventListener('click', (ev) => {
   if (d.sign) return net.send({ t: 'sign', v: d.sign });
   if (d.deck) return openBook(`<h2>${esc(HEROES[d.deck].name)}</h2><p>Son deck de départ.</p>${deckHtml([...new Set(starter(d.deck))])}<h3>À trouver en chemin</h3>${deckHtml(Object.values(CARDS).filter((c) => c.cls === d.deck && c.rar !== 'base').map((c) => c.id))}`);
   if (d.list) return showHero(+d.list);
-  if (d.room) { roomPick = +d.room; sound('tap'); return render(); }
+  if (d.room) { roomPick = +d.room; sound('tap'); render(); if (!ours(G().bearer)) act({ t: 'wish', h: own()[0], room: +d.room }); return; } // sans la lanterne, toucher une porte donne son avis
   if (d.bearer) return act({ t: 'bearer', h: +d.bearer });
   if (d.take) return act({ t: 'take', h: +d.h, i: d.take === 'none' ? null : +d.take });
   if (d.loot) return act({ t: 'loot', h: +d.h, v: d.loot });
   if (d.give) return act({ t: 'give', h: +d.give });
+  if (d.undo) { sound('tap'); return act(G().phase === 'camp' ? { t: 'leave', h: +d.undo, v: false } : { t: 'undo', h: +d.undo }); }
   if (d.wish) { sound('tap'); return act({ t: 'wish', h: +d.h, v: d.wish }); }
   if (d.choose) return act({ t: 'choose', h: +d.h, v: d.choose });
   if (d.emote) { book.close(); return net.send({ t: 'emote', i: +d.emote }); }

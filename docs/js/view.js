@@ -14,11 +14,12 @@ export function viewFor(S, seat) {
   }));
   let step = S.step;
   if (step?.picks) step = { ...step, picks: step.picks.map((p, i) => (mine(i) ? p : null)) };
+  if (step?.took) step = { ...step, took: step.took.map((v, i) => (mine(i) ? v : null)) };
   if (step?.votes) step = { ...step, votes: step.votes.map((v, i) => (v === null ? null : mine(i) ? v : 'secret')) };
   return {
     phase: S.phase, step, heroes, bearer: S.bearer, light: S.light, shadow: S.shadow, scheme: S.scheme, next: S.heroes.some((h) => h.relics.includes('bouche')) ? S.next : null,
     curses: Object.keys(S.curses), treasure: S.treasure, solo: S.solo, ended: S.ended, stats: S.stats, seed: S.ended ? S.seed : null,
-    floor: { at: S.floor.at, rooms }, combat: C && combatView(S, C, mine),
+    floor: { at: S.floor.at, rooms, wishes: S.wishes ?? [] }, combat: C && combatView(S, C, mine),
   };
 }
 function combatView(S, C, mine) {

@@ -30,14 +30,29 @@ const scout = (S) => { const all = S.heroes.some((h) => h.relics.includes('cle')
 export function perform(state, seat, a) {
   const S = structuredClone(state), ev = [];
   const mine = (i) => { const H = S.heroes[i]; if (!H || H.seat !== seat) fail('Ce héros n’est pas le tien.'); return H; };
+  if (a.t === 'undo') { undo(S, a, mine); return { state: S, events: ev }; }
   ({ map: onMap, combat: onCombat, reward: onReward, loot: onLoot, event: onEvent, camp: onCamp, climb: onClimb }[S.phase] ?? (() => fail('L’expédition est terminée.')))(S, ev, a, mine, seat);
   return { state: S, events: ev };
+}
+
+/** Reprendre son choix, tant que la table attend encore quelqu'un. */
+function undo(S, a, mine) {
+  const H = mine(a.h), st = S.step, late = () => fail('Trop tard : tout le monde a choisi.');
+  if (S.phase === 'reward') {
+    const t = st.took?.[a.h]; if (t === undefined || t === null) late();
+    const k = t === 'none' ? -1 : H.deck.lastIndexOf(st.picks[a.h][t]); if (k >= 0) H.deck.splice(k, 1);
+    st.took[a.h] = null; st.done[a.h] = false;
+  } else if ((S.phase === 'event' || S.phase === 'loot') && st.votes[a.h]) st.votes[a.h] = null; else late();
 }
 
 // --- Plan de l'étage --------------------------------------------------------------
 function onMap(S, ev, a, mine, seat) {
   const f = S.floor;
-  if (a.t === 'bearer') { mine(S.bearer); if (!S.heroes[a.h]) fail('Héros inconnu.'); S.bearer = a.h; return; }
+  if (a.t === 'bearer') { mine(S.bearer); if (!S.heroes[a.h]) fail('Héros inconnu.'); S.bearer = a.h; if (S.wishes) S.wishes[a.h] = null; return; }
+  if (a.t === 'wish') { // chacun montre la porte qu'il préfère ; le Porteur reste seul à l'ouvrir
+    mine(a.h); if (a.h === S.bearer || !doorsOf(f).includes(a.room)) fail('Avis impossible ici.');
+    const w = S.wishes ??= S.heroes.map(() => null); w[a.h] = w[a.h] === a.room ? null : a.room; return;
+  }
   if (S.heroes[S.bearer].seat !== seat) fail('Seul le Porteur de la lanterne ouvre les portes.');
   const r = room(f, a.room);
   if (!r || !doorsOf(f).includes(a.room)) fail('Cette salle n’est pas à portée.');
@@ -48,6 +63,7 @@ function onMap(S, ev, a, mine, seat) {
     return;
   }
   if (a.t !== 'go') fail('Action inconnue.');
+  S.wishes = null;
   f.from = r.doors.find((d) => reached(f).has(d));
   const first = !r.visited;
   f.at = r.c; r.visited = r.known = true;
@@ -163,7 +179,7 @@ function onReward(S, ev, a, mine) {
   const H = mine(a.h), p = S.step.picks[a.h];
   if (a.t !== 'take' || S.step.done[a.h]) fail('Ce choix est déjà fait.');
   if (a.i !== null) { if (!p[a.i]) fail('Carte inconnue.'); H.deck.push(p[a.i]); }
-  S.step.done[a.h] = true;
+  S.step.done[a.h] = true; (S.step.took ??= S.heroes.map(() => null))[a.h] = a.i ?? 'none';
   if (S.step.done.every(Boolean)) next(S, ev);
 }
 export const canNeed = (S, h, id) => RELICS[id].aff.includes(S.heroes[h].cls);

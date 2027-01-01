@@ -272,3 +272,24 @@ test('avis : chacun montre sa préférence, seul le Porteur décide', () => {
   assert.notEqual(perform(S, 0, { t: 'choose', h: 0, v: 'veiller' }).state.phase, 'event');
   S.step = { id: 'table', votes: [null, null, null] }; assert.throws(() => perform(S, 1, { t: 'wish', h: 1, v: 'manger' })); // un vote secret reste secret
 });
+
+test('changer d’avis : possible tant que la table attend quelqu’un', () => {
+  const base = () => { const S = createExpedition(team('aldric', 'nyra'), 3); S.todo = []; return S; }, undo = (S, h) => perform(S, h, { t: 'undo', h }).state;
+  let S = base(); S.phase = 'event'; S.step = { id: 'table', votes: [null, null] };
+  S = undo(perform(S, 0, { t: 'choose', h: 0, v: 'manger' }).state, 0); assert.deepEqual(S.step.votes, [null, null]); assert.throws(() => undo(S, 0)); // rien à reprendre
+  S = perform(S, 0, { t: 'choose', h: 0, v: 'jeuner' }).state; assert.throws(() => perform(S, 1, { t: 'undo', h: 0 })); // pas le choix d'un autre
+  S = perform(S, 1, { t: 'choose', h: 1, v: 'manger' }).state; assert.throws(() => undo(S, 0), /Trop tard/);
+  S = base(); S.phase = 'loot'; S.step = { relic: 'gant', votes: [null, null] }; S = undo(perform(S, 0, { t: 'loot', h: 0, v: 'need' }).state, 0); assert.equal(S.step.votes[0], null); assert.equal(S.heroes[0].relics.length, 0);
+  S = base(); const deck = [...S.heroes[1].deck]; S.phase = 'reward'; S.step = { title: '', picks: [['serment'], ['ombre', 'nid']], done: [false, false] };
+  S = perform(S, 1, { t: 'take', h: 1, i: 0 }).state; assert.equal(S.heroes[1].deck.length, 11); assert.equal(viewFor(S, 0).step.took[1], null); // le choix d'un autre reste caché
+  S = undo(S, 1); assert.deepEqual([...S.heroes[1].deck].sort(), deck.sort()); assert.equal(S.step.done[1], false);
+  S = undo(perform(S, 1, { t: 'take', h: 1, i: null }).state, 1); assert.equal(S.heroes[1].deck.length, 10);
+});
+
+test('carte : sans la lanterne, on montre la porte qu’on préfère', () => {
+  let S = createExpedition(team('aldric', 'nyra'), 3); S.bearer = 0; const open = viewFor(S, 1).floor.rooms.filter((r) => r.open).map((r) => r.c);
+  S = perform(S, 1, { t: 'wish', h: 1, room: open[0] }).state; assert.deepEqual(viewFor(S, 0).floor.wishes, [null, open[0]]); assert.equal(S.phase, 'map');
+  assert.throws(() => perform(S, 0, { t: 'wish', h: 0, room: open[0] })); assert.throws(() => perform(S, 1, { t: 'wish', h: 1, room: 999 })); assert.throws(() => perform(S, 1, { t: 'go', room: open[0] }));
+  assert.deepEqual(perform(S, 1, { t: 'wish', h: 1, room: open[0] }).state.wishes, [null, null]);
+  assert.equal(perform(S, 0, { t: 'go', room: open[0] }).state.wishes, null);
+});

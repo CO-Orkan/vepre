@@ -125,6 +125,8 @@ Les explications sont dans `docs/js/glossary.js` (`LINES` pour Relais, Sournois,
 
 - `quorum` (`main.js`) montre qui a choisi et qui manque (butin, récompense, bivouac, votes secrets). Il ne dit jamais quoi.
 - Événement tranché par le Porteur : les autres envoient `{ t: 'wish', h, v }`, rangé dans `step.wishes` et visible de tous. Un avis ne décide de rien.
+- Sur la carte, même principe avec `{ t: 'wish', h, room }`, rangé dans `S.wishes` et vidé dès qu'une porte s'ouvre.
+- `{ t: 'undo', h }` reprend un vote, un choix de relique ou une carte tant que la table attend quelqu'un (`undo`, `expedition.js`). Au bivouac, c'est `{ t: 'leave', v: false }`.
 
 ## Images et musiques
 
