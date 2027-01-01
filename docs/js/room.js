@@ -135,7 +135,7 @@ export class Room {
     if (this.alone && !this.#room(i)) fail('Deux héros suffisent. Libère-en un d’abord.');
     // Un héros déjà pris se dispute, une seule fois par joueur : le duel perdu, on ne redemande pas.
     const by = this.seats.find((o) => o.locks.includes(cls));
-    if (by && !by.conn) fail(`${HEROES[cls].name} part déjà avec ${by.name}, qui n’est pas là pour se défendre.`);
+    if (by && !by.conn) fail(`${HEROES[cls].name} part déjà avec ${by.name}, qui a perdu la connexion.`);
     if (by && s.lost?.includes(cls)) fail(`Tu as déjà perdu ${HEROES[cls].name} en duel.`);
     s.want = cls;
     const rivals = this.seats.flatMap((o, k) => (k !== i && o.conn && (o === by || (o.want === cls && !(by && o.lost?.includes(cls)))) ? [k] : []));
@@ -213,7 +213,7 @@ export class Room {
     }, this.botMs);
   }
   #lobby(i) {
-    if (i !== 0) fail('L’hôte ramène tout le monde au camp.');
+    if (i !== 0) fail('Seul l’hôte peut relancer une expédition.');
     if (this.game?.phase !== 'end') fail('L’expédition n’est pas finie.');
     this.game = null;
     this.seats = this.seats.filter((s) => s.conn);

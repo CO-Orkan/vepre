@@ -163,7 +163,7 @@ Huit héros, d'après le casting du 1er janvier 2027. Il remplace celui du premi
 Chaque deck de départ compte 10 cartes : *Frapper* ×2, *Parer* ×2 et 6 cartes propres au héros. Cinq autres cartes propres se trouvent en chemin. Les chiffres sont ceux du jeu au moment où ce document est écrit.
 
 ### Aldric, le Rempart (26 vie ; encaisser, contrôler)
-Il s'excuse avant de frapper. Son armure de faïence a déjà cassé onze fois, lui jamais. Dernier survivant d'une garde d'honneur, il porte une armure de faïence que les potiers de la surface ont recollée pièce par pièce.
+Dernier soldat de la garde du Soleil. Avant le départ, les potiers du village ont recollé son armure pièce par pièce.
 
 **Plaques :** Commence chaque combat avec 3 Plaques. Chacune annule 3 dégâts, puis se brise.
 
@@ -183,7 +183,7 @@ Il s'excuse avant de frapper. Son armure de faïence a déjà cassé onze fois, 
 **Spécialisations :** Ligne de défense, ou éperonnage : Onde de choc et Contrecoup font de sa Garde une arme.
 
 ### Nyra, l'Ombre (20 vie ; frapper, contrôler)
-Voix basse, humour noir. La lumière lui fait mal aux yeux, elle ne dit pas depuis quand. Elle est déjà descendue, une fois. Elle est remontée seule et n'a pas dit ce qu'étaient devenus les autres.
+Descendue une première fois avec cinq autres, remontée seule. Depuis, la lumière lui fait mal aux yeux.
 
 **Sournois :** Ses lignes Sournois s’activent depuis le noir, ou contre un ennemi qu’un allié touche. Le noir ne la gêne pas et la cache des tireurs. Elle n’embrase jamais.
 
@@ -203,7 +203,7 @@ Voix basse, humour noir. La lumière lui fait mal aux yeux, elle ne dit pas depu
 **Spécialisations :** Assassin dans le noir, ou poseuse de pièges qui laisse les alliés pousser les ennemis dessus.
 
 ### Ezekiel, l'Arcaniste (20 vie ; frapper, contrôler)
-Il corrige la grammaire des malédictions. Il a toujours raison, et c’est bien le problème. Chassé de son académie pour avoir démontré que le soleil pouvait tomber. Il est tombé.
+Renvoyé de l’Académie pour avoir annoncé la chute du soleil, trois ans avant qu’il tombe.
 
 **Mana :** Commence avec 3 Mana, en gagne 1 par manche, 5 au plus. Il embrase ses cartes avec 2 Mana au lieu d’une braise, même dans le noir.
 
@@ -223,7 +223,7 @@ Il corrige la grammaire des malédictions. Il a toujours raison, et c’est bien
 **Spécialisations :** Mana économisé pour de gros sorts, ou contrôle avec Télékinésie et Entrave.
 
 ### Seraphine, la Dévote (21 vie ; soutenir, frapper)
-Dernière de son ordre. Elle prie encore, mais sur le ton qu’on prend pour réclamer une dette. Dernière d'un ordre qui veillait le soleil la nuit. Ses sœurs se sont endormies, pas elle.
+Au couvent, elle veillait le soleil la nuit. Elle était de garde le soir où il est tombé.
 
 **Cierges :** Ses cierges, 3 au plus, éclairent le plateau. Au début de chaque manche, chaque héros à 1 case d’un cierge gagne 2 Garde.
 
@@ -245,7 +245,7 @@ Trois cartes de départ posent un cierge (*Lumière protectrice* ×2, *Sanctuair
 **Spécialisations :** Cierges partout et Procession, ou soutien pur avec Veillée et Absolution.
 
 ### Brom, le Briseur (25 vie ; frapper, encaisser)
-Il rit trop fort et partage tout, surtout les ennuis. Il ne compte pas ses blessures : il les nomme. Mineur, il a creusé une partie de ces galeries sans savoir pour qui. Il vient se faire payer.
+Mineur pendant vingt ans. Il a creusé une partie de ces galeries et attend toujours sa paie.
 
 **Rage :** Chaque fois qu’il perd de la vie, il gagne 1 Rage, 3 au plus. Chaque Rage donne +1 dégât à ses attaques. Il en perd 1 par manche.
 
@@ -265,7 +265,7 @@ Il rit trop fort et partage tout, surtout les ennuis. Il ne compte pas ses bless
 **Spécialisations :** Rester blessé pour frapper fort, ou encaisser et riposter.
 
 ### Morrigan, l'Alchimiste (20 vie ; soutenir, contrôler)
-Elle goûte tout, note tout, et ne dit ce que c’était qu’après. Elle a soigné le village de tout, sauf du noir. Elle cherche l'ingrédient qui manque.
+Guérisseuse du village. Sans soleil, son jardin est mort ; elle cherche en bas de quoi refaire ses remèdes.
 
 **Réactifs :** Commence avec 1 Réactif. Chaque carte qu’elle sacrifie pour marcher en donne 1, 3 au plus. Ses fioles en dépensent 1 pour activer leur ligne Dosé.
 
@@ -285,7 +285,7 @@ Elle goûte tout, note tout, et ne dit ce que c’était qu’après. Elle a soi
 **Spécialisations :** Poison et explosions, ou intendance : PA, cartes et braises pour le groupe.
 
 ### Silas, le Traqueur (19 vie ; frapper, soutenir)
-Il parle aux bêtes, rarement aux gens. Il connaît le pas de chacun de vous. Il suit la même bête depuis dix ans. Ses traces descendent ici.
+Il piste la même bête depuis dix ans. Les dernières traces s’arrêtent à l’entrée du donjon.
 
 **Pisteur :** Vise à distance même ce qui est dans le noir, là où les autres doivent éclairer leur cible.
 
@@ -305,7 +305,7 @@ Il parle aux bêtes, rarement aux gens. Il connaît le pas de chacun de vous. Il
 **Spécialisations :** Chasse à la Marque avec Mise à mort, ou zone de pièges et tir dans le noir.
 
 ### Vesper, l'Occultiste (20 vie ; frapper, contrôler)
-Elle porte le nom de la prière du soir. Le donjon aussi la connaît, et il est poli avec elle. Elle a promis quelque chose au donjon avant la chute du soleil. Elle dit que c'était une façon de parler.
+Avant la chute du soleil, elle a passé un marché avec le donjon. Elle vient demander à le rompre.
 
 **Âmes :** Commence avec 1 Âme. Chaque ennemi qui meurt lui en donne 1, 5 au plus. Ses pouvoirs se paient en sang, ou en ombres pour le donjon.
 

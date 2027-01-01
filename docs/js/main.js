@@ -14,7 +14,7 @@ import { Fx, styleOf } from './fx.js';
 import { spectacle, GRAND } from './spectacle.js';
 
 const $ = (s, el = document) => el.querySelector(s);
-const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]).replace(/« | (?=[»:;!?])/g, (m) => m.replace(' ', '\u00a0')); // espaces insécables du français
 const app = $('#app'), tags = $('#tags'), over = $('#over'), book = $('#book');
 const stage = new Stage($('#stage'));
 const net = new Net(receive);
@@ -54,7 +54,7 @@ async function show(m) {
   const C = m.game?.combat, was = G()?.combat; shady = null;
   for (const [i, e] of (m.events ?? []).entries()) {
     if (e.t === 'play') { const rest = m.events.slice(i + 1), end = rest.findIndex((x) => ['play', 'foes', 'round'].includes(x.t)); e.touched = [...new Set((end < 0 ? rest : rest.slice(0, end)).filter((x) => ['hit', 'heal'].includes(x.t)).map((x) => x.id))]; } // qui la carte va toucher, pour viser juste
-    if (e.t === 'combat') { M = { ...m, events: [] }; sel = null; keep = {}; stage.arena(C, `c${C?.id}`); if (e.kind === 'boss') scenes.push({ kind: 'tale', title: 'La Concierge', text: 'Elle est courbée sous un plafond que personne d’autre ne voit. Ses clés sonnent avant elle. « On ne sort pas », dit-elle. « On rentre. »' }); render(); continue; }
+    if (e.t === 'combat') { M = { ...m, events: [] }; sel = null; keep = {}; stage.arena(C, `c${C?.id}`); if (e.kind === 'boss') scenes.push({ kind: 'tale', title: 'La Concierge', text: 'Elle avance pliée en deux, un trousseau de clés gros comme une tête à la ceinture. Elle ferme la porte derrière vous et donne deux tours. « Personne ne sort après l’heure. »' }); render(); continue; }
     if (e.t === 'tale' || e.t === 'loot') { scenes.push({ kind: e.t, ...e, names: m.game.heroes.map((h) => h.name) }); sound(e.t === 'loot' ? 'loot' : 'door'); continue; }
     await animate(e, C);
   }
@@ -146,7 +146,7 @@ async function animate(e, C) {
   if (e.t === 'heal') { float(e.id, `+${e.n}`, 'good'); setHp(e.id, e.hp); }
   if (e.t === 'guard') float(e.id, `+${e.n} Garde`, 'word');
   if (e.t === 'note') float(e.id, e.text, 'word');
-  if (e.t === 'dark') float(e.id, 'L’obscurité mord', 'dmg');
+  if (e.t === 'dark') float(e.id, 'Obscurité', 'dmg');
   if (e.t === 'spawn') sound('door');
   if (e.t === 'dark' && stage.mode === 'board') fx.smoke(chest(e.id), '#ff6079', scaleOf(e.id));
   if (e.t === 'phase') toast(e.text, 'bad');
@@ -168,7 +168,7 @@ function ping(by, cell) { if (stage.mode !== 'board') return; const p = stage.pr
 const pic = (name, cls = '') => `<img class="pic ${cls}" src="art/${name}.webp" alt="" decoding="sync">`;
 const ROOM_PIC = { entree: 'x-entree', combat: 's-renfort', elite: 's-mue', brasero: 'x-brasero', coffre: 'x-coffre', bivouac: 'x-bivouac', gardien: 'x-gardien' };
 /** Illustration d'un récit, retrouvée par son titre. */
-const TALE_PIC = { Brasero: 'x-brasero', 'Ce qui brille dans le noir': 'x-coffre', 'La Concierge': 'x-gardien', 'La Remontée': 'x-remontee', ...Object.fromEntries([...Object.entries(SCHEMES).map(([k, s]) => [s.name, `s-${k}`]), ...Object.entries(EVENTS).map(([k, e]) => [e.name, `e-${k}`])]) };
+const TALE_PIC = { Brasero: 'x-brasero', 'Double fond': 'x-coffre', 'La Concierge': 'x-gardien', 'La Remontée': 'x-remontee', ...Object.fromEntries([...Object.entries(SCHEMES).map(([k, s]) => [s.name, `s-${k}`]), ...Object.entries(EVENTS).map(([k, e]) => [e.name, `e-${k}`])]) };
 const lead = (name, html) => `<div class="lead">${name ? pic(name) : ''}<div>${html}</div></div>`;
 
 // --- Cartes ---------------------------------------------------------------------------------
@@ -187,7 +187,7 @@ function home(msg = '') {
   stage.home(); ambience(1, 'accueil');
   const saved = savedGame(), code = location.hash.slice(1).toUpperCase().replace(/[^A-Z]/g, '');
   app.innerHTML = `<section class="title"><h1>Vêpre</h1><p class="sub">La dernière expédition</p>
-    <p class="pitch">Le soleil est tombé sous terre. Vous descendez le chercher, à quatre au plus, avec une seule lanterne. Chaque braise que vous brûlez revient au donjon.</p>
+    <p class="pitch">Le soleil s’est enfoncé sous terre et il fait nuit partout. Quatre volontaires au plus descendent le chercher, avec une lanterne et dix braises.</p>
     <form id="door"><label>Ton nom<input name="name" maxlength="16" autocomplete="nickname" required value="${esc(local.get('vp-name') ?? '')}"></label>
     ${code ? `<button class="main" name="go" value="join">Rejoindre la table ${esc(code)}</button><input type="hidden" name="code" value="${esc(code)}"><button name="go" value="other" class="quiet" formnovalidate>Autre chose</button>` : `
     ${saved ? `<button class="main" name="go" value="resume">Reprendre l’expédition <small>${esc(saved.heroes.map(first).join(', '))}</small></button>` : ''}
@@ -206,7 +206,7 @@ app.addEventListener('submit', async (ev) => {
   if (go === 'solo') return net.solo(name);
   if (go === 'join' && code.length !== 5) return toast('Un code de table compte 5 lettres.', 'bad');
   for (const b of ev.target.elements) b.disabled = true;
-  ev.submitter.textContent = go === 'create' ? 'Ouverture…' : 'On descend te chercher…';
+  ev.submitter.textContent = go === 'create' ? 'Ouverture…' : 'Connexion…';
   try { if (go === 'create') await net.create(name); else await net.enter(go === 'resume' ? savedGame().code : code, name); } catch (e) { home(e.message); }
 });
 
@@ -275,7 +275,7 @@ function party() {
   return `${effectsPanel()}<ul class="party">${g.heroes.map((h, i) => {
     const u = C && unit(C, `h${i}`), s = M.seats[h.seat], hp = u ? u.hp : h.hp, bearer = C ? C.lantern.on === `h${i}` : g.bearer === i;
     return `<li data-seat="${h.seat}" data-hero="${i}" class="${ours(i) && C && i === cur ? 'cur' : ''} ${u?.down ? 'down' : ''} ${u?.ready ? 'rdy' : ''} ${bearer ? 'bearer' : ''} ${hp <= h.max / 3 ? 'weak' : ''}"><span class="bust">${pic(`h-${h.cls}`)}${bearer ? `<span class="hold" title="Porte la lanterne">${icon('lantern')}</span>` : ''}</span><div><b>${esc(first(h.name))}</b><small>${esc(s?.name ?? '')}${s && !s.online ? (s.auto ? ', automate' : ', absent') : ''}</small>
-      <span class="hp"><i style="width:${(100 * hp) / h.max}%"></i><em>${hp}<small>/${h.max}</small></em></span><small class="st">${[u && (u.out ? 'sorti' : u.down ? 'à terre' : `<span class="dots" title="${u.pa} points d’action">${'<i></i>'.repeat(u.pa)}</span>${u.pa ? '' : '0 PA'}<span class="held">${u.held} carte${u.held > 1 ? 's' : ''}</span>`)].filter(Boolean).join('')}${h.wounds ? `<span class="bad">${h.wounds} Blessure${h.wounds > 1 ? 's' : ''}</span>` : ''}${h.grudge ? `<span class="bad">Rancune ${h.grudge}</span>` : ''}</small></div>
+      <span class="hp"><i style="width:${(100 * hp) / h.max}%"></i><em>${hp}<small>/${h.max}</small></em></span><small class="st">${[u && (u.out ? 'dehors' : u.down ? 'à terre' : `<span class="dots" title="${u.pa} points d’action">${'<i></i>'.repeat(u.pa)}</span>${u.pa ? '' : '0 PA'}<span class="held">${u.held} carte${u.held > 1 ? 's' : ''}</span>`)].filter(Boolean).join('')}${h.wounds ? `<span class="bad">${h.wounds} Blessure${h.wounds > 1 ? 's' : ''}</span>` : ''}${h.grudge ? `<span class="bad">Rancune ${h.grudge}</span>` : ''}</small></div>
       ${effectsTab(i)}${u && !u.out ? gauge(h.cls, u) : ''}${s?.vacant && !s.auto ? `<button data-auto="${h.seat}">Confier à l’automate</button>` : ''}</li>`;
   }).join('')}</ul>`;
 }
@@ -298,7 +298,7 @@ function combat() {
   document.body.className = 'fight';
   stage.arena(C, `c${C.id}`); stage.sync(C); ambience(g.light / 10, C.kind === 'boss' ? 'concierge' : 'combat');
   const title = { fight: 'Combat', elite: 'Salle maudite', boss: 'La Concierge', ascent: 'La Remontée' }[C.kind];
-  const limit = C.kind === 'ascent' ? `Sortez avant la fin de la manche ${C.limit}` : C.round >= C.limit ? 'L’obscurité mord' : C.round >= 7 && C.kind !== 'boss' ? 'Le bruit attire le donjon' : '';
+  const limit = C.kind === 'ascent' ? `Sortez avant la fin de la manche ${C.limit}` : C.round >= C.limit ? 'L’obscurité blesse tout le monde' : C.round >= 7 && C.kind !== 'boss' ? 'Bruit : +1 ombre par manche' : '';
   app.innerHTML = `${topbar(`<b>${title}</b><span>Manche ${C.round}${limit ? ` · ${limit}` : ''}${C.reinforce ? ' · renforts à la manche 2' : ''}</span>`)}${party()}<div class="cam" role="group" aria-label="Caméra"><button data-do="left" title="Tourner à gauche (←)" aria-label="Tourner à gauche">${icon('turnl')}</button><button data-do="recenter" title="Vue de départ (R)" aria-label="Vue de départ">${icon('target')}</button><button data-do="right" title="Tourner à droite (→)" aria-label="Tourner à droite">${icon('turnr')}</button></div><aside id="info"></aside><section class="table">${table(C)}</section>`;
   tagsFor(C); marks(); frame();
 }
@@ -332,7 +332,7 @@ function table(C) {
       ${token('data-do="keep"', `keep ${keep[cur] === sel.i ? 'on' : ''}`, 'key', keep[cur] === sel.i ? 'Gardée' : 'Garder', 'pour la suite')}
       ${go ? `<button class="main go-now" data-do="confirm">Confirmer</button>` : ''}</div>` : '';
   const ask = !K || u.ready ? '' : why ? why : sel.mode === 'step' ? 'Choisis une case, à 2 pas au plus.' : sel.to ? 'Où l’envoyer ?' : { foe: targets(S, u, u.hand[sel.i])?.length ? 'Choisis un ennemi.' : u.cls === 'silas' ? 'Aucun ennemi à portée.' : 'Aucun ennemi à portée. Approche, ou éclaire-le.', ally: 'Choisis un allié.', cell: 'Choisis une case.', none: 'Sans cible : confirme pour la jouer.' }[K.to.kind];
-  const busy = C.units.filter((x) => x.side === 'hero' && !x.out && !x.ready).map((x) => first(nameOf(x.id))), state = u.out ? '<b>Sorti.</b><span>Les autres arrivent.</span>' : u.ready ? `<b>Prêt.</b><span>${busy.join(', ') || 'Les ennemis'} ${busy.length > 1 || !busy.length ? 'jouent' : 'joue'} encore…</span>` : '';
+  const busy = C.units.filter((x) => x.side === 'hero' && !x.out && !x.ready).map((x) => first(nameOf(x.id))), state = u.out ? '<b>Tu es dehors.</b><span>Les autres arrivent.</span>' : u.ready ? `<b>Prêt.</b><span>${busy.join(', ') || 'Les ennemis'} ${busy.length > 1 || !busy.length ? 'jouent' : 'joue'} encore…</span>` : '';
   return `${does.length ? `<div class="does">${does.join('')}</div>` : ''}<div class="order">${state || ask || tip ? `<div class="line ${state ? 'done' : ask ? (why ? 'stop' : 'aim') : ''}">${state || ask || tip}</div>` : ''}${modes}</div><div class="detail">${K ? cardText(u.hand[sel.i]) : ''}${K?.id === 'echo' && u.spell ? `<span class="l"><b>Dernier sort :</b> ${esc(card(u.spell.ref).name)}</span>` : ''}</div>
     <div class="hand ${u.ready || u.out ? 'off' : ''}" style="--n:${u.hand.length}">${u.hand.map((r, i) => cardHtml(r, { attrs: `style="--i:${i}" data-card="${i}" aria-pressed="${sel?.i === i}"`, cls: `${sel?.i === i ? 'sel' : ''} ${canPlay(S, u, r) ? 'no' : ''} ${keep[cur] === i ? 'kept' : ''} ${fresh[i] ? 'fresh' : ''}` })).join('')}</div>
     <div class="foot"><div class="side">${team}<button class="pile" data-do="piles" title="Voir la pioche et la défausse"><i></i>Pioche ${u.drawn}</button></div>${u.down ? '<span class="pa empty">À terre : 1 carte</span>' : gems(u, K && !why && ['play', 'boost'].includes(sel.mode) ? K.cost : 0)}<div class="side">
@@ -344,8 +344,8 @@ function tipFor(C, u) {
   if (!C.round || n > 3) return u.relay && u.hand.some((r) => card(r).relay) ? 'Relais actif : un allié vient de jouer.' : '';
   return [
     'Choisis une carte, puis sa cible. Une carte sacrifiée fait marcher de 2 cases.',
-    'Le chiffre au-dessus d’un ennemi éclairé est le coup qu’il prépare. Déplace-toi pour le fausser.',
-    'Dans la lumière, une braise embrase ta carte. Mais le donjon récupère cette braise.',
+    'Le chiffre au-dessus d’un ennemi éclairé est le coup qu’il prépare. Déplace-toi pour l’éviter.',
+    'Dans la lumière, tu peux embraser une carte pour 1 braise. Le donjon gagne alors 1 ombre.',
     'Touche un ennemi pour lire sa règle. Touche une case vide pour la montrer aux autres.'][n];
 }
 function tagsFor(C) {
@@ -437,11 +437,11 @@ function map() {
   const ways = f.rooms.flatMap((r) => r.doors.map((d) => f.rooms.find((o) => o.c === d)).filter((o) => o && o.c > r.c).map((o) => `<g class="${r.done && o.done ? 'walked' : ''}">${['edge', 'floor', 'slabs'].map((k) => `<line class="${k}" x1="${X(r.c)}" y1="${Y(r.c)}" x2="${X(o.c)}" y2="${Y(o.c)}"/>`).join('')}</g>`)).join(''), here = f.rooms.find((r) => r.c === f.at);
   if (roomPick !== null && !f.rooms.find((r) => r.c === roomPick && r.open)) roomPick = null;
   const p = f.rooms.find((r) => r.c === roomPick);
-  const info = p ? `<div class="pick ${ROOM_PIC[p.type] ? 'seen' : ''}">${ROOM_PIC[p.type] ? pic(ROOM_PIC[p.type]) : ''}<p>${p.type ? `<b>${ROOMS[p.type].name}.</b> ${p.fled ? 'Ce que vous avez fui attend encore.' : roomHint(p.type)}` : `Derrière cette porte : <b>${p.sign}</b>.`}${!lead && f.wishes[own()[0]] === p.c ? ` C’est ton avis. ${esc(first(g.heroes[g.bearer].name))} décide.` : ''}</p>${lead ? `<div class="row"><button class="main" data-do="go">Entrer <small>${p.visited ? 'gratuit' : g.light ? '1 braise' : '+2 ombres'}</small></button>${p.type ? '' : `<button data-do="peek" ${g.light ? '' : 'disabled'}>Éclairer la porte <small>1 braise</small></button>`}</div>` : ''}</div>` : `<div class="pick"><p>${lead ? 'Tu portes la lanterne. Choisis une porte.' : `${esc(first(g.heroes[g.bearer].name))} porte la lanterne et choisit la porte. Touche celle que tu préfères : ton portrait s’y affichera pour tout le monde.`}</p>${g.curses.length ? `<p class="curse">À l’œuvre : ${g.curses.map((c) => SCHEMES[c].name).join(', ')}.</p>` : ''}</div>`;
+  const info = p ? `<div class="pick ${ROOM_PIC[p.type] ? 'seen' : ''}">${ROOM_PIC[p.type] ? pic(ROOM_PIC[p.type]) : ''}<p>${p.type ? `<b>${ROOMS[p.type].name}.</b> ${p.fled ? 'Les ennemis que vous avez fuis y sont encore.' : roomHint(p.type)}` : `Derrière cette porte : <b>${p.sign}</b>.`}${!lead && f.wishes[own()[0]] === p.c ? ` C’est ton avis. ${esc(first(g.heroes[g.bearer].name))} décide.` : ''}</p>${lead ? `<div class="row"><button class="main" data-do="go">Entrer <small>${p.visited ? 'gratuit' : g.light ? '1 braise' : '+2 ombres'}</small></button>${p.type ? '' : `<button data-do="peek" ${g.light ? '' : 'disabled'}>Éclairer la porte <small>1 braise</small></button>`}</div>` : ''}</div>` : `<div class="pick"><p>${lead ? 'Tu portes la lanterne. Choisis une porte.' : `${esc(first(g.heroes[g.bearer].name))} porte la lanterne et choisit la porte. Touche celle que tu préfères : ton portrait s’y affichera pour tout le monde.`}</p>${g.curses.length ? `<p class="curse">À l’œuvre : ${g.curses.map((c) => SCHEMES[c].name).join(', ')}.</p>` : ''}</div>`;
   const hand = lead && g.heroes.length > 1 ? `<div class="row give"><span>Confier la lanterne à</span>${g.heroes.map((x, i) => (i === g.bearer ? '' : `<button data-bearer="${i}">${esc(first(x.name))}</button>`)).join('')}</div>` : '';
   panel(`<b>Les Faubourgs renversés</b><span>${g.treasure} vestige${g.treasure > 1 ? 's' : ''}</span>`, `<div class="map" style="--h:${h};--x:${X(here.c)}%;--y:${Y(here.c)}%">${ROSE}<svg class="ways" viewBox="0 0 100 100" preserveAspectRatio="none">${ways}</svg>${f.rooms.map((r) => `<button class="room ${r.done ? 'done' : ''} ${r.open ? 'open' : ''} ${f.at === r.c ? 'at' : ''} ${roomPick === r.c ? 'on' : ''} ${r.type ?? 'veiled'}" style="left:${X(r.c)}%;top:${Y(r.c)}%" ${r.open ? `data-room="${r.c}"` : 'disabled'}>${arch(r.type)}${f.at === r.c ? pic('lanterne', 'here') : ''}<span>${r.type ? ROOMS[r.type].name : r.sign}</span>${r.open && f.wishes.includes(r.c) ? `<span class="fans">${fans(f.wishes, r.c)}</span>` : ''}</button>`).join('')}</div>${info}${hand}`, 'wide');
 }
-const roomHint = (t) => ({ combat: 'Des choses y bougent.', elite: 'Quelque chose de pire, et un objet unique.', brasero: '+4 braises.', evenement: 'Impossible de savoir.', coffre: 'Un objet unique, sans se battre. En principe.', bivouac: 'Soigner, affûter, oublier. Une seule fois.', gardien: 'La sortie de l’étage, et celle qui la garde.' })[t] ?? '';
+const roomHint = (t) => ({ combat: 'Des ennemis, et une carte à gagner.', elite: 'Un ennemi d’élite. Une carte et un objet unique à gagner.', brasero: '+4 braises.', evenement: 'Une rencontre, et un choix à faire.', coffre: 'Un objet unique, le plus souvent sans combat.', bivouac: 'Pour se soigner, affûter ou oublier une carte. Il ne sert qu’une fois.', gardien: 'La Concierge garde la sortie de l’étage.' })[t] ?? '';
 
 function reward() {
   const s = G().step, h = own().find((i) => !s.done[i]);
@@ -464,21 +464,21 @@ function event() {
 }
 function camp() {
   const g = G(), s = g.step, l = own().filter((i) => !s.ready[i]), h = l.includes(campPick?.h) ? campPick.h : l[0];
-  if (h === undefined) return panel('<b>Bivouac</b>', `<h2>Bivouac</h2>${quorum((i) => s.ready[i], () => 'prêt à repartir')}`);
+  if (h === undefined) return panel('<b>Bivouac</b>', `<h2>Bivouac</h2>${quorum((i) => s.ready[i], () => 'repartir')}`);
   const H = g.heroes[h], cost = s.acted[h] ? ' <small>1 braise</small>' : '', what = campPick?.h === h ? campPick.what : null;
-  const deck = what ? `<h3>${what === 'hone' ? 'Quelle carte affûter ?' : 'Quelle carte oublier ?'}</h3><div class="cards small">${H.deck.map((c, i) => (what === 'hone' ? (c.endsWith('+') || card(c).dead ? '' : cardHtml(`${c}+`, { attrs: `data-deckcard="${i}"` })) : cardHtml(c, { attrs: `data-deckcard="${i}"` }))).join('')}</div><button data-camp="back">Retour</button>` : `<div class="opts">
+  const deck = what ? `<div class="row ask"><h3>${what === 'hone' ? 'Quelle carte affûter ?' : 'Quelle carte oublier ?'}</h3><button data-camp="back">Retour</button></div><div class="cards small">${H.deck.map((c, i) => (what === 'hone' ? (c.endsWith('+') || card(c).dead ? '' : cardHtml(`${c}+`, { attrs: `data-deckcard="${i}"` })) : cardHtml(c, { attrs: `data-deckcard="${i}"` }))).join('')}</div>` : `<div class="opts camp-do">
       ${g.heroes.map((x, i) => (x.hp < x.max ? `<button data-rest="${i}"><b>Soigner ${esc(first(x.name))}${cost}</b><span>${x.hp} → ${Math.min(x.max, x.hp + 10)} vie</span></button>` : '')).join('')}
-      <button data-camp="hone"><b>Affûter une carte${cost}</b><span>Elle devient plus forte pour toute l’expédition.</span></button><button data-camp="forget" ${H.deck.length > 8 ? '' : 'disabled'}><b>Oublier une carte${cost}</b><span>Retire une carte faible, ou une Blessure.</span></button><button data-camp="watch"><b>Veiller${cost}</b><span>Le donjon abandonne « ${SCHEMES[g.scheme].name} » et change de Dessein.</span></button></div><button class="main" data-camp="leave">${esc(first(H.name))} est prêt à repartir</button>`;
-  panel('<b>Bivouac</b>', `${lead(what ? '' : 'x-bivouac', `<h2>Bivouac</h2><p>${esc(H.name)} : ${s.acted[h] ? 'une action de plus coûte 1 braise.' : 'une action offerte.'}</p>${quorum((i) => s.ready[i], () => 'prêt à repartir')}`)}${deck}`, what ? 'wide' : '');
+      <button data-camp="hone"><b>Affûter une carte${cost}</b><span>Elle devient plus forte pour toute l’expédition.</span></button><button data-camp="forget" ${H.deck.length > 8 ? '' : 'disabled'}><b>Oublier une carte${cost}</b><span>Retire une carte faible, ou une Blessure.</span></button><button data-camp="watch"><b>Veiller${cost}</b><span>Le donjon abandonne « ${SCHEMES[g.scheme].name} » et change de Dessein.</span></button></div><button class="main" data-camp="leave">${esc(first(H.name))} a fini</button>`;
+  panel('<b>Bivouac</b>', `${lead(what ? '' : 'x-bivouac', `<h2>Bivouac</h2><p>${esc(H.name)} : ${s.acted[h] ? 'une action de plus coûte 1 braise.' : 'une action offerte.'}</p>${what ? '' : quorum((i) => s.ready[i], () => 'repartir')}`)}${deck}`, what ? 'wide' : '');
 }
 function climb() {
   const g = G(), mine = ours(g.bearer);
-  panel('<b>Le seuil de l’étage</b>', `${lead('x-remontee', '<h2>Il faut remonter</h2><p class="tale">La Concierge est tombée, et l’escalier s’ouvre vers le bas. Ce sera pour une autre fois : cette première descente s’arrête ici. Reste à sortir vivants.</p>')}<p>Traversez une salle déjà vue et atteignez l’autre bout en 4 manches. Ensuite, l’obscurité mord. Les ${g.shadow} ombres du donjon paieront vos poursuivants.</p>${mine ? '<button class="main big" data-do="climb">Remonter</button>' : `<p class="wait">${esc(first(g.heroes[g.bearer].name))} ouvre la marche.</p>`}`);
+  panel('<b>Le seuil de l’étage</b>', `${lead('x-remontee', '<h2>Il faut remonter</h2><p class="tale">La Concierge est morte. Derrière sa loge, l’escalier descend encore, mais vous n’avez plus ni vivres ni bandages. Il faut ressortir.</p>')}<p>Vous retraversez une salle déjà vue. Atteignez la sortie en 4 manches : après, l’obscurité blesse tout le monde.${g.shadow > 1 ? ` Le donjon dépense ses ${g.shadow} ombres pour vous envoyer plus d’ennemis.` : ''}</p>${mine ? '<button class="main big" data-do="climb">Remonter</button>' : `<p class="wait">${esc(first(g.heroes[g.bearer].name))} ouvre la marche.</p>`}`);
 }
 function end() {
   const g = G(), e = g.ended, s = g.stats;
-  panel('<b>Fin de l’expédition</b>', `${pic(e.won ? 'x-victoire' : 'x-defaite', 'last')}<h2>${e.won ? (e.lost.length ? 'Certains sont remontés' : 'Vous êtes remontés') : 'Personne n’est remonté'}</h2>
-    <p class="tale">${e.won ? 'Dehors, il fait toujours nuit. Mais un peu moins, autour de vous.' : 'La lanterne brûle encore un moment, toute seule, puis quelqu’un la ramasse.'}</p>
+  panel('<b>Fin de l’expédition</b>', `<div class="lead finale">${pic(e.won ? 'x-victoire' : 'x-defaite', 'last')}<div><h2>${e.won ? (e.lost.length ? 'Certains sont remontés' : 'Vous êtes remontés') : 'Personne n’est remonté'}</h2>
+    <p class="tale">${e.won ? 'Dehors, une lumière rouge traîne au ras de l’horizon. On n’en avait plus vu depuis la chute du soleil.' : 'La lanterne est restée dans l’escalier. Au village, on attendra trois jours avant de rayer vos noms.'}</p></div></div>
     <dl class="tally"><div><dt>Vestiges</dt><dd>${e.treasure}</dd></div><div><dt>Braises rapportées</dt><dd>${e.won ? e.light : 0}</dd></div><div><dt>Salles</dt><dd>${s.rooms}</dd></div><div><dt>Ennemis tués</dt><dd>${s.kills}</dd></div><div><dt>Cartes jouées</dt><dd>${s.cards}</dd></div><div><dt>Desseins subis</dt><dd>${s.schemes}</dd></div></dl>
     ${e.lost.concat(s.deaths.map((d) => d.name)).length ? `<p>Restés en bas : ${[...new Set(e.lost.concat(s.deaths.map((d) => d.name)))].map(esc).join(', ')}.</p>` : ''}
     ${M.me === 0 ? '<button class="main big" data-do="again">Repartir avec le même groupe</button>' : '<p class="wait">L’hôte peut relancer une expédition.</p>'}<button class="quiet" data-do="leave">Quitter la table</button>`);
@@ -522,13 +522,13 @@ function render() {
 function placeEffects() {
   const box = $('.effects', app), li = box && $(`.party [data-hero="${fxOpen}"]`, app)?.getBoundingClientRect();
   if (!li) return;
-  if (innerWidth < 760) { box.style.top = `${li.bottom + 24}px`; return; }
+  if (innerWidth < 760) { box.style.top = `${li.bottom + 31}px`; return; }
   box.style.left = `${li.right + 32}px`; box.style.top = `${Math.max(12, Math.min(li.top, innerHeight - 12 - box.offsetHeight))}px`;
 }
 function frame() {
   placeEffects();
   const w = innerWidth, h = innerHeight, b = (s) => $(s, app)?.getBoundingClientRect(), c = document.body.className;
-  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; const roomy = w >= 1200; stage.frame({ top: tall ? p.bottom + 26 : roomy ? b('.where').bottom + 18 : b('.hud').bottom + 6, bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right + 26, right: tall ? 0 : roomy ? p.right : 120 }); } else if (c === 'camp') stage.frame(w < 900 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
+  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; const roomy = w >= 1200; stage.frame({ top: tall ? p.bottom + 32 : roomy ? b('.where').bottom + 18 : b('.hud').bottom + 6, bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right + 26, right: tall ? 0 : roomy ? p.right : 120 }); } else if (c === 'camp') stage.frame(w < 900 && h > 520 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
   else if (c === 'home') stage.frame(w < 900 ? { top: 0, bottom: h * 0.62, left: 0, right: 0 } : { top: 40, bottom: 40, left: w * 0.4, right: 0 });
   else stage.frame({ top: 0, bottom: 0, left: 0, right: 0 });
 }
@@ -589,16 +589,16 @@ new MutationObserver(() => { if (dwell && !dwell.el.isConnected) halt(); if (det
 function openBook(html) { book.innerHTML = `<form method="dialog"><button class="x" aria-label="Fermer">✕</button></form>${html}`; book.showModal(); book.scrollTop = 0; }
 const deckHtml = (l) => `<div class="cards small">${l.map((c) => cardHtml(c, { tag: 'div' })).join('')}</div>`;
 const DO = {
-  rules: () => openBook(RULES),
+  rules: () => openBook(RULES.replace(/« | (?=[»:;!?])/g, (m) => m.replace(' ', '\u00a0'))),
   sound: () => openBook(`<h2>Le son</h2>${[['fx', 'Bruitages'], ['music', 'Musique']].map(([k, n]) => `<label class="vol">${n}<input type="range" min="0" max="1" step="0.05" value="${levels[k]}" data-vol="${k}"></label>`).join('')}`),
   scheme: () => { const g = G(), s = SCHEMES[g.scheme]; openBook(`${lead(`s-${g.scheme}`, `<h2>${s.name}</h2><p>${s.text}</p>`)}<p>Il se déclenche après la salle en cours, dès que le donjon possède ${s.cost} ombres. Il en a ${g.shadow}. Chaque braise que vous dépensez lui en donne une.</p>${g.next ? `<p>Ensuite : <b>${SCHEMES[g.next].name}</b>. ${SCHEMES[g.next].text}</p>` : ''}${g.curses.length ? `<h3>Déjà à l’œuvre</h3>${g.curses.map((c) => `<p><b>${SCHEMES[c].name}.</b> ${SCHEMES[c].text}</p>`).join('')}` : ''}`); },
-  menu: () => openBook(`<h2>Menu</h2>${M?.game ? `<h3>Dire aux autres</h3><div class="emotes">${EMOTES.map((e, i) => `<button data-emote="${i}">${esc(e)}</button>`).join('')}</div>` : ''}<h3>Le reste</h3><div class="row"><button data-do="rules">Les règles</button><button data-do="sound">Le son</button>${net.solitary || !M ? '' : '<button data-do="copy">Copier le lien</button>'}<button data-do="leave">Quitter la table</button></div><p>${M?.me === 0 ? 'Tu es l’hôte : la partie vit dans cet onglet et se sauvegarde à chaque action. Ferme-le quand tu veux, puis « Reprendre l’expédition » depuis l’accueil.' : 'Si tu te déconnectes, ta place t’attend.'}</p>`),
+  menu: () => openBook(`<h2>Menu</h2>${M?.game ? `<h3>Dire aux autres</h3><div class="emotes">${EMOTES.map((e, i) => `<button data-emote="${i}">${esc(e)}</button>`).join('')}</div>` : ''}<h3>Le reste</h3><div class="row"><button data-do="rules">Les règles</button><button data-do="sound">Le son</button>${net.solitary || !M ? '' : '<button data-do="copy">Copier le lien</button>'}<button data-do="leave">Quitter la table</button></div><p>${M?.me === 0 ? 'Tu es l’hôte : la partie tourne dans cet onglet et s’enregistre à chaque action. Tu peux le fermer, puis choisir « Reprendre l’expédition » à l’accueil.' : 'Si tu perds la connexion, tu retrouveras ta place en revenant.'}</p>`),
   copy: async () => { const url = `${location.origin}${location.pathname}#${M.code}`; try { await navigator.clipboard.writeText(url); toast('Lien copié. Envoie-le à tes amis.'); } catch { openBook(`<h2>Le lien de la table</h2><p><code>${esc(url)}</code></p>`); } },
   start: () => net.send({ t: 'start' }),
   leave: () => {
     book.open && book.close();
     const host = M?.me === 0 && G() && G().phase !== 'end';
-    if (host) { openBook('<h2>Quitter la table ?</h2><p>Tu peux aussi fermer simplement l’onglet : l’expédition t’attendra à l’accueil. Abandonner l’efface.</p><div class="row"><button class="main" data-do="pause">Garder pour plus tard</button><button data-do="quit">Abandonner l’expédition</button></div>'); return; }
+    if (host) { openBook('<h2>Quitter la table ?</h2><p>Tu peux aussi fermer simplement l’onglet : l’expédition pourra reprendre depuis l’accueil. L’abandonner l’efface.</p><div class="row"><button class="main" data-do="pause">Garder pour plus tard</button><button data-do="quit">Abandonner l’expédition</button></div>'); return; }
     DO.quit();
   },
   pause: () => { location.hash = ''; location.reload(); },

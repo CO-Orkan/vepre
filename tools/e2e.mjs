@@ -91,7 +91,7 @@ const scenarios = {
   /** La fin heureuse : butin de la Concierge, Remontée, écran de victoire. */
   fin: async () => {
     const p = await player('Ana'); await p.click('[value=solo]'); for (const h of ['aldric', 'seraphine']) await p.click(`[data-lock=${h}]`); await p.click('[data-do=start]'); await p.waitForSelector('.map');
-    check(await forward(p, (S, next) => S.phase === 'loot' && next.phase === 'climb'), 'Concierge battue, butin à prendre');
+    check(await forward(p, (S, next) => S.phase === 'loot' && next.phase === 'climb' && S.heroes.every((h) => h.hp > h.max / 2)), 'Concierge battue, butin à prendre');
     await until([[p, 'fin']], async () => (await state(p)).phase === 'climb' && !(await state(p)).over, 20000); await p.waitForSelector('[data-do=climb]'); await shot(p, 'fin-remontee'); check(true, 'après le butin, la Remontée s’affiche');
     await until([[p, 'fin']], async () => (await state(p)).kind === 'ascent', 15000); check((await state(p)).kind === 'ascent', 'la Remontée commence');
     check(await forward(p, (S, next) => next.phase === 'end' && next.ended.won), 'Remontée presque finie');

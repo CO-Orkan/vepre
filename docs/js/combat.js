@@ -182,7 +182,7 @@ function bossOmens(S, ev) {
   const C = S.combat, b = C.units.find((u) => u.type === 'concierge');
   if (!b) return;
   const rage = b.hp <= b.max / 2;
-  if (rage && !C.rage) { C.rage = true; ev.push({ t: 'phase', text: 'La Concierge arrache ses propres verrous.' }); }
+  if (rage && !C.rage) { C.rage = true; ev.push({ t: 'phase', text: 'La Concierge arrache les verrous de ses portes.' }); }
   const shut = C.doors.filter((d) => d.state !== 'open');
   for (const d of C.doors) if (d.state === 'open') d.state = 'shut';
   const many = (rage ? 2 : 1) - (S.heroes.length < 3 && C.round % 2 === 0 ? 1 : 0); // à deux, les portes soufflent une manche sur deux
@@ -415,7 +415,7 @@ export function act(S, ev, me, a) {
     case 'exit': {
       if (me.down || !C.exit.includes(me.c)) fail('Il faut être debout, devant la porte.');
       if (C.kind === 'boss') fail('La porte est fermée à clé.');
-      if (C.kind !== 'ascent' && heroesOf(C).some((u) => u.down)) fail('On n’abandonne personne ici.');
+      if (C.kind !== 'ascent' && heroesOf(C).some((u) => u.down)) fail('Impossible : un héros est à terre.');
       me.out = true;
       const heir = standing(C).sort((x, y) => dist(C, x.c, me.c) - dist(C, y.c, me.c))[0];
       if (C.lantern.on === me.id && heir) C.lantern = { on: heir.id };

@@ -1,6 +1,6 @@
 # Vêpre, la dernière expédition
 
-Donjon coopératif de cartes et de lumière pour 1 à 4 joueurs, dans le navigateur. Vous partagez une seule lanterne, et chaque braise que vous brûlez revient au donjon, qui s'en sert contre vous.
+Jeu de cartes coopératif dans un donjon sans lumière, pour 1 à 4 joueurs, dans le navigateur. Le groupe partage une lanterne et dix braises. Chaque braise dépensée donne une ombre au donjon, qui s'en sert pour déclencher ses mauvais coups.
 
 Une personne ouvre une table, envoie le code ou le lien, et c'est parti : ni compte, ni installation, ni serveur de jeu. Seul, on dirige deux héros.
 

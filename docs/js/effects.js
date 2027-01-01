@@ -34,7 +34,7 @@ export function effectsOn(S, i) {
     add(bad, u.down, 'wound', 'À terre', '', 'Ne joue qu’une carte par manche, sans se déplacer. Un allié voisin peut aider à se relever.', 'jusqu’à cette aide');
   }
   add(good, (C ? C.lantern.on === `h${i}` : S.bearer === i), 'lantern', 'Porte la lanterne', '', C ? 'La lumière du groupe suit ce héros.' : 'Ce héros choisit les portes.');
-  add(bad, h.wounds, 'wound', h.wounds > 1 ? 'Blessures' : 'Blessure', h.wounds, h.wounds >= 3 ? 'Tomber encore une fois, c’est mourir.' : 'Autant de cartes mortes dans son deck. Tomber avec 3 Blessures, c’est mourir.', 'le bivouac peut en retirer');
+  add(bad, h.wounds, 'wound', h.wounds > 1 ? 'Blessures' : 'Blessure', h.wounds, h.wounds >= 3 ? 'Sa prochaine chute sera mortelle.' : 'Autant de cartes injouables dans son deck. À 3 Blessures, la chute suivante est mortelle.', 'le bivouac peut en retirer');
   add(good, h.grudge, 'pierre', 'Rancune', h.grudge, `+${h.grudge * 2} à son prochain jet de butin.`, 'jusqu’au prochain objet gagné');
   add(base, true, H.res?.icon ?? 'eye', H.power, '', H.powerText);
   for (const r of h.relics) add(base, true, 'chest', RELICS[r].name, '', `${RELICS[r].text}${full(r) ? ` ${RELICS[r].full}` : ''}${r === 'suaire' && h.shroud ? ' Déjà servi.' : ''}`);

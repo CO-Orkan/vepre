@@ -133,3 +133,13 @@ Les explications sont dans `docs/js/glossary.js` (`LINES` pour Relais, Sournois,
 - `python tools/art.py` (Python, Pillow, numpy) découpe `assets/` vers `docs/art/`. L'ordre des cases est dans `CARDS`, en tête du script.
 - **Règle de l'orange :** une carte ne garde son orange que si elle s'embrase ou parle de feu. Le script le décide d'après `cards.js` ; les autres passent en os. À relancer si une carte gagne ou perd une ligne Embrasé.
 - Musique : `ffmpeg -i x.wav -c:a aac -b:a 112k -movflags +faststart docs/audio/nom.m4a`, puis une entrée dans `TUNES` (`audio.js`). Plusieurs versions d'un morceau s'enchaînent en fondu.
+
+## Ton des textes
+
+Un récit dit ce que le groupe voit, entend ou touche : un objet, un geste, un lieu. Pas de chute en miroir (« Rien n'a bougé. Rien n'a oublié. »), pas d'objet qui a des humeurs, pas de morale. Une règle dit l'effet et son chiffre. Éviter les accords qui supposent le genre d'un héros.
+
+`fill` (cards.js) accorde les mots selon le nombre et retire une phrase dont la valeur est 0. Un test relit toutes les cartes.
+
+## Formats d'écran
+
+Vérifiés : 390×844, 844×390, 1024×700, 1366×768, 1920×1080. Le téléphone couché (`max-height: 520px`) a sa propre disposition : héros en colonne à gauche, main compacte. Au-delà de 1700×900, les textes et les cartes grandissent.

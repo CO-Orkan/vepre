@@ -293,3 +293,15 @@ test('carte : sans la lanterne, on montre la porte qu’on préfère', () => {
   assert.deepEqual(perform(S, 1, { t: 'wish', h: 1, room: open[0] }).state.wishes, [null, null]);
   assert.equal(perform(S, 0, { t: 'go', room: open[0] }).state.wishes, null);
 });
+test('textes de cartes : ni valeur nulle, ni accord faux, affûtée ou non', () => {
+  for (const c of Object.values(CARDS)) for (const ref of c.up ? [c.id, `${c.id}+`] : [c.id]) for (const k of ['text', 'relay', 'sly', 'dose', 'boost']) {
+    if (c[k]) assert.doesNotMatch(fill(ref, c[k]), /undefined|\{|\b0 |\b1 (dégâts|points|cartes|ombres|Réactifs)|\b[2-9] (dégât|carte|ombre|Réactif)(?![\p{L}])/u, `${ref} ${k}`);
+  }
+  assert.equal(fill('ombre', CARDS.ombre.text), 'Déplace-toi de 3 à travers les ennemis.');
+});
+test('un vote secret se raconte avec les mots du choix, pas ses noms de code', () => {
+  let S = createExpedition(team('aldric', 'nyra', 'brom'), 3); S.phase = 'event'; S.step = { id: 'table', votes: [null, null, null] };
+  S = perform(S, 0, { t: 'choose', h: 0, v: 'manger' }).state; S = perform(S, 1, { t: 'choose', h: 1, v: 'jeuner' }).state;
+  const tale = perform(S, 2, { t: 'choose', h: 2, v: 'jeuner' }).events.find((e) => e.t === 'tale');
+  assert.deepEqual(tale.votes, ['Manger', 'Se méfier', 'Se méfier']); assert.match(tale.text, /^Aldric mange et reprend/);
+});

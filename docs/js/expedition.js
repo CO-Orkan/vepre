@@ -89,12 +89,12 @@ function fight(S, ev, r, kind) {
 function enter(S, ev, r) {
   if (S.curses.embuscade && ['brasero', 'evenement', 'coffre'].includes(r.type)) {
     delete S.curses.embuscade; S.todo = [{ k: 'room' }];
-    ev.push({ t: 'tale', title: 'Embuscade', text: 'La salle était trop calme.' });
+    ev.push({ t: 'tale', title: 'Embuscade', text: 'La porte claque derrière vous. Ils attendaient, cachés entre les piliers.' });
     return fight(S, ev, r, 'fight');
   }
   if (r.type === 'coffre' && S.curses.faim) {
     delete S.curses.faim; S.todo = [{ k: 'room' }];
-    ev.push({ t: 'tale', title: 'Faim des murs', text: 'Le coffre respire.' });
+    ev.push({ t: 'tale', title: 'Faim des murs', text: 'Le couvercle se soulève avant que vous y touchiez. Des griffes agrippent le bord.' });
     return fight(S, ev, r, 'elite');
   }
   if (r.type === 'combat' || r.type === 'elite') return fight(S, ev, r, r.type === 'elite' ? 'elite' : 'fight');
@@ -104,8 +104,8 @@ function enter(S, ev, r) {
 /** Effet propre d'une salle calme. */
 function arrive(S, ev, r) {
   r.done = true;
-  if (r.type === 'brasero') { gain(S, ev, 4); ev.push({ t: 'tale', title: 'Brasero', text: 'Des cendres encore tièdes. Vous en tirez 4 braises.' }); }
-  if (r.type === 'coffre') { S.treasure += 2; S.todo.push({ k: 'loot' }); if (S.light <= 2) { S.todo.push({ k: 'loot' }); ev.push({ t: 'tale', title: 'Ce qui brille dans le noir', text: 'Dans la pénombre, un second objet luit au fond du coffre.' }); } }
+  if (r.type === 'brasero') { gain(S, ev, 4); ev.push({ t: 'tale', title: 'Brasero', text: 'Les cendres sont encore chaudes. Vous récupérez 4 braises.' }); }
+  if (r.type === 'coffre') { S.treasure += 2; S.todo.push({ k: 'loot' }); if (S.light <= 2) { S.todo.push({ k: 'loot' }); ev.push({ t: 'tale', title: 'Double fond', text: 'La lanterne éclaire à peine, vous fouillez à tâtons. Sous une planche mal clouée, il y a un second objet.' }); } }
   if (r.type === 'evenement') S.todo.push({ k: 'event', id: S.events.pop() ?? 'table' });
   if (r.type === 'bivouac') S.todo.push({ k: 'camp' });
   next(S, ev);
@@ -138,11 +138,11 @@ function finish(S, ev) {
   S.combat = null;
   if (how === 'lost' || C.kind === 'ascent') return end(S, ev, how !== 'lost');
   const heritage = S.heroes.map((h) => h.dead && h.deck.filter((c) => !['base', 'wound'].includes(card(c).rar))).filter(Boolean).flat();
-  if (heritage.length && S.heroes.some((h) => !h.dead)) S.todo.unshift({ k: 'reward', title: 'Ce qu’il laisse derrière lui', picks: S.heroes.map((h) => (h.dead ? [] : shuffle(S, [...new Set(heritage)]).filter((c) => !card(c).cls || card(c).cls === h.cls).slice(0, 3))) });
+  if (heritage.length && S.heroes.some((h) => !h.dead)) S.todo.unshift({ k: 'reward', title: 'Un sac abandonné', picks: S.heroes.map((h) => (h.dead ? [] : shuffle(S, [...new Set(heritage)]).filter((c) => !card(c).cls || card(c).cls === h.cls).slice(0, 3))) });
   S.heroes = S.heroes.map((h) => (h.dead ? rescue(S, ev, h) : h));
   if (how === 'fled') {
     r.foes = left; S.floor.at = S.floor.from; S.todo = S.todo.filter((t) => t.title);
-    ev.push({ t: 'tale', title: 'Fuite', text: 'Vous refermez la porte. Ce qui est derrière vous attendra.' });
+    ev.push({ t: 'tale', title: 'Fuite', text: 'Vous claquez la porte et vous la calez. Les ennemis restent dans la salle, avec les blessures que vous leur avez faites.' });
     return next(S, ev);
   }
   r.foes = null;
@@ -161,7 +161,7 @@ function rescue(S, ev, h) {
   const cls = free.length ? pick(S, free) : h.cls;
   const H = { ...newHero(h.seat, cls, free.length ? HEROES[cls].name : pick(S, ['Aubin', 'Ysoline', 'Gaspard', 'Perrine', 'Lubin', 'Aliénor'])), grudge: h.grudge };
   for (const id of h.relics) S.pool.unshift(id);
-  ev.push({ t: 'tale', title: 'Un rescapé', text: `${h.name} reste ici. Dans le couloir, quelqu'un tousse : ${H.name}, d'une expédition que personne n'attendait plus.` });
+  ev.push({ t: 'tale', title: 'Un rescapé', text: `Il faut laisser le corps de ${h.name} sur place. Plus loin, quelqu’un appelle à voix basse : ${H.name} se cache là depuis une autre expédition, et se joint à vous.` });
   return H;
 }
 function offer(S, cls) {
@@ -227,24 +227,24 @@ function onEvent(S, ev, a, mine) {
   }
   if (a.t !== 'choose' || !E.options.some(([k]) => k === a.v)) fail('Choix inconnu.');
   if (E.secret) { mine(a.h); if (v[a.h]) fail('Ton choix est déjà fait.'); v[a.h] = a.v; if (v.some((x) => !x)) return; } else mine(S.bearer);
-  const who = (k) => v.flatMap((x, i) => (x === k ? [i] : [])), names = (l) => l.map((i) => S.heroes[i].name.split(' ')[0]).join(', ');
-  const tale = (text) => ev.push({ t: 'tale', title: E.name, text, votes: E.secret ? v : null });
+  const who = (k) => v.flatMap((x, i) => (x === k ? [i] : [])), names = (l) => l.map((i) => S.heroes[i].name.split(' ')[0]).join(', ').replace(/, ([^,]+)$/, ' et $1');
+  const tale = (text) => ev.push({ t: 'tale', title: E.name, text, votes: E.secret ? v.map((k) => E.options.find(([o]) => o === k)[1]) : null });
   const heal = (h, n) => { h.hp = Math.min(h.max, h.hp + n); };
   if (S.step.id === 'puits') {
     const l = who('jeter');
     for (const i of l) { const d = S.heroes[i].deck, j = d.findIndex((c) => c === 'frapper' || c === 'parer'); if (j >= 0) d.splice(j, 1); }
-    if (!l.length) tale('Personne ne jette rien. La voix reprend sa liste.');
-    else if (l.length === 1) { S.todo.unshift({ k: 'reward', title: 'Le puits répond', picks: S.heroes.map((h, i) => (i === l[0] ? shuffle(S, findable(h.cls).filter((c) => ['epique', 'legendaire'].includes(c.rar)).map((c) => c.id)).slice(0, 2) : [])) }); tale(`${names(l)} est seul à jeter quelque chose. Le puits apprécie.`); } else { S.todo.unshift({ k: 'reward', title: 'Le puits répond', picks: S.heroes.map((h, i) => (l.includes(i) ? offer(S, h.cls).filter((c) => CARDS[c].rar !== 'legendaire') : [])) }); tale(`${names(l)} jettent ensemble. Le puits partage, sans enthousiasme.`); }
+    if (!l.length) tale('Vous ne jetez rien. La voix reprend la liste au début.');
+    else if (l.length === 1) { S.todo.unshift({ k: 'reward', title: 'Le puits répond', picks: S.heroes.map((h, i) => (i === l[0] ? shuffle(S, findable(h.cls).filter((c) => ['epique', 'legendaire'].includes(c.rar)).map((c) => c.id)).slice(0, 2) : [])) }); tale(`${names(l)} jette une carte dans le puits. Le seau remonte, bien plus lourd qu’avant.`); } else { S.todo.unshift({ k: 'reward', title: 'Le puits répond', picks: S.heroes.map((h, i) => (l.includes(i) ? offer(S, h.cls).filter((c) => CARDS[c].rar !== 'legendaire') : [])) }); tale(`${names(l)} jettent une carte dans le puits. Le seau remonte avec de quoi les remplacer.`); }
   }
   if (S.step.id === 'table') {
     const l = who('manger'), j = who('jeuner');
     for (const i of l) heal(S.heroes[i], 8);
-    if (!j.length) { darken(S, ev, 3); tale('Tout le monde mange. Au dessert, les chaises se rapprochent. Le donjon gagne 3 ombres.'); } else if (j.length === 1) { gain(S, ev, 1); tale(`${names(j)} ne touche à rien, et trouve une braise sous l'assiette.`); } else tale(l.length ? `${names(l)} mangent. Les autres regardent.` : 'Personne ne mange. La soupe refroidit, vexée.');
+    if (!j.length) { darken(S, ev, 3); tale('Tout le monde mange. Quand vous relevez la tête, la moitié des bougies sont éteintes. Le donjon gagne 3 ombres.'); } else if (j.length === 1) { gain(S, ev, 1); tale(`${names(j)} ne touche à rien et soulève son assiette. Dessous, une braise encore rouge.`); } else tale(l.length ? `${names(l)} ${l.length > 1 ? 'mangent et reprennent' : 'mange et reprend'} des forces. Les autres surveillent la porte.` : 'Personne ne mange. Vous repartez le ventre vide.');
   }
   if (S.step.id === 'morts') {
-    if (a.v === 'fouiller') { darken(S, ev, 2); S.todo.unshift({ k: 'loot' }); tale('Au fond d’un sac, un objet emballé avec soin. Le feu éteint fume un peu.'); } else {
+    if (a.v === 'fouiller') { darken(S, ev, 2); S.todo.unshift({ k: 'loot' }); tale('Au fond d’un sac, un objet enveloppé dans un linge. Le donjon gagne 2 ombres.'); } else {
       for (const h of S.heroes) { const j = h.deck.indexOf('blessure'); if (j >= 0) { h.deck.splice(j, 1); h.wounds--; } else heal(h, 5); }
-      tale('Vous lisez les noms à voix haute. Cela prend du temps, et cela fait du bien.');
+      tale('Vous leur fermez les yeux et vous lisez leurs noms dans le carnet. Puis vous dormez un peu, à côté d’eux.');
     }
   }
   next(S, ev);
@@ -276,7 +276,7 @@ function onClimb(S, ev, a, mine) {
   const hunters = recruit(S, heroBudget(S.heroes.length, 'ascent') + Math.floor(S.shadow / 2)).filter((f) => f.type !== 'portebraise');
   S.shadow = 0;
   S.floor.at = r.c; S.phase = 'combat'; S.step = null;
-  ev.push({ t: 'tale', title: 'La Remontée', text: fled.length ? 'Vous repassez par la salle que vous aviez fuie. Rien n’a bougé. Rien n’a oublié.' : 'Vous connaissez cette salle. Elle vous connaît aussi.' });
+  ev.push({ t: 'tale', title: 'La Remontée', text: fled.length ? 'Vous repassez par la salle que vous aviez fuie. Ils y sont encore, et d’autres les ont rejoints.' : 'Vous aviez vidé cette salle. Entre-temps, d’autres sont arrivés.' });
   begin(S, ev, { kind: 'ascent', foes: [...(r.foes ?? []), ...hunters], plan: r.plan, flip: r.flip });
 }
 function end(S, ev, won) {

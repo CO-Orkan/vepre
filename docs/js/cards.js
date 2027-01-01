@@ -238,6 +238,9 @@ for (const id in CARDS) CARDS[id].id = id;
 export const base = (ref) => ref.replace('+', '');
 export const card = (ref) => CARDS[base(ref)];
 export const values = (ref) => (ref.endsWith('+') ? { ...card(ref).n, ...card(ref).up } : card(ref).n);
-export const fill = (ref, s) => s?.replace(/\{(\w)\}/g, (_, k) => values(ref)[k]);
+/** Texte d'une carte avec ses valeurs : accorde les mots, et tait ce qui vaut 0 avant l'affûtage. */
+export const fill = (ref, s) => s?.replace(/\{(\w)\}/g, (_, k) => values(ref)[k])
+  .replace(/\b(\d+) (dégât|point|carte|Réactif|ombre)s?(?!\p{L})/gu, (_, n, w) => `${n} ${w}${n > 1 ? 's' : ''}`)
+  .replace(/(?<=^|\. )(Pioche 0|0 \p{L}+)[^.]*\.\s*/gu, '').trim();
 export const findable = (cls) => Object.values(CARDS).filter((c) => !['base', 'wound'].includes(c.rar) && (!c.cls || c.cls === cls));
 export const WEIGHT = { commune: 60, rare: 28, epique: 9, legendaire: 4, maudite: 9 };
