@@ -130,6 +130,8 @@ function struck(freq, partials, { vol = 0.3, wet = 0.5, at = 0 } = {}) {
 
 const N = { D2: 73.4, A2: 110, D3: 146.8, F3: 174.6, A3: 220, Bb3: 233.1, D4: 293.7, E4: 329.6, F4: 349.2, A4: 440, D5: 587.3 };
 const strum = (notes, step, o = {}) => notes.forEach((n, i) => lute(N[n], { ...o, at: (o.at ?? 0) + i * step }));
+/** La musique s'efface un moment derrière un grand coup. */
+function duck(s) { if (!deck) return; const g = deck.level.gain, v = levels.music * 0.6, t = ctx.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(v * 0.3, t, 0.12); g.setTargetAtTime(v, t + s, 0.7); }
 const SOUNDS = {
   tap: () => hit('tap', { vol: 0.5, rate: 1.4, wet: 0.05 }),
   card: () => { hit('card', { vol: 0.6, wet: 0.12 }); hit('tap', { vol: 0.3, at: 0.06, wet: 0.1 }); },
@@ -147,6 +149,22 @@ const SOUNDS = {
   ember: () => { air(0.35, { from: 260, to: 2200, dur: 0.4 }); strum(['A3', 'D4', 'A4'], 0.08, { vol: 0.24 }); },
   scheme: () => { sub(0.6, { from: 52, to: 31, dur: 1.6 }); hit('creak', { vol: 0.5, rate: 0.5, wet: 0.8 }); hit('door', { vol: 0.4, rate: 0.5, at: 0.5, wet: 0.8 }); },
   door: () => { hit('door', { vol: 0.6, rate: 0.8, wet: 0.5 }); hit('creak', { vol: 0.35, at: 0.05 }); },
+  smoke: () => { air(0.5, { from: 2600, to: 260, dur: 1.1, swell: false, q: 0.5 }); hit('cloth', { vol: 0.4, rate: 0.6, wet: 0.5 }); },
+  slip: () => { air(0.5, { from: 1500, to: 90, dur: 0.42, swell: false, q: 0.8 }); sub(0.4, { from: 90, to: 38, dur: 0.5, at: 0.1 }); air(0.45, { from: 120, to: 2000, dur: 0.4, at: 0.55 }); hit('cloth', { vol: 0.5, rate: 0.7, at: 0.92, wet: 0.6 }); },
+  // Grandes cartes
+  legend: () => { duck(5); air(0.55, { from: 90, to: 2600, dur: 0.82 }); sub(0.5, { from: 42, to: 60, dur: 1 }); strum(['D2', 'A2', 'D3', 'F3', 'A3', 'D4'], 0.11, { vol: 0.3, wet: 0.9, at: 0.1 }); hit('stone', { vol: 0.9, rate: 0.55, at: 0.8, wet: 0.7 }); hit('bell', { vol: 0.5, rate: 0.5, at: 0.8, wet: 1 }); sub(1, { from: 120, to: 28, dur: 1.5, at: 0.8 }); strum(['D3', 'A3', 'D4', 'F4', 'A4', 'D5'], 0.02, { vol: 0.34, wet: 0.9, at: 0.82 }); },
+  epic: () => { duck(3); air(0.45, { from: 200, to: 3000, dur: 0.34 }); hit('stone', { vol: 0.7, rate: 0.7, at: 0.32, wet: 0.5 }); hit('plate', { vol: 0.35, rate: 0.6, at: 0.32, wet: 0.7 }); sub(0.8, { from: 110, to: 34, dur: 0.8, at: 0.32 }); strum(['D3', 'A3', 'D4', 'F4'], 0.02, { vol: 0.3, wet: 0.8, at: 0.33 }); },
+  shatter: () => { for (let i = 0; i < 6; i++) hit('glass', { vol: 0.5 - i * 0.06, rate: 0.7 + i * 0.17, at: i * 0.045, wet: 0.7 }); hit('stone', { vol: 0.6, rate: 0.8 }); sub(0.7, { from: 100, to: 32, dur: 0.6 }); },
+  toll: (i = 0) => { const v = 0.3 + i * 0.07; struck(73.4, [[0.5, 0.7, 3.5], [1, 1, 3], [1.19, 0.6, 2.2], [1.5, 0.45, 1.8], [2, 0.6, 1.5], [2.74, 0.35, 0.9], [4.07, 0.2, 0.5]], { vol: v, wet: 0.9 }); hit('bell', { vol: v, rate: 0.35, wet: 1 }); sub(0.5 + i * 0.2, { from: 90, to: 32, dur: 1 }); },
+  eclipse: () => { air(0.4, { from: 1800, to: 90, dur: 1.3 }); sub(0.5, { from: 58, to: 32, dur: 2.2 }); strum(['A3', 'F3', 'D3', 'A2', 'D2'], 0.25, { vol: 0.3, wet: 1 }); },
+  dawn: () => { strum(['D3', 'A3', 'D4', 'E4', 'F4', 'A4', 'D5'], 0.19, { vol: 0.28, wet: 1 }); air(0.4, { from: 250, to: 3600, dur: 1.45 }); },
+  beam: () => { struck(587.3, [[1, 1, 1.8], [1.5, 0.6, 1.5], [2, 0.5, 1.1], [3, 0.3, 0.7]], { vol: 0.2, wet: 1 }); hit('bell', { vol: 0.35, rate: 0.9, wet: 1 }); sub(0.9, { from: 130, to: 34, dur: 1.1 }); air(0.4, { from: 3400, to: 300, dur: 0.8, swell: false }); },
+  charge: () => { air(0.5, { from: 120, to: 3200, dur: 0.95, q: 3 }); sub(0.45, { from: 38, to: 62, dur: 1 }); },
+  zap: () => { air(0.7, { from: 5200, to: 500, dur: 0.16, swell: false, q: 0.6 }); hit('slash', { vol: 0.35, rate: 1.7 }); hit('stone', { vol: 0.5, rate: 0.9, at: 0.03 }); sub(0.7, { from: 160, to: 38, dur: 0.45 }); },
+  blades: () => { for (let i = 0; i < 4; i++) hit('slash', { vol: 0.45, rate: 1.1 + i * 0.14, at: i * 0.07, wet: 0.4 }); },
+  quake: (i = 0) => { hit('stone', { vol: 0.8, rate: 0.62 - i * 0.07, wet: 0.5 }); hit('punch', { vol: 0.7, rate: 0.7 }); sub(0.75 + i * 0.15, { from: 110, to: 28, dur: 0.6 + i * 0.3 }); },
+  boom: () => { hit('glass', { vol: 0.6, rate: 0.7, wet: 0.5 }); hit('stone', { vol: 0.9, rate: 0.45, wet: 0.7 }); sub(1, { from: 150, to: 26, dur: 1.5 }); air(0.7, { from: 1600, to: 90, dur: 1, swell: false, q: 0.5 }); },
+  hush: () => { air(0.3, { from: 900, to: 120, dur: 0.5 }); for (const at of [0.15, 0.55]) sub(0.6, { from: 62, to: 40, dur: 0.3, at }); hit('creak', { vol: 0.35, rate: 1.3, at: 0.25 }); },
   arrow: () => { hit('wood', { vol: 0.5, rate: 1.7, wet: 0.1 }); air(0.3, { from: 2400, to: 500, dur: 0.18, swell: false }); },
   leap: () => { hit('cloth', { vol: 0.4, rate: 1.5 }); air(0.22, { from: 400, to: 1600, dur: 0.25 }); },
   heave: () => { hit('creak', { vol: 0.35, rate: 0.55, wet: 0.4 }); hit('stone', { vol: 0.5, rate: 0.5, at: 0.36 }); sub(0.5, { from: 70, to: 34, dur: 0.5, at: 0.36 }); },

@@ -205,6 +205,10 @@ function give(S, ev, h, id, info) {
 // --- Événements ----------------------------------------------------------------------------
 function onEvent(S, ev, a, mine) {
   const E = EVENTS[S.step.id], v = S.step.votes;
+  if (a.t === 'wish') { // un avis, visible de tous : il ne décide de rien, et se change ou se retire à volonté
+    mine(a.h); if (E.secret || a.h === S.bearer || !E.options.some(([k]) => k === a.v)) fail('Avis impossible ici.');
+    const w = S.step.wishes ??= S.heroes.map(() => null); w[a.h] = w[a.h] === a.v ? null : a.v; return;
+  }
   if (a.t !== 'choose' || !E.options.some(([k]) => k === a.v)) fail('Choix inconnu.');
   if (E.secret) { mine(a.h); if (v[a.h]) fail('Ton choix est déjà fait.'); v[a.h] = a.v; if (v.some((x) => !x)) return; } else mine(S.bearer);
   const who = (k) => v.flatMap((x, i) => (x === k ? [i] : [])), names = (l) => l.map((i) => S.heroes[i].name.split(' ')[0]).join(', ');

@@ -95,7 +95,7 @@ export function painted(tex, hot) {
     fragmentShader: /* glsl */`
       precision highp float; layout(location=0) out vec4 oCol; layout(location=1) out vec4 oGeo;
       in vec2 vU; in vec3 vL, vN; in float vZ; flat in vec3 vO;
-      uniform sampler2D uArt, uMask; uniform vec4 uLamp; uniform vec2 uBoard; uniform vec3 uHue, uBone; uniform float uHot, uFade, uFlash;
+      uniform sampler2D uArt, uMask; uniform vec4 uLamp; uniform vec2 uBoard; uniform vec3 uHue, uBone; uniform float uHot, uFade, uFlash, uShade;
       ${NOISE}${HATCH}
       void main(){
         vec4 t=texture(uArt,vU);
@@ -110,8 +110,9 @@ export function painted(tex, hot) {
         vec3 night=uHue*(l*.34+cut*l*.3);
         vec3 col=mix(night,day,mask);
         col=mix(col,t.rgb*1.1,flame*uHot);
+        col=mix(col,uHue*(.03+.5*smoothstep(.55,.85,l)*cut),uShade); // devenue ombre : il n'en reste que l'arête
         col=mix(col,uBone,uFlash);
-        oCol=vec4(col,max(mask*.8,flame*uHot)); oGeo=vec4(normalize(vN)*.5+.5,vZ);
+        oCol=vec4(col,max(mask*.8,flame*uHot)*(1.-uShade)); oGeo=vec4(normalize(vN)*.5+.5,vZ);
       }`,
   });
 }
@@ -142,6 +143,24 @@ export function marker(color, style) {
         else k=step(abs(vU.y*.9+a.x-.05+.06*sin(uTime*3.)),.06)*step(a.x,.3)+step(abs(vU.y*.9+a.x-.24+.06*sin(uTime*3.)),.05)*step(a.x,.3);
         if(k<.5) discard;
         oCol=vec4(uCol,1.); oGeo=vec4(normalize(vN)*.5+.5,vZ);
+      }`,
+  });
+}
+
+/** Flaque d'ombre, au bord qui grouille. Nyra y passe d'une case à l'autre. */
+export function pool() {
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { uHue: shared.uHue, uTime: shared.uTime, uSize: { value: 0 } },
+    vertexShader: 'out vec2 vU; out float vZ; void main(){ vU=uv-.5; vec4 m=modelViewMatrix*vec4(position,1.); vZ=-m.z; gl_Position=projectionMatrix*m; }',
+    fragmentShader: /* glsl */`
+      precision highp float; layout(location=0) out vec4 oCol; layout(location=1) out vec4 oGeo;
+      in vec2 vU; in float vZ; uniform vec3 uHue; uniform float uTime, uSize;
+      ${NOISE}
+      void main(){
+        float r=length(vU)*2., a=atan(vU.y,vU.x), e=uSize*(.62+.38*noise(vec3(cos(a)*2.6,sin(a)*2.6,uTime*5.)));
+        if(r>e) discard;
+        float rim=smoothstep(e-.09,e-.03,r), swirl=step(.8,noise(vec3(a*1.6+r*5.-uTime*7.,r*7.,uTime)));
+        oCol=vec4(uHue*(rim*1.25+swirl*.3*r),0.); oGeo=vec4(.5,1.,.5,vZ);
       }`,
   });
 }

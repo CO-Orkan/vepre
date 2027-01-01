@@ -211,7 +211,6 @@ const PROPS = {
     k.add(ring(0.26, 0.022), { at: [0, 0.03, 0], rot: [Math.PI / 2, 0, 0], lift: 0.25 }); k.add(rod(0.08, 0.08, 0.03), { at: [0, 0.03, 0], lift: 0.4 });
     for (let i = 0; i < 12; i++) { const a = (i * TAU) / 12; k.add(cone(0.03, 0.15, 5), { at: [Math.cos(a) * 0.25, 0.1, Math.sin(a) * 0.25], rot: [-Math.sin(a) * 0.35, 0, Math.cos(a) * 0.35], lift: 0.45 }); }
   },
-  fumes(k) { for (const [x, y, z, r] of [[-0.26, 0.12, 0.1, 0.13], [0.2, 0.16, 0.2, 0.15], [0.05, 0.1, -0.28, 0.14], [-0.1, 0.3, -0.12, 0.1], [0.28, 0.33, -0.1, 0.09], [-0.3, 0.38, -0.05, 0.07], [0.02, 0.1, 0.34, 0.1]]) k.add(ball(r, 12, 8), { at: [x, y, z], scale: [1.25, 0.8, 1.1], lift: -0.15, fine: 46 }); },
 };
 export function prop(name) { const k = new Kit(); PROPS[name](k); return k.build(); }
 

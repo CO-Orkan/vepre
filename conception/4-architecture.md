@@ -108,6 +108,24 @@ Les explications sont dans `docs/js/glossary.js` (`LINES` pour Relais, Sournois,
 - L'événement `foes` affiche la bannière « Le donjon frappe ».
 - Pour rejouer une attaque depuis la console, en combat : `vepre.demo({ t: 'strike', id, to: 'h0', act: 'strike' })`.
 
+## Cartes épiques et légendaires
+
+- `spectacle.js` : présentation commune (noir, carte, nom gravé, éclats ou coupe en deux), puis une scène par carte dans `SCENES`. Une nouvelle carte épique ou légendaire a besoin d'une entrée dans `SCENES` et `TINT` ; sans elle, seule la présentation est jouée.
+- Durée : environ 5 s pour une légendaire, 3 s pour une épique. Un clic, Espace ou Échap passe à la suite. Rien n'est joué si le système demande moins d'animations.
+- La scène connaît les unités touchées par `e.touched`, calculé dans `show` à partir des événements qui suivent.
+- Essai depuis la console, en combat : `vepre.demo({ t: 'play', id: 'h0', card: 'vepres', to: null })`.
+
+## Nuages et ombres
+
+- `fog.js` dessine les nuages en volume après la plaque, en lisant sa profondeur pour se fondre dans les figurines. `stage.sync` garde un nuage `toxic` par entrée de `C.clouds` et un `veil` par héros caché (`u.veil`). Les fumées de passage (`fx.smoke`) utilisent les bouffées de `puff`.
+- Nyra passe par l'ombre (`Stage.#slip`) quand une de ses cartes la déplace. Une carte sacrifiée la fait marcher normalement.
+- `tools/vendor.js` ne garde que les classes three.js citées dans `scene`, `sculpt`, `ink` et `fog`.
+
+## Choix à plusieurs
+
+- `quorum` (`main.js`) montre qui a choisi et qui manque (butin, récompense, bivouac, votes secrets). Il ne dit jamais quoi.
+- Événement tranché par le Porteur : les autres envoient `{ t: 'wish', h, v }`, rangé dans `step.wishes` et visible de tous. Un avis ne décide de rien.
+
 ## Images et musiques
 
 - `python tools/art.py` (Python, Pillow, numpy) découpe `assets/` vers `docs/art/`. L'ordre des cases est dans `CARDS`, en tête du script.

@@ -261,3 +261,14 @@ test('panneau des effets : lit la vue d’un autre joueur, et suit l’état ré
   assert.ok(!names(effectsOn(viewFor(S, 1), 0).bad).some((n) => ['Faille', 'Feu'].includes(n)));
   for (const cls in HEROES) { const T = arena([cls, cls === 'aldric' ? 'nyra' : 'aldric'], ['rampant']); T.combat.slam = [unit(T.combat, 'h0').c]; const e = effectsOn(viewFor(T, 0), 0); assert.doesNotMatch(JSON.stringify(e), /undefined|NaN/, cls); }
 });
+
+test('avis : chacun montre sa préférence, seul le Porteur décide', () => {
+  let S = createExpedition(team('aldric', 'nyra', 'brom'), 3); S.phase = 'event'; S.step = { id: 'morts', votes: [null, null, null] }; S.bearer = 0;
+  S = perform(S, 1, { t: 'wish', h: 1, v: 'fouiller' }).state; S = perform(S, 2, { t: 'wish', h: 2, v: 'veiller' }).state;
+  assert.deepEqual(viewFor(S, 0).step.wishes, [null, 'fouiller', 'veiller']); assert.equal(S.phase, 'event');
+  S = perform(S, 1, { t: 'wish', h: 1, v: 'veiller' }).state; S = perform(S, 2, { t: 'wish', h: 2, v: 'veiller' }).state; // change d'avis ; redemander le même le retire
+  assert.deepEqual(S.step.wishes, [null, 'veiller', null]);
+  assert.throws(() => perform(S, 1, { t: 'wish', h: 2, v: 'veiller' })); assert.throws(() => perform(S, 1, { t: 'choose', h: 1, v: 'veiller' })); assert.throws(() => perform(S, 0, { t: 'wish', h: 0, v: 'veiller' }));
+  assert.notEqual(perform(S, 0, { t: 'choose', h: 0, v: 'veiller' }).state.phase, 'event');
+  S.step = { id: 'table', votes: [null, null, null] }; assert.throws(() => perform(S, 1, { t: 'wish', h: 1, v: 'manger' })); // un vote secret reste secret
+});

@@ -1,5 +1,6 @@
 // Effets dessinés par-dessus le plateau : trajectoires, impacts, auras. Une toile 2D, active seulement quand il y a de quoi dessiner.
 import { shape } from './icons.js';
+import { puff } from './fog.js';
 
 const BONE = '#f1e7d0', INK = '#a5efdb', FIRE = '#ff8b3d', BLOOD = '#ff6079', TAU = Math.PI * 2;
 const FLAMES = new Set(['torche', 'feu', 'enflammee', 'deflagration', 'cocktail']);
@@ -7,7 +8,7 @@ const STYLE = { ezekiel: 'arcane', seraphine: 'holy', nyra: 'shadow', silas: 'ar
 const COLOR = { fire: FIRE, arcane: INK, holy: '#fff6dc', shadow: '#7fd0bd', arrow: BONE, dark: BLOOD, brew: '#8fe3c4', steel: BONE };
 /** Style d'une carte : le feu d'abord, sinon celui de son héros. */
 export const styleOf = (K) => (FLAMES.has(K.id) ? 'fire' : STYLE[K.cls] ?? 'steel');
-const R = (a, b) => a + Math.random() * (b - a), out = (t) => 1 - (1 - t) ** 3;
+const R = (a, b) => a + Math.random() * (b - a), out = (t) => 1 - (1 - t) ** 3, part = (t, a, b) => Math.max(0, Math.min(1, (t - a) / (b - a)));
 
 export class Fx {
   constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); this.live = new Set(); this.calm = matchMedia('(prefers-reduced-motion: reduce)'); this.pace = 1; }
@@ -16,6 +17,9 @@ export class Fx {
     if (this.calm.matches || document.hidden) return Promise.resolve();
     return new Promise((done) => { this.live.add({ at: performance.now() + delay, ms: ms * this.pace, draw, done }); if (!this.run) { this.run = true; requestAnimationFrame((n) => this.#frame(n)); } });
   }
+  /** Dessin libre, pour les grandes scènes. */
+  draw(ms, f, delay = 0) { return this.#add(ms, f, delay); }
+  clear() { for (const f of this.live) f.done(); this.live.clear(); }
   #frame(now) {
     const d = Math.min(2, devicePixelRatio || 1), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d), g = this.g;
     if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
@@ -29,12 +33,12 @@ export class Fx {
     if (this.live.size) requestAnimationFrame((n) => this.#frame(n)); else { this.run = false; g.clearRect(0, 0, innerWidth, innerHeight); }
   }
   /** Éclats : traits courts qui fusent et retombent. */
-  sparks(p, color, n = 14, { s = 1, up = 0, fall = 260, ms = 520, wide = TAU, from = 0 } = {}) {
+  sparks(p, color, n = 14, { s = 1, up = 0, fall = 260, ms = 520, wide = TAU, from = 0, delay = 0 } = {}) {
     const bits = Array.from({ length: n }, () => { const a = from + R(-wide / 2, wide / 2), v = R(70, 230) * s; return { x: Math.cos(a) * v, y: Math.sin(a) * v - up, w: R(1, 2.8), l: R(0.02, 0.06) }; });
     return this.#add(ms, (g, t) => {
       g.strokeStyle = color; g.globalAlpha = 1 - t * t; const k = t * ms / 1000;
       for (const b of bits) { const at = (q) => [p.x + b.x * q, p.y + b.y * q + fall * q * q]; g.lineWidth = b.w * (1 - t * 0.6); g.beginPath(); g.moveTo(...at(Math.max(0, k - b.l))); g.lineTo(...at(k)); g.stroke(); }
-    });
+    }, delay);
   }
   /** Langues de feu qui montent. */
   flames(p, n = 12, s = 1) {
@@ -58,8 +62,8 @@ export class Fx {
     return this.#add(ms, (g, t) => {
       const beat = Math.floor(t * 6);
       if (beat !== last) { last = beat; const n = 9, dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, w = Math.min(26, len * 0.1); path = Array.from({ length: n + 1 }, (_, i) => { const k = i / n, j = i && i < n ? R(-w, w) : 0; return [a.x + dx * k - dy / len * j, a.y + dy * k + dx / len * j]; }); }
-      g.shadowColor = color; g.shadowBlur = 18; g.globalAlpha = 1 - t * 0.7;
-      for (const [w, c] of [[7, color], [2.4, '#ffffff']]) { g.strokeStyle = c; g.lineWidth = w * (1 - t * 0.5); g.beginPath(); path.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.stroke(); }
+      g.globalAlpha = 1 - t * 0.7;
+      for (const [w, c] of [[20, `${color}22`], [12, `${color}44`], [6, color], [2.4, '#ffffff']]) { g.strokeStyle = c; g.lineWidth = w * (1 - t * 0.5); g.beginPath(); path.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.stroke(); }
     });
   }
   /** Trait qui file en ligne droite. */
@@ -74,10 +78,21 @@ export class Fx {
   }
   /** Colonne de lumière. */
   pillar(p, color, h = 210, ms = 620) { return this.#add(ms, (g, t) => { const w = 34 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5) * (1 - t * 0.5), c = g.createLinearGradient(0, p.y - h, 0, p.y); c.addColorStop(0, '#fff6dc00'); c.addColorStop(1, color); g.globalAlpha = 0.6 * (1 - t); g.fillStyle = c; g.beginPath(); g.moveTo(p.x - w * 0.5, p.y - h); g.lineTo(p.x + w * 0.5, p.y - h); g.lineTo(p.x + w, p.y); g.ellipse(p.x, p.y, w, w * 0.4, 0, 0, Math.PI); g.fill(); }); }
-  smoke(p, color, s = 1) { const b = Array.from({ length: 11 }, () => ({ a: R(0, TAU), d: R(12, 52) * s, r: R(12, 27) * s })); return this.#add(760, (g, t) => { for (const k of b) { const q = out(t), x = p.x + Math.cos(k.a) * k.d * q, y = p.y + Math.sin(k.a) * k.d * 0.6 * q - 24 * t; g.globalAlpha = 0.55 * (1 - t); g.fillStyle = '#0b0a0d'; g.beginPath(); g.arc(x, y, k.r * (0.5 + q * 0.7), 0, TAU); g.fill(); g.strokeStyle = color; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, k.r * (0.5 + q * 0.7), k.a, k.a + 2.4); g.stroke(); } }); }
+  /** Fumée qui gonfle, roule et monte. */
+  smoke(p, color, s = 1) { const b = Array.from({ length: 13 }, (_, i) => ({ a: R(0, TAU), d: R(6, 50) * s, r: R(24, 46) * s, v: R(-1, 1), i, l: R(0, 0.16) })); return this.#add(1150, (g, t) => { for (const k of b) { const q = (t - k.l) / (1 - k.l); if (q <= 0) continue; const e = out(q), z = k.r * (0.35 + e * 0.95); g.save(); g.globalAlpha = Math.min(1, q * 7) * (1 - q) ** 1.3 * 0.95; g.translate(p.x + Math.cos(k.a) * k.d * e, p.y + Math.sin(k.a) * k.d * 0.55 * e - 46 * s * q); g.rotate(k.v * q * 0.9); g.drawImage(puff(color, k.i), -z, -z, z * 2, z * 2); g.restore(); } }); }
   /** Le dessin d'une icône, gravé dans l'air au-dessus de quelqu'un. */
   sigil(p, name, color, s = 1) { const path = new Path2D(shape(name)); return this.#add(720, (g, t) => { const k = (0.55 + 0.45 * out(Math.min(1, t * 3))) * 2.9 * s; g.translate(p.x, p.y - 26 * out(t)); g.scale(k, k); g.translate(-12, -12); g.globalAlpha = t < 0.6 ? 1 : (1 - t) / 0.4; g.shadowColor = color; g.shadowBlur = 18; for (const [w, c] of [[4, '#0b0a0d'], [1.5, color]]) { g.strokeStyle = c; g.lineWidth = w; g.stroke(path); } }); }
   motes(p, color, n = 14, s = 1) { const b = Array.from({ length: n }, () => ({ x: R(-30, 30) * s, y: R(-10, 30) * s, d: R(0, 0.4), r: R(1.5, 3.6) })); return this.#add(900, (g, t) => { g.fillStyle = color; g.shadowColor = color; g.shadowBlur = 9; for (const k of b) { const q = (t - k.d) / 0.6; if (q <= 0 || q >= 1) continue; g.globalAlpha = Math.sin(q * Math.PI); g.beginPath(); g.arc(p.x + k.x + Math.sin(q * 5 + k.x) * 5, p.y + k.y - 75 * s * q, k.r, 0, TAU); g.fill(); } }); }
+
+  // --- Grandes cartes
+  /** Lance de lumière tombée de la voûte jusqu'au sol. */
+  beam(p, color, ms = 900, delay = 0) { return this.#add(ms, (g, t) => { const q = Math.min(1, t * 7), w = 30 * (1 - t) ** 0.6, y = p.y * q; for (const [k, c, o] of [[2.4, color, 0.3], [1, color, 0.85], [0.4, '#fffdf4', 1]]) { g.globalAlpha = o * (1 - t); g.fillStyle = c; g.fillRect(p.x - w * k / 2, 0, w * k, y); } if (q === 1) { g.globalAlpha = 1 - t; g.strokeStyle = color; g.lineWidth = 4 * (1 - t) + 1; g.beginPath(); g.ellipse(p.x, p.y, 95 * out(t), 42 * out(t), 0, 0, TAU); g.stroke(); } }, delay); }
+  /** Un trait de lame d'un bord à l'autre de l'écran. */
+  cut(p, color, a = 0, delay = 0) { const L = Math.hypot(innerWidth, innerHeight); return this.#add(420, (g, t) => { const q = out(Math.min(1, t * 4)), w = 9 * (1 - t) ** 2; g.translate(p.x, p.y); g.rotate(a); g.globalAlpha = 1 - t * t; for (const [k, c] of [[2.6, `${color}44`], [1, color]]) { g.fillStyle = c; g.beginPath(); g.moveTo(-L, 0); g.lineTo(-L + L * q, -w * k); g.lineTo(-L + 2 * L * q, 0); g.lineTo(-L + L * q, w * k); g.fill(); } }, delay); }
+  /** Le dallage se fend. */
+  cracks(p, color, r = 120) { const arms = Array.from({ length: 9 }, (_, i) => { let a = (i / 9) * TAU + R(-0.25, 0.25); const q = [[0, 0]]; let d = 0; const end = r * R(0.55, 1); while (d < end) { d += end / 5; a += R(-0.3, 0.3); q.push([Math.cos(a) * d, Math.sin(a) * d * 0.48]); } return q; }); return this.#add(1000, (g, t) => { const n = out(Math.min(1, t * 6)) * 5; g.translate(p.x, p.y); g.globalAlpha = 1 - part(t, 0.5, 1); for (const [w, c] of [[7, '#0b0a0d'], [2.2, color]]) { g.strokeStyle = c; for (const q of arms) { g.lineWidth = w * (1 - t * 0.5); g.beginPath(); q.forEach((k, i) => { if (i <= n) g.lineTo(...k); }); g.stroke(); } } }); }
+  /** Mâchoires de piège qui claquent. */
+  jaws(p, s = 1) { return this.#add(620, (g, t) => { const shut = Math.min(1, t * 6) ** 2, r = 34 * s; g.translate(p.x, p.y - 6 * s); g.globalAlpha = 1 - part(t, 0.6, 1); g.strokeStyle = BONE; g.fillStyle = '#0b0a0d'; g.lineWidth = 2.4 * s; for (const d of [-1, 1]) { g.save(); g.rotate(d * (1 - shut) * 1.25); g.beginPath(); g.moveTo(-r, 0); for (let i = 0; i <= 10; i++) { const a = Math.PI - (i / 10) * Math.PI, k = i % 2 ? 0.72 : 1; g.lineTo(Math.cos(a) * r * k + d * 3, -Math.sin(a) * r * k * 1.15); } g.stroke(); g.restore(); } }); }
 
   // --- Attaques des ennemis
   /** Un tireur ajuste : le trait se tend et tremble avant de partir. */
@@ -91,7 +106,7 @@ export class Fx {
     this.wave(p, BLOOD, 95 * s, 420); this.sparks(p, BONE, 12, { s: 0.9 * s, up: 130, wide: Math.PI, from: -Math.PI / 2 });
   }
   /** Ce qui vit dans le noir ouvre les yeux. */
-  eyes(p, s = 1) { return this.#add(520, (g, t) => { const o = Math.sin(t * Math.PI); g.fillStyle = BLOOD; g.shadowColor = BLOOD; g.shadowBlur = 16; for (const d of [-1, 1]) { g.beginPath(); g.ellipse(p.x + d * 11 * s, p.y - 26 * s, 6.5 * s, 4 * s * o + 0.2, d * 0.25, 0, TAU); g.fill(); } }); }
+  eyes(p, s = 1, color = BLOOD) { return this.#add(520, (g, t) => { const o = Math.sin(t * Math.PI); g.fillStyle = color; g.shadowColor = color; g.shadowBlur = 16; for (const d of [-1, 1]) { g.beginPath(); g.ellipse(p.x + d * 11 * s, p.y - 26 * s, 6.5 * s, 4 * s * o + 0.2, d * 0.25, 0, TAU); g.fill(); } }); }
 
   /** Ce qui part du lanceur. `a`, `b` : torse du lanceur et de la cible ; `near` : au contact. */
   async cast(K, { a, b, foot, near, s, boost }) {
@@ -111,7 +126,7 @@ export class Fx {
   }
   /** Ce que fait un coup en arrivant. */
   impact(st, p, n, s = 1) {
-    if (st === 'claw') this.claws(p, s); else if (st === 'bite') this.smoke(p, BLOOD, 0.6 * s); else if (st === 'crush') this.wave({ x: p.x, y: p.y + 30 * s }, BLOOD, 80 * s, 320); else if (st === 'fire') this.flames({ x: p.x, y: p.y + 18 * s }, 14, s); else if (st === 'dark' || st === 'shadow') this.smoke(p, COLOR[st], 0.7 * s); else if (st === 'brew') this.wave({ x: p.x, y: p.y + 30 * s }, COLOR.brew, 70 * s, 360);
+    if (st === 'claw') this.claws(p, s); else if (st === 'bite') this.smoke(p, BLOOD, 0.6 * s); else if (st === 'crush') this.wave({ x: p.x, y: p.y + 30 * s }, BLOOD, 80 * s, 320); else if (st === 'fire') { this.smoke({ x: p.x, y: p.y - 14 * s }, '#8d8470', 0.75 * s); this.flames({ x: p.x, y: p.y + 18 * s }, 14, s); } else if (st === 'dark' || st === 'shadow') this.smoke(p, COLOR[st], 0.7 * s); else if (st === 'brew') this.wave({ x: p.x, y: p.y + 30 * s }, COLOR.brew, 70 * s, 360);
     this.sparks(p, ['claw', 'crush', 'bite', 'quarrel'].includes(st) ? BLOOD : COLOR[st] ?? BONE, Math.min(26, 7 + n * 2), { s: s * Math.min(1.5, 0.75 + n * 0.06), up: 60 });
   }
 }

@@ -4,7 +4,7 @@ import { Room, settleSigns } from '../docs/js/room.js';
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 function table(names, o = {}) {
-  const room = new Room({ graceMs: 5, duelMs: 40, showMs: 5, botMs: 1, ...o });
+  const room = new Room({ graceMs: 400, duelMs: 40, showMs: 5, botMs: 1, ...o });
   const conns = names.map((name) => { const c = { got: [], kicked: false, send: (m) => c.got.push(structuredClone(m)), kick() { c.kicked = true; }, get state() { return c.got.findLast((m) => m.t === 'state'); }, get error() { return c.got.findLast((m) => m.t === 'error')?.msg; }, get token() { return c.got.find((m) => m.t === 'welcome').token; } }; room.handle(c, { t: 'join', name }); return c; });
   return { room, conns };
 }
@@ -76,7 +76,7 @@ test('reconnexion, reprise par l’automate, sauvegarde de l’hôte', async () 
   room.disconnect(b);
   room.handle(a, { t: 'auto', seat: 1 });
   assert.match(a.error, /revenir/);
-  await wait(70);
+  await wait(480);
   room.handle(a, { t: 'auto', seat: 1 });
   assert.equal(a.state.seats[1].auto, true);
   const c = { got: [], send: (m) => c.got.push(m), kick() {} };

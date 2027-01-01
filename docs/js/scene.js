@@ -1,6 +1,7 @@
 // La scène : le plateau, les figurines, la lanterne, et la mise en mouvement des événements.
 import * as THREE from '../vendor/three.js';
-import { BONE, DANGER, EMBER, Plate, VERDIGRIS, chasm, marker, painted, scratch, shared } from './ink.js';
+import { Fog } from './fog.js';
+import { BONE, DANGER, EMBER, Plate, VERDIGRIS, chasm, marker, painted, scratch, shared, pool } from './ink.js';
 import { figure, lantern, slab, prop } from './sculpt.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -30,7 +31,7 @@ export class Stage {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
     this.renderer.autoClear = false;
     this.plate = new Plate(this.renderer);
-    this.scene = new THREE.Scene();
+    this.scene = new THREE.Scene(); this.fog = new Fog();
     this.camera = new THREE.PerspectiveCamera(28, 1, 0.5, 80);
     this.units = new Map(); this.props = new Map(); this.marks = []; this.tweens = new Set();
     this.lampMesh = new THREE.Mesh(lantern(), scratch());
@@ -58,6 +59,7 @@ export class Stage {
 
   // --- Décors ---------------------------------------------------------------------
   #board(o) {
+    this.fog.clear();
     if (this.ground) { this.scene.remove(this.ground); this.ground.geometry.dispose(); }
     this.w = o.w; this.h = o.h;
     for (const k of this.blocks ?? []) this.scene.remove(k.mesh);
@@ -147,13 +149,19 @@ export class Stage {
     }
     C.lit.forEach((v, c) => { this.maskTo[c] = v ? 1 : 0; });
     if (now) this.mask.fill(0);
-    // Objets posés : cierges dans un coin de la case, pièges au sol, nuages au-dessus.
-    const want = new Map([[C.candles, 'taper', 0.3], [C.traps, 'jaws', 0], [C.clouds, 'fumes', 0]].flatMap(([l, kind, off]) => l.map((x) => [`${kind}${x.c}`, { kind, c: x.c, off }])));
+    // Objets posés : cierges dans un coin de la case, pièges au sol.
+    const want = new Map([[C.candles, 'taper', 0.3], [C.traps, 'jaws', 0]].flatMap(([l, kind, off]) => l.map((x) => [`${kind}${x.c}`, { kind, c: x.c, off }])));
     for (const [id, m] of this.props) if (!want.has(id)) { this.scene.remove(m); this.props.delete(id); }
     for (const [id, { kind, c, off }] of want) if (!this.props.has(id)) { const m = new THREE.Mesh(kind === 'taper' ? undefined : prop(kind), scratch()); if (kind === 'taper') this.#skin({ mesh: m, size: 1 }, 'cierge'); m.position.copy(this.at(c)).add(new THREE.Vector3(off, 0, off)); this.scene.add(m); this.props.set(id, m); }
+    const mist = new Set();
+    for (const k of C.clouds) { const id = `toxic${k.c}`; mist.add(id); this.cloud('toxic', k.c, 0.55 + 0.15 * Math.min(3, k.left)); }
+    for (const u of C.units) if (u.veil && !u.out) { mist.add(`veil${u.id}`); this.cloud('veil', u.id); }
+    this.fog.keep(mist);
     this.lampOn = C.lantern.on; this.lampAt = C.lantern.at;
     this.lampMesh.material.uniforms.uShade.value = 0;
   }
+  /** Nuage sur une case, ou voile autour d'une unité. Reste jusqu'au prochain état qui ne le contient plus. */
+  cloud(kind, on, force = 1) { const p = typeof on === 'number' ? this.at(on) : null; this.fog.set(kind + on, kind, () => p ?? this.units.get(on)?.mesh.position, force); }
   #face(k, u, C) {
     const near = C.units.filter((o) => o.side === 'foe').sort((a, b) => this.at(a.c).distanceTo(this.at(u.c)) - this.at(b.c).distanceTo(this.at(u.c)))[0];
     if (near) { const d = this.at(near.c).sub(this.at(u.c)); k.turn = Math.atan2(d.x, d.z); }
@@ -248,11 +256,29 @@ export class Stage {
     return new Promise((done) => this.tweens.add({ t: 0, ms, fn, done }));
   }
   /** Joue un événement du moteur. Renvoie une promesse tenue quand la suite peut commencer. */
+  /** Pas de l'ombre : elle fond dans le sol, file en flaque sous les pieds des ennemis, et se relève ailleurs. */
+  async #slip(k, cell) {
+    const m = k.mesh, u = m.material.uniforms, a = m.position.clone().setY(0), b = this.at(cell), d = b.clone().sub(a), far = d.length(), spot = new THREE.Mesh(this.markGeo, pool()), size = spot.material.uniforms.uSize;
+    k.turn = Math.atan2(d.x, d.z); spot.position.copy(a).setY(0.03); spot.rotation.order = 'YXZ'; spot.rotation.y = -Math.atan2(d.z, d.x); spot.scale.set(1.7, 1, 1.7); this.scene.add(spot);
+    try {
+      this.#tween(170, (t) => { size.value = smooth(t); });
+      await this.#tween(150, (t) => { u.uShade.value = t; });
+      this.fog.burst('shade', a, 0.35);
+      await this.#tween(230, (t) => { const q = t * t; m.scale.y = k.size * (1 + 0.16 * Math.sin(Math.min(1, t * 2.4) * Math.PI) - 0.97 * q); u.uFade.value = Math.max(0, t - 0.55) * 1.5; });
+      m.visible = false;
+      await this.#tween(170 + far * 75, (t) => { const q = smooth(t), run = Math.sin(t * Math.PI); m.position.lerpVectors(a, b, q); spot.position.copy(m.position).setY(0.03); spot.scale.set(1.7 + run * 1.5, 1, 1.7 - run * 0.75); });
+      m.position.copy(b); k.c = cell; m.visible = true; this.fog.burst('shade', b, 0.5);
+      await this.#tween(260, (t) => { const q = 1 - (1 - t) ** 3; m.scale.y = k.size * (0.03 + q * 0.97 + 0.22 * Math.sin(t * Math.PI)); u.uFade.value = Math.max(0, 0.6 - t * 1.4); });
+      this.#tween(300, (t) => { size.value = 1 - t; }).then(() => { this.scene.remove(spot); spot.material.dispose(); });
+      await this.#tween(260, (t) => { u.uShade.value = 1 - t; });
+    } finally { m.visible = true; m.scale.y = k.size; m.position.copy(b); u.uFade.value = u.uShade.value = 0; }
+  }
   async play(e, C) {
     const k = this.units.get(e.id), f = k?.mesh.material.uniforms;
     switch (e.t) {
       case 'move': {
         if (!k) return;
+        if (e.shade && !calm.matches) return this.#slip(k, e.path.at(-1));
         for (const c of e.path) { const a = k.mesh.position.clone(), b = this.at(c); if (!e.forced) k.turn = Math.atan2(b.x - a.x, b.z - a.z); await this.#tween(e.forced ? 90 : 125, (t) => { k.mesh.position.lerpVectors(a, b, smooth(t)); k.mesh.position.y = e.forced ? 0 : Math.sin(t * Math.PI) * 0.12; }); }
         k.c = e.path.at(-1);
         return;
@@ -303,7 +329,7 @@ export class Stage {
   #frame(now) {
     const dt = Math.min(60, now - this.last); this.last = now;
     // Trop lent plusieurs secondes de suite : on réduit la définition plutôt que la fluidité.
-    this.slow = document.visibilityState === 'visible' && dt > 34 ? this.slow + 1 : Math.max(0, this.slow - 2);
+    this.slow = this.onShow ? 0 : document.visibilityState === 'visible' && dt > 34 ? this.slow + 1 : Math.max(0, this.slow - 2);
     if (this.slow > 70 && this.quality > 0.65) { this.quality *= 0.8; this.slow = 0; this.resize(); }
     for (const t of this.tweens) { t.t += dt; const p = Math.min(1, t.t / t.ms); t.fn(p); if (p === 1) { this.tweens.delete(t); t.done(); } }
     this.#glide(dt);
@@ -333,7 +359,10 @@ export class Stage {
     const j = calm.matches ? 0 : this.shake * 0.3, sway = this.mode === 'home' && !calm.matches ? Math.sin(s * 0.25) * 0.35 : 0;
     this.camera.position.set(this.eye.x + sway + (Math.random() - 0.5) * j, this.eye.y + (Math.random() - 0.5) * j, this.eye.z);
     if (this.mode === 'home') this.camera.lookAt(this.lookAt);
-    this.plate.print(this.scene, this.camera, { w: this.canvas.width, h: this.canvas.height, px: this.dpr * 1.05 });
+    if (!this.lazy || (this.beat = ((this.beat ?? 0) + 1) % 3) === 0) { // presque caché par une grande carte : une image sur trois suffit
+      this.plate.print(this.scene, this.camera, { w: this.canvas.width, h: this.canvas.height, px: this.dpr * 1.05 });
+      if (this.mode === 'board') this.fog.print(this.renderer, this.camera, this.plate.main.textures[1], this.canvas.width, this.canvas.height, dt * (this.lazy ? 3 : 1));
+    }
     this.onFrame?.();
   }
 
