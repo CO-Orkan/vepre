@@ -22,7 +22,7 @@ L'ordre suit le risque : d'abord savoir si le combat et la lumière sont amusant
 
 **Jalon 5 entamé : l'étage 2, La Nef inverse, est jouable de bout en bout.** Cinq ennemis, six salles, trois événements, deux reliques, le Chœur, le choix de descendre et une Remontée de deux étages. Ses images et ses deux musiques définitives sont en place.
 
-**L'étage 3, La Forge du couchant, est jouable de bout en bout.** Cinq ennemis, six salles, trois événements, deux reliques, l'Allumeur et une Remontée de trois étages. Sa musique de combat est en place. Ses images sont provisoires, gravées à partir des figurines du code, et le gardien emprunte la musique de la Concierge en attendant la sienne.
+**L'étage 3, La Forge du couchant, est jouable de bout en bout.** Cinq ennemis, six salles, trois événements, deux reliques, l'Allumeur et une Remontée de trois étages. Ses images et ses musiques définitives sont en place, comme celles de la Remontée, de la victoire et de la défaite.
 
 ## Contenu du prototype (jalon 3)
 

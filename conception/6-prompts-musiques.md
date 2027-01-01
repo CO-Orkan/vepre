@@ -1,6 +1,6 @@
 # Vêpre : prompts pour les musiques (Suno)
 
-Onze morceaux : six pour le jeu actuel, cinq pour les étages 2 et 3 et la Remontée. Les morceaux 1 à 4 et 7 à 9 sont faits et joués dans le jeu (le combat en deux versions) ; les autres n'ont pas encore été essayés.
+Onze morceaux : six pour le jeu actuel, cinq pour les étages 2 et 3 et la Remontée. Tous sont faits et joués dans le jeu, le combat en deux versions.
 
 ## Mode d'emploi
 
@@ -78,7 +78,7 @@ Short dark fantasy requiem, instrumental, D minor, 48 BPM. A lone cello plays a 
 
 ## B. Pour la suite (étages 2 et 3, Remontée)
 
-L'étage 2 (morceaux 7 et 8) est dans le jeu. Le 9 joue dans les combats de l'étage 3. L'Allumeur emprunte la musique de la Concierge en attendant le 10.
+Tous ces morceaux sont dans le jeu. Le 11 joue pendant les Remontées, à tous les étages.
 
 ### 7. La Nef inverse (combat, étage 2)
 

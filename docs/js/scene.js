@@ -12,10 +12,10 @@ const smooth = (t) => t * t * (3 - 2 * t);
 const MARKS = { go: [VERDIGRIS, 0], foe: [BONE, 1], danger: [DANGER, 2], door: [DANGER, 3], exit: [VERDIGRIS, 4], chosen: [EMBER, 1], path: [DANGER, 0] };
 
 // Hauteur des figurines dessinées, en cases. Tant que l'image n'est pas là, ou si elle manque, la figurine sculptée la remplace.
-const TALL = { aldric: 1.46, nyra: 1.4, ezekiel: 1.52, seraphine: 1.46, brom: 1.42, morrigan: 1.46, silas: 1.46, vesper: 1.5, rampant: 0.82, veilleur: 1.62, mouchette: 1.2, arbaletrier: 1.28, portebraise: 1.34, concierge: 2.1, choriste: 1.4, penitent: 1.5, reliquaire: 1.35, bedeau: 1.66, ossuaire: 1.6, basse: 1.72, tenor: 1.78, soprano: 2, coulee: 1.3, forgeur: 1.75, aveugle: 1.05, chainier: 1.5, mineur: 1.1, allumeur: 2.5, enclume: 1, fourneau: 1.3, creuset: 0.85, reverbere: 1.95, eteint: 1.95, pilier: 1.2, colonne: 1.35, eboulis: 0.8, cierge: 0.5 };
+const TALL = { aldric: 1.46, nyra: 1.4, ezekiel: 1.52, seraphine: 1.46, brom: 1.42, morrigan: 1.46, silas: 1.46, vesper: 1.5, rampant: 0.82, veilleur: 1.62, mouchette: 1.2, arbaletrier: 1.28, portebraise: 1.34, concierge: 2.1, choriste: 1.4, penitent: 1.5, reliquaire: 1.35, bedeau: 1.66, ossuaire: 1.6, basse: 1.72, tenor: 1.78, soprano: 2, coulee: 1.45, forgeur: 1.75, aveugle: 1, chainier: 1.5, mineur: 1.3, allumeur: 2.35, enclume: 1.05, fourneau: 1.3, creuset: 0.95, reverbere: 1.95, eteint: 1.95, pilier: 1.2, colonne: 1.35, eboulis: 0.8, cierge: 0.5 };
 const INKS = { 1: VERDIGRIS, 2: '#a678b8', 3: '#6c93bd' }; // l'encre de chaque étage
 const BLOCKS = { colonne: 'colonne', eboulis: 'eboulis', pilier: 'pilier', bancs: 'bancs', lustre: 'lustre', enclume: 'enclume', fourneau: 'fourneau', creuset: 'creuset', reverbere: 'reverbere', eteint: 'eteint' };
-const LIT = new Set(['portebraise', 'cierge', 'basse', 'tenor', 'soprano', 'coulee', 'mineur', 'creuset', 'reverbere', 'allumeur']); // leurs flammes éclairent même dans le noir
+const LIT = new Set(['portebraise', 'cierge', 'basse', 'tenor', 'soprano', 'coulee', 'forgeur', 'mineur', 'creuset', 'reverbere', 'allumeur']); // leurs flammes éclairent même dans le noir
 const lift = ({ done, need }) => 1.32 * Math.min(1, done / need); // hauteur de la herse
 const LEAN = -0.36; // penchées en arrière, vers la caméra
 const drawings = new Map();

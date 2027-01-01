@@ -183,7 +183,7 @@ async function animate(e, C) {
   if (e.t === 'phase') toast(e.text, 'bad');
   if (e.t === 'scheme') scenes.push({ kind: 'tale', dark: true, title: SCHEMES[e.id].name, text: `Le donjon dépense ${SCHEMES[e.id].cost} ombres. ${SCHEMES[e.id].text}` });
   if (e.t === 'fall') toast(`${first(nameOf(e.id))} est à terre.`, 'bad');
-  if (e.t === 'end') sound(e.won ? 'won' : 'lost');
+  if (e.t === 'end' && !levels.music) sound(e.won ? 'won' : 'lost'); // avec la musique, le morceau de fin suffit
   await stage.play(e, C);
 }
 const nameOf = (id) => { const u = G()?.combat && unit(G().combat, id); return id[0] === 'h' ? G().heroes[+id.slice(1)].name : u?.hidden ? 'Silhouette' : FOES[u?.type]?.name ?? ''; };
@@ -329,7 +329,7 @@ const sim = () => ({ light: G().light, heroes: G().heroes, combat: G().combat })
 function combat() {
   const g = G(), C = g.combat;
   document.body.className = 'fight';
-  stage.arena(C, `c${C.id}`, g.depth); stage.sync(C); ambience(g.light / 10, (C.kind === 'boss' ? ['concierge', 'choeur', 'allumeur'] : ['combat', 'nef', 'forge'])[g.depth - 1]);
+  stage.arena(C, `c${C.id}`, g.depth); stage.sync(C); ambience(g.light / 10, C.kind === 'ascent' ? 'remontee' : (C.kind === 'boss' ? ['concierge', 'choeur', 'allumeur'] : ['combat', 'nef', 'forge'])[g.depth - 1]);
   const title = { fight: 'Combat', elite: 'Salle maudite', boss: FLOORS[g.depth].bossName, ascent: 'La Remontée' }[C.kind];
   const limit = C.kind === 'ascent' ? (C.round > C.limit ? 'L’obscurité blesse tout le monde' : opened(C) ? 'Sortie ouverte' : `Herse ${C.gate.done}/${C.gate.need}`) : C.posts?.length && C.round < C.limit ? `Réverbères ${C.posts.filter((k) => k.on).length}/${C.posts.length}${C.might ? ` · +${C.might} dégâts` : ''}` : C.cresc ? `Crescendo : +${C.cresc} aux chants` : C.round >= C.limit ? 'L’obscurité blesse tout le monde' : C.round >= 7 && C.kind !== 'boss' ? 'Bruit : +1 ombre par manche' : '';
   app.innerHTML = `${topbar(`<b>${title}</b><span>Manche ${C.round}${C.kind === 'ascent' && C.round <= C.limit ? ` sur ${C.limit}` : ''}${limit ? ` · ${limit}` : ''}${C.reinforce ? ' · renforts à la manche 2' : ''}</span>${score(C)}`)}${party()}<div class="cam" role="group" aria-label="Caméra"><button data-do="left" title="Tourner à gauche (←)" aria-label="Tourner à gauche">${icon('turnl')}</button><button data-do="recenter" title="Vue de départ (R)" aria-label="Vue de départ">${icon('target')}</button><button data-do="right" title="Tourner à droite (→)" aria-label="Tourner à droite">${icon('turnr')}</button></div><aside id="info"></aside><section class="table">${table(C)}</section>`;
@@ -467,7 +467,7 @@ function inspect(id) {
 const relicText = (r, cls) => `${esc(RELICS[r].text)}${RELICS[r].full && RELICS[r].aff.includes(cls) ? ` ${esc(RELICS[r].full)}` : ''}`;
 
 // --- Exploration -----------------------------------------------------------------------------------------------
-const panel = (title, body, cls = '') => { const g = G(); document.body.className = 'camp'; for (const t of [...tags.children]) t.remove(); stage.home(g.heroes.map((h) => h.cls), 0.35 + g.light * 0.07, g.ended ? 1 : g.depth); ambience(g.ended?.won ? 1 : g.light / 10, g.ended ? (g.ended.won ? 'accueil' : null) : 'exploration'); app.innerHTML = `${topbar(title)}${party()}<section class="panel ${cls}">${body}</section>`; frame(); };
+const panel = (title, body, cls = '') => { const g = G(); document.body.className = 'camp'; for (const t of [...tags.children]) t.remove(); stage.home(g.heroes.map((h) => h.cls), 0.35 + g.light * 0.07, g.ended ? 1 : g.depth); ambience(g.ended ? 1 : g.light / 10, g.ended ? (g.ended.won ? 'victoire' : 'defaite') : 'exploration'); app.innerHTML = `${topbar(title)}${party()}<section class="panel ${cls}">${body}</section>`; frame(); };
 const ARCH = 'M10 110V47C10 23 28 9 50 9S90 23 90 47V110Z';
 /** Une salle du plan : arche de pierre, avec son illustration si on la connaît, sinon une porte close. */
 const arch = (type) => { const art = roomPic(type); return `<svg class="arch" viewBox="0 0 100 114" aria-hidden="true"><clipPath id="arch"><path d="${ARCH}"/></clipPath><path d="${ARCH}" fill="#0b0a0d"/>${type

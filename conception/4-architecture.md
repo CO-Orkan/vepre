@@ -81,7 +81,8 @@ Lecture : l'étage 2 s'adresse à un groupe qui lit les intentions ennemies. Un 
 - **Cases brûlantes** : `C.burn = [{ c, left }]`. `left: 99` pour une rigole, qui brûle toujours ; 2 pour une trace de Coulée. Elles éclairent, et blessent en fin de manche tout ce qui n'a pas `ash` dans `FOES`.
 - **Chaînes** : `bind: [h1, h2]` sur le Chaînier. Le lien meurt avec lui. `hurt` reporte la moitié des dégâts venus d'un ennemi, sans rebond.
 - **L'Allumeur** : `C.posts = [{ c, on, marked }]`, `C.stage` (1 à 3), `C.stolen`, `C.toll`. `might(C)` est leur somme, ajoutée à chacun de ses coups. Action `relight`.
-- **Images provisoires** : `tools/vignettes.mjs` grave les figurines du code. À retirer, avec l'export `workshop` de `sculpt.js`, quand les vrais dessins seront là.
+- **Réverbères et fourneau** : les seules images gravées à partir des figurines du code, pour que l'allumé et l'éteint se superposent.
+- **Fins de partie** : `ONCE` (`audio.js`) liste les morceaux joués une seule fois, et ce qui les suit.
 
 Mesures de l'étage 3, parmi les groupes qui arrivent devant l'Allumeur :
 

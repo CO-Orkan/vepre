@@ -206,7 +206,8 @@ addEventListener('pointerdown', () => { try { boot(); } catch { /* pas de son */
 let pad = null, warmth = 1, tune = null;
 // Morceaux : plusieurs versions qui s'enchaînent en fondu, lues au fil de l'eau pour ménager la mémoire des téléphones.
 const TUNES = { accueil: ['accueil'], exploration: ['exploration'], combat: ['combat1', 'combat2'], concierge: ['concierge'],
-  nef: ['nef'], choeur: ['choeur'], forge: ['forge'], allumeur: ['concierge'] }, FADE = 5;
+  nef: ['nef'], choeur: ['choeur'], forge: ['forge'], allumeur: ['allumeur'], remontee: ['remontee'], victoire: ['victoire'], defaite: ['defaite'] }, FADE = 5;
+const ONCE = { victoire: 'accueil', defaite: null }; // joués une fois jusqu'à la dernière note, puis ce qui suit
 const paused = {}; // ces morceaux reprennent là où un combat les a coupés, au lieu de toujours rejouer leur début
 let deck = null;
 function cue(name) {
@@ -214,12 +215,12 @@ function cue(name) {
   el.preload = 'auto'; g.gain.value = 0;
   ctx.createMediaElementSource(el).connect(g).connect(deck.lamp);
   const t = { el, g, stop: () => { clearTimeout(t.timer); g.gain.cancelScheduledValues(ctx.currentTime); g.gain.setTargetAtTime(0, ctx.currentTime, 0.8); setTimeout(() => { el.pause(); el.removeAttribute('src'); el.load(); g.disconnect(); }, 5000); } };
-  el.addEventListener('timeupdate', () => { if (deck.now === t && el.duration - el.currentTime < FADE) next(); });
+  el.addEventListener('timeupdate', () => { if (deck.now === t && !(deck.name in ONCE) && el.duration - el.currentTime < FADE) next(); });
   el.addEventListener('ended', () => { if (deck.now === t) next(); });
   el.play().then(() => g.gain.setTargetAtTime(1, ctx.currentTime, 1.3)).catch(() => { if (deck.now === t) deck.now = deck.name = null; }); // refusé par le navigateur, ou fichier absent : on garde la nappe
   return t;
 }
-function next(from = 0) { const l = TUNES[deck.name]; deck.now?.stop(); deck.i = (deck.i + 1) % l.length; deck.now = cue(l[deck.i]); if (from) deck.now.el.currentTime = from; }
+function next(from = 0) { if (deck.now && deck.name in ONCE) { deck.now.stop(); deck.now = null; deck.after = ONCE[deck.name]; if (!deck.after) return; } const l = TUNES[deck.after ?? deck.name]; deck.now?.stop(); deck.i = (deck.i + 1) % l.length; deck.now = cue(l[deck.i]); if (from) deck.now.el.currentTime = from; }
 /** Lance, change ou coupe le morceau, puis l'étouffe à mesure que la lanterne baisse. */
 function score(name, light) {
   if (!deck) {
@@ -227,7 +228,7 @@ function score(name, light) {
     lamp.connect(level).connect(ctx.destination); deck = { lamp, level, name: null, now: null, i: Math.floor(Math.random() * 2) };
   }
   if (!levels.music) name = null;
-  if (deck.name !== name) { if (deck.now && ['accueil', 'exploration'].includes(deck.name)) paused[deck.name] = deck.now.el.currentTime; deck.now?.stop(); deck.now = null; deck.name = name; if (name) next(paused[name]); }
+  if (deck.name !== name) { if (deck.now && ['accueil', 'exploration', 'remontee'].includes(deck.name)) paused[deck.name] = deck.now.el.currentTime; deck.now?.stop(); deck.now = null; deck.name = name; deck.after = null; if (name) next(paused[name]); }
   deck.lamp.frequency.setTargetAtTime(260 * 62 ** Math.min(1, light * 1.25), ctx.currentTime, 1.2); // 0 braise : 260 Hz ; 8 et plus : tout le spectre
 }
 export const playing = () => deck?.now && { name: deck.name, at: deck.now.el.currentTime, gain: deck.now.g.gain.value, cut: deck.lamp.frequency.value }; // pour les essais

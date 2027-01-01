@@ -752,7 +752,7 @@ No text, no letters, no numbers, no captions, no card frames, no borders, no ico
 
 ## F. Étage 3 : figurines de la Forge (6 images)
 
-À faire. Le jeu affiche en attendant des gravures tirées des figurines du code. Référence de style à joindre : la figurine du Pénitent (`figurine-16.png`). L'orange est réservé au métal fondu, aux flammes et aux braises.
+Faites et intégrées. Référence de style à joindre : la figurine du Pénitent (`figurine-16.png`). L'orange est réservé au métal fondu, aux flammes et aux braises.
 
 ### Coulée
 
