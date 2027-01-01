@@ -1,0 +1,103 @@
+// Effets dessinés par-dessus le plateau : trajectoires, impacts, auras. Une toile 2D, active seulement quand il y a de quoi dessiner.
+import { shape } from './icons.js';
+
+const BONE = '#f1e7d0', INK = '#a5efdb', FIRE = '#ff8b3d', BLOOD = '#ff6079', TAU = Math.PI * 2;
+const FLAMES = new Set(['torche', 'feu', 'enflammee', 'deflagration', 'cocktail']);
+const STYLE = { ezekiel: 'arcane', seraphine: 'holy', nyra: 'shadow', silas: 'arrow', vesper: 'dark', morrigan: 'brew' };
+const COLOR = { fire: FIRE, arcane: INK, holy: '#fff6dc', shadow: '#7fd0bd', arrow: BONE, dark: BLOOD, brew: '#8fe3c4', steel: BONE };
+/** Style d'une carte : le feu d'abord, sinon celui de son héros. */
+export const styleOf = (K) => (FLAMES.has(K.id) ? 'fire' : STYLE[K.cls] ?? 'steel');
+const R = (a, b) => a + Math.random() * (b - a), out = (t) => 1 - (1 - t) ** 3;
+
+export class Fx {
+  constructor(canvas) { this.cv = canvas; this.g = canvas.getContext('2d'); this.live = new Set(); this.calm = matchMedia('(prefers-reduced-motion: reduce)'); this.pace = 1; }
+  /** Ajoute un dessin de `ms` millisecondes ; `draw(g, t)` avec t de 0 à 1. */
+  #add(ms, draw, delay = 0) {
+    if (this.calm.matches || document.hidden) return Promise.resolve();
+    return new Promise((done) => { this.live.add({ at: performance.now() + delay, ms: ms * this.pace, draw, done }); if (!this.run) { this.run = true; requestAnimationFrame((n) => this.#frame(n)); } });
+  }
+  #frame(now) {
+    const d = Math.min(2, devicePixelRatio || 1), w = Math.round(innerWidth * d), h = Math.round(innerHeight * d), g = this.g;
+    if (this.cv.width !== w || this.cv.height !== h) { this.cv.width = w; this.cv.height = h; }
+    g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, innerWidth, innerHeight); g.lineCap = g.lineJoin = 'round';
+    for (const f of this.live) {
+      const t = (now - f.at) / f.ms;
+      if (t < 0) continue;
+      if (t >= 1) { this.live.delete(f); f.done(); continue; }
+      g.save(); f.draw(g, t); g.restore();
+    }
+    if (this.live.size) requestAnimationFrame((n) => this.#frame(n)); else { this.run = false; g.clearRect(0, 0, innerWidth, innerHeight); }
+  }
+  /** Éclats : traits courts qui fusent et retombent. */
+  sparks(p, color, n = 14, { s = 1, up = 0, fall = 260, ms = 520, wide = TAU, from = 0 } = {}) {
+    const bits = Array.from({ length: n }, () => { const a = from + R(-wide / 2, wide / 2), v = R(70, 230) * s; return { x: Math.cos(a) * v, y: Math.sin(a) * v - up, w: R(1, 2.8), l: R(0.02, 0.06) }; });
+    return this.#add(ms, (g, t) => {
+      g.strokeStyle = color; g.globalAlpha = 1 - t * t; const k = t * ms / 1000;
+      for (const b of bits) { const at = (q) => [p.x + b.x * q, p.y + b.y * q + fall * q * q]; g.lineWidth = b.w * (1 - t * 0.6); g.beginPath(); g.moveTo(...at(Math.max(0, k - b.l))); g.lineTo(...at(k)); g.stroke(); }
+    });
+  }
+  /** Langues de feu qui montent. */
+  flames(p, n = 12, s = 1) {
+    const bits = Array.from({ length: n }, () => ({ x: R(-26, 26) * s, d: R(0, 0.35), r: R(5, 12) * s, v: R(45, 95) * s, w: R(-9, 9) }));
+    return this.#add(700, (g, t) => { for (const b of bits) { const q = (t - b.d) / 0.65; if (q <= 0 || q >= 1) continue; const x = p.x + b.x + Math.sin(q * 7 + b.w) * 4, y = p.y - b.v * q, r = b.r * (1 - q); g.globalAlpha = 1 - q; for (const [k, c] of [[1, FIRE], [0.5, '#ffe2b0']]) { const z = r * k, w = Math.sin(q * 9 + b.w) * z * 0.5, h = y + r * 0.8 - z * 0.8; g.fillStyle = c; g.beginPath(); g.moveTo(x + w, h - z * 2.6); g.bezierCurveTo(x + w * 0.4, h - z * 1.4, x + z * 1.15, h - z * 0.8, x + z * 0.9, h + z * 0.1); g.bezierCurveTo(x + z * 0.7, h + z, x - z * 0.7, h + z, x - z * 0.9, h + z * 0.1); g.bezierCurveTo(x - z * 1.15, h - z * 0.8, x - z * 0.5, h - z * 1.1, x + w, h - z * 2.6); g.fill(); } } });
+  }
+  /** Onde au sol. */
+  wave(p, color, r = 150, ms = 480) { return this.#add(ms, (g, t) => { g.strokeStyle = color; for (const k of [0, 0.16, 0.3]) { const q = out(Math.max(0, t - k)); g.globalAlpha = (1 - t) * (1 - k * 2); g.lineWidth = 5 * (1 - t) + 1; g.beginPath(); g.ellipse(p.x, p.y, r * q + 1, r * q * 0.46 + 1, 0, 0, TAU); g.stroke(); } }); }
+  /** Taille de lame : un croissant qui s'ouvre d'un trait. */
+  slash(p, color, s = 1, a = -0.7, delay = 0) {
+    return this.#add(230, (g, t) => {
+      const L = 62 * s, q = out(Math.min(1, t * 2)), e = out(Math.max(0, t * 2 - 1)), pt = (k, bow) => [-L + 2 * L * k, Math.sin(k * Math.PI) * bow];
+      g.translate(p.x, p.y); g.rotate(a); g.fillStyle = color; g.shadowColor = color; g.shadowBlur = 14; g.globalAlpha = 1 - t * t; g.beginPath(); g.moveTo(...pt(e, -18 * s));
+      for (let i = 1; i <= 12; i++) g.lineTo(...pt(e + (q - e) * i / 12, -18 * s)); for (let i = 11; i >= 0; i--) g.lineTo(...pt(e + (q - e) * i / 12, -6 * s)); g.fill();
+    }, delay);
+  }
+  /** Trois griffures, pour les ennemis. */
+  claws(p, s = 1) { for (let i = 0; i < 3; i++) this.slash({ x: p.x + (i - 1) * 15 * s, y: p.y + (i - 1) * 5 * s }, BLOOD, 0.62 * s, 1.15, i * 35); }
+  bolt(a, b, color = INK, ms = 280) {
+    let path = null, last = -1;
+    return this.#add(ms, (g, t) => {
+      const beat = Math.floor(t * 6);
+      if (beat !== last) { last = beat; const n = 9, dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1, w = Math.min(26, len * 0.1); path = Array.from({ length: n + 1 }, (_, i) => { const k = i / n, j = i && i < n ? R(-w, w) : 0; return [a.x + dx * k - dy / len * j, a.y + dy * k + dx / len * j]; }); }
+      g.shadowColor = color; g.shadowBlur = 18; g.globalAlpha = 1 - t * 0.7;
+      for (const [w, c] of [[7, color], [2.4, '#ffffff']]) { g.strokeStyle = c; g.lineWidth = w * (1 - t * 0.5); g.beginPath(); path.forEach((q, i) => (i ? g.lineTo(...q) : g.moveTo(...q))); g.stroke(); }
+    });
+  }
+  /** Trait qui file en ligne droite. */
+  arrow(a, b, color = BONE) {
+    const d = Math.hypot(b.x - a.x, b.y - a.y), r = Math.atan2(b.y - a.y, b.x - a.x);
+    return this.#add(120 + d * 0.22, (g, t) => { const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, l = Math.min(d * t, 90), tail = g.createLinearGradient(-l, 0, 0, 0); tail.addColorStop(0, '#f1e7d000'); tail.addColorStop(1, color); g.translate(x, y); g.rotate(r); g.strokeStyle = tail; g.lineWidth = 3; g.beginPath(); g.moveTo(-l, 0); g.lineTo(0, 0); g.stroke(); g.fillStyle = color; g.beginPath(); g.moveTo(11, 0); g.lineTo(-5, -5); g.lineTo(-2, 0); g.lineTo(-5, 5); g.fill(); });
+  }
+  /** Boule à traîne ; `arc` la fait voler en cloche. */
+  orb(a, b, color, { arc = 0, r = 11, ms } = {}) {
+    const d = Math.hypot(b.x - a.x, b.y - a.y), at = (t) => [a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t - Math.sin(t * Math.PI) * arc];
+    return this.#add(ms ?? 170 + d * 0.3, (g, t) => { g.fillStyle = color; g.shadowColor = color; g.shadowBlur = 20; for (let i = 9; i >= 0; i--) { const q = t - i * 0.035; if (q < 0) continue; const [x, y] = at(q); g.globalAlpha = (1 - i / 10) * 0.8; g.beginPath(); g.arc(x + (i ? R(-2, 2) : 0), y + (i ? R(-2, 2) : 0), r * (1 - i / 11), 0, TAU); g.fill(); } const [x, y] = at(t); g.globalAlpha = 1; g.fillStyle = '#fffaf0'; g.beginPath(); g.arc(x, y, r * 0.45, 0, TAU); g.fill(); });
+  }
+  /** Colonne de lumière. */
+  pillar(p, color, h = 210, ms = 620) { return this.#add(ms, (g, t) => { const w = 34 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5) * (1 - t * 0.5), c = g.createLinearGradient(0, p.y - h, 0, p.y); c.addColorStop(0, '#fff6dc00'); c.addColorStop(1, color); g.globalAlpha = 0.6 * (1 - t); g.fillStyle = c; g.beginPath(); g.moveTo(p.x - w * 0.5, p.y - h); g.lineTo(p.x + w * 0.5, p.y - h); g.lineTo(p.x + w, p.y); g.ellipse(p.x, p.y, w, w * 0.4, 0, 0, Math.PI); g.fill(); }); }
+  smoke(p, color, s = 1) { const b = Array.from({ length: 11 }, () => ({ a: R(0, TAU), d: R(12, 52) * s, r: R(12, 27) * s })); return this.#add(760, (g, t) => { for (const k of b) { const q = out(t), x = p.x + Math.cos(k.a) * k.d * q, y = p.y + Math.sin(k.a) * k.d * 0.6 * q - 24 * t; g.globalAlpha = 0.55 * (1 - t); g.fillStyle = '#0b0a0d'; g.beginPath(); g.arc(x, y, k.r * (0.5 + q * 0.7), 0, TAU); g.fill(); g.strokeStyle = color; g.lineWidth = 1.5; g.beginPath(); g.arc(x, y, k.r * (0.5 + q * 0.7), k.a, k.a + 2.4); g.stroke(); } }); }
+  /** Le dessin d'une icône, gravé dans l'air au-dessus de quelqu'un. */
+  sigil(p, name, color, s = 1) { const path = new Path2D(shape(name)); return this.#add(720, (g, t) => { const k = (0.55 + 0.45 * out(Math.min(1, t * 3))) * 2.9 * s; g.translate(p.x, p.y - 26 * out(t)); g.scale(k, k); g.translate(-12, -12); g.globalAlpha = t < 0.6 ? 1 : (1 - t) / 0.4; g.shadowColor = color; g.shadowBlur = 18; for (const [w, c] of [[4, '#0b0a0d'], [1.5, color]]) { g.strokeStyle = c; g.lineWidth = w; g.stroke(path); } }); }
+  motes(p, color, n = 14, s = 1) { const b = Array.from({ length: n }, () => ({ x: R(-30, 30) * s, y: R(-10, 30) * s, d: R(0, 0.4), r: R(1.5, 3.6) })); return this.#add(900, (g, t) => { g.fillStyle = color; g.shadowColor = color; g.shadowBlur = 9; for (const k of b) { const q = (t - k.d) / 0.6; if (q <= 0 || q >= 1) continue; g.globalAlpha = Math.sin(q * Math.PI); g.beginPath(); g.arc(p.x + k.x + Math.sin(q * 5 + k.x) * 5, p.y + k.y - 75 * s * q, k.r, 0, TAU); g.fill(); } }); }
+
+  /** Ce qui part du lanceur. `a`, `b` : torse du lanceur et de la cible ; `near` : au contact. */
+  async cast(K, { a, b, foot, near, s, boost }) {
+    const st = styleOf(K), c = boost ? FIRE : COLOR[st];
+    if (boost) this.flames(foot, 16, 1.2 * s);
+    if (!b) { // sans cible : l'effet vient du héros lui-même
+      this.sigil({ x: a.x, y: a.y - 40 * s }, K.art, c, s);
+      if (/ennemis|plateau|noir cette/.test(K.text)) { if (st === 'shadow') this.smoke(a, c, 1.5 * s); this.wave(foot, c, 190 * s); } else if (st === 'holy') this.pillar(foot, c); else if (st === 'shadow') this.smoke(a, c, s); else if (st === 'dark') this.motes(a, c, 16, s);
+      return this.#add(200, () => {});
+    }
+    if (K.to.kind !== 'foe') { if (st === 'brew') await this.orb(a, b, c, { arc: 90 * s }); else if (!near) await this.orb(a, b, c, { r: 8 }); if (st === 'holy') this.pillar({ x: b.x, y: b.y + 26 * s }, c); this.sigil({ x: b.x, y: b.y - 30 * s }, K.art, c, s); return; }
+    if (near && ['steel', 'shadow', 'arrow'].includes(st)) { this.slash(b, c, s * (boost ? 1.35 : 1)); if (st === 'shadow') this.slash(b, c, s, 0.8, 90); return this.#add(90, () => {}); }
+    if (st === 'arcane') return this.bolt(a, b, c);
+    if (st === 'arrow' || st === 'steel') return this.arrow(a, b, c);
+    if (st === 'brew' || K.id === 'cocktail') return this.orb(a, b, c, { arc: 90 * s, r: 9 });
+    return this.orb(a, b, c, { r: boost ? 15 : 11 });
+  }
+  /** Ce que fait un coup en arrivant. */
+  impact(st, p, n, s = 1) {
+    if (st === 'claw') this.claws(p, s); else if (st === 'fire') this.flames({ x: p.x, y: p.y + 18 * s }, 14, s); else if (st === 'dark' || st === 'shadow') this.smoke(p, COLOR[st], 0.7 * s); else if (st === 'brew') this.wave({ x: p.x, y: p.y + 30 * s }, COLOR.brew, 70 * s, 360);
+    this.sparks(p, st === 'claw' ? BLOOD : COLOR[st] ?? BONE, Math.min(26, 7 + n * 2), { s: s * Math.min(1.5, 0.75 + n * 0.06), up: 60 });
+  }
+}

@@ -95,6 +95,12 @@ Curseur immobile sur une carte : après 0,2 s, un rond se remplit en 0,85 s, pui
 
 Les explications sont dans `docs/js/glossary.js` (`LINES` pour Relais, Sournois, Dosé, Embrasé ; `WORDS` pour les autres mots, retrouvés dans le texte de la carte). Elles décrivent ce que fait `combat.js` : **changer une règle oblige à relire le glossaire**.
 
+## Effets actifs et animations de cartes
+
+- `docs/js/effects.js` : liste ce qui agit sur un héros, à partir de la vue d'un joueur. Un nouvel état dans `combat.js` demande une ligne ici.
+- `docs/js/fx.js` : toile 2D au-dessus du plateau. `styleOf` donne le style d'une carte (le feu d'abord, sinon celui du héros), `cast` ce qui part du lanceur, `impact` ce qui arrive sur la cible.
+- `throwCard` (`main.js`) fait voler la carte : environ 0,5 s pour la sienne, 1 s pour celle d'un autre, le temps de la lire. Tout est sauté si le système demande moins d'animations.
+
 ## Images et musiques
 
 - `python tools/art.py` (Python, Pillow, numpy) découpe `assets/` vers `docs/art/`. L'ordre des cases est dans `CARDS`, en tête du script.

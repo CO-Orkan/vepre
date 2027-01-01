@@ -9,6 +9,8 @@ import { icon, RELIC_ICON, ROOM_ICON } from './icons.js';
 import { ambience, levels, play as sound, setVolume } from './audio.js';
 import { RULES } from './rules.js';
 import { LINES, explain } from './glossary.js';
+import { effectsOn } from './effects.js';
+import { Fx, styleOf } from './fx.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -61,10 +63,47 @@ async function show(m) {
   if (C && ours(cur)) { const u = unit(C, `h${cur}`); if (!u || u.out || u.ready) cur = own().find((i) => { const x = unit(C, `h${i}`); return x && !x.out && !x.ready; }) ?? cur; }
   render();
 }
+// --- Animation des cartes : elle quitte la main, se montre, puis son effet part vers la cible --------------------------------
+const fx = new Fx($('#fx'));
+let played = null, style = 'steel'; // carte que je viens de jouer ; style du dernier coup de héros
+const scaleOf = (id) => Math.max(0.45, Math.min(1.5, Math.abs(stage.project(id, 0).y - stage.project(id, stage.height(id)).y) / 120));
+const chest = (id) => stage.project(id, stage.height(id) * 0.5);
+const middle = (el) => { const r = el?.getBoundingClientRect(); return r?.width ? { x: r.left + r.width / 2, y: r.top + r.height / 2, w: r.width } : null; };
+async function throwCard(e, K) {
+  const h = +e.id.slice(1), mine = ours(h), hand = mine && h === cur ? [...document.querySelectorAll('.hand .card')] : [], el = hand.find((x) => +x.dataset.card === played?.i && x.dataset.ref === e.card) ?? hand.find((x) => x.dataset.ref === e.card);
+  const a = middle(el) ?? middle($(`.party [data-hero="${h}"] .bust`)), caster = chest(e.id), b = e.to === null ? caster : typeof e.to === 'string' ? (e.to === e.id ? caster : chest(e.to)) : stage.project(e.to, 0.2), near = typeof e.to === 'string' && Math.hypot(...['x', 'z'].map((k) => stage.units.get(e.to)?.mesh.position[k] - stage.units.get(e.id)?.mesh.position[k])) < 1.2, s = scaleOf(e.id);
+  played = null; fx.pace = stage.pace; style = e.boost ? 'fire' : styleOf(K);
+  if (a && !fx.calm.matches && !document.hidden) {
+    if (el) el.style.visibility = 'hidden';
+    const box = document.createElement('div'), tall = innerWidth < 760, W = 156, H = 204, at = (p, k, r = 0) => `translate(${p.x - W / 2}px,${p.y - H / 2}px) scale(${k}) rotate(${r}deg)`;
+    box.className = `flyer ${e.boost ? 'hot' : ''} ${e.relay ? 'linked' : ''}`; box.innerHTML = cardHtml(e.card, { tag: 'div' }); document.body.append(box);
+    // La mienne passe au centre en un éclair ; celle d'un autre reste assez longtemps pour être lue.
+    const show = mine || tall ? { x: innerWidth / 2, y: innerHeight * (tall ? 0.46 : 0.4) } : { x: Math.min(innerWidth / 2, a.x + 300), y: Math.max(130, Math.min(innerHeight - 130, a.y + 20)) }, t1 = mine ? 210 : 260, hold = mine ? 130 : 520, t2 = 190, all = (t1 + hold + t2) * stage.pace, big = mine ? 1.12 : 1.2;
+    const run = box.animate([{ transform: at(a, a.w / W, 0), offset: 0, easing: 'cubic-bezier(.2,.8,.3,1)' }, { transform: at(show, big, -2), offset: t1 / (t1 + hold + t2) }, { transform: at(show, big * 1.03, 1), opacity: 1, offset: (t1 + hold) / (t1 + hold + t2), easing: 'cubic-bezier(.6,0,.9,.4)' }, { transform: at(caster, 0.1, 14), opacity: 0.2 }], { duration: all, fill: 'forwards' });
+    if (e.boost) setTimeout(() => { for (const dx of [-58, 0, 58]) fx.flames({ x: show.x + dx, y: show.y + 100 }, 9, 1.2); }, t1 * stage.pace);
+    await Promise.race([run.finished, wait(all + 250)]); box.remove(); // un onglet en veille n'anime plus : on n'attend pas pour toujours
+  }
+  await Promise.race([fx.cast(K, { a: caster, b: e.to === null ? null : b, foot: stage.project(e.id, 0), near, s, boost: e.boost }), wait(900)]);
+}
+/** Les braises dépensées volent de la lanterne à la réserve du donjon. */
+function feed(n) {
+  const a = middle($('.lamp .pic')), b = middle($('.dread .drops'));
+  if (a && b) for (let i = 0; i < Math.min(n, 4); i++) setTimeout(() => fx.orb(a, b, '#ff8b3d', { arc: -40, r: 7, ms: 620 }).then(() => fx.sparks(b, '#a5efdb', 9, { s: 0.5 })), i * 110);
+}
 async function animate(e, C) {
   const names = { spend: 'spend', ember: 'ember', die: 'die', fall: 'fall', death: 'lost', foes: 'foes', slam: 'slam', trap: 'trap', guard: 'guard', heal: 'heal', scheme: 'scheme', enter: 'door', round: 'round' };
   if (names[e.t]) sound(names[e.t]);
-  if (e.t === 'play') { sound(e.boost ? 'boost' : 'card'); if (!ours(Number(e.id.slice(1)))) float(e.id, `${card(e.card).name}${e.boost ? ', embrasé' : ''}`, 'word'); else if (e.relay) float(e.id, 'Relais !', 'word'); }
+  if (e.t === 'play') { sound(e.boost ? 'boost' : 'card'); if (fx.calm.matches && !ours(Number(e.id.slice(1)))) float(e.id, `${card(e.card).name}${e.boost ? ', embrasé' : ''}`, 'word'); else if (e.relay) float(e.id, 'Relais !', 'word'); }
+  if (e.t === 'play' && stage.mode === 'board') await throwCard(e, card(e.card));
+  if (e.t === 'spend') feed(e.n);
+  if (e.id && stage.mode === 'board' && stage.units.has(e.id)) {
+    const s = scaleOf(e.id), p = chest(e.id);
+    if (e.t === 'hit') { if (e.n) fx.impact(!e.by ? 'fire' : e.by[0] === 'h' ? style : 'claw', p, e.n, s); else fx.sigil(p, 'shield', '#f1e7d0', s); if (e.plate) fx.sparks(p, '#fffaf0', 18, { s, up: 90 }); }
+    if (e.t === 'guard') fx.sigil(p, 'shield', '#a5efdb', s);
+    if (e.t === 'heal' || e.t === 'lift') fx.motes(p, '#c9f5e9', 18, s);
+    if (e.t === 'burn') fx.flames(stage.project(e.id, 0.1), 12, s);
+    if (e.t === 'die') fx.smoke(p, '#58b09c', s);
+  }
   if (e.t === 'move') sound('step');
   if (e.t === 'hit') { sound(e.n ? 'hit' : 'block', e); if (e.plate) sound('plate'); float(e.id, e.n ? `−${e.n}` : 'Paré', e.n ? 'dmg' : 'word'); setHp(e.id, e.hp); }
   if (e.t === 'heal') { float(e.id, `+${e.n}`, 'good'); setHp(e.id, e.hp); }
@@ -184,13 +223,22 @@ function gems(u, cost) {
   const was = lastPa.id === u.id ? lastPa.n : u.pa; lastPa = { id: u.id, n: u.pa };
   return `<span class="pa ${u.pa ? '' : 'empty'}" title="Points d’action"><span class="gems">${Array.from({ length: Math.max(3, u.pa) }, (_, i) => `<i class="${i < u.pa ? `on ${i >= u.pa - cost ? 'will' : ''}` : i < was ? 'gone' : ''}"></i>`).join('')}</span><b>${u.pa}</b><small>PA</small></span>`;
 }
+let fxShown = null, fxOpen = null; // héros dont le panneau d'effets est ouvert
+function effectsTab(i) { const E = effectsOn(G(), i), n = E.good.length + E.bad.length, on = fxOpen === i; return `<button class="more ${on ? 'on' : ''} ${E.bad.length ? 'hurt' : ''}" data-effects="${i}" aria-expanded="${on}" title="Effets actifs" aria-label="Effets actifs : ${n}">${icon('chevron')}${n ? `<b>${n}</b>` : ''}</button>`; }
+function effectsPanel() {
+  const g = G(), h = g.heroes[fxOpen];
+  if (!h) { fxShown = null; return ''; }
+  const E = effectsOn(g, fxOpen), list = (title, cls, l) => (l.length ? `<h4 class="${cls}">${title}</h4><ul>${l.map((x) => `<li class="${cls}">${icon(x.icon)}<div><p><b>${esc(x.name)}</b>${x.n !== '' ? `<span class="n">${x.n}</span>` : ''}</p><p>${esc(x.text)}</p>${x.when ? `<small>${esc(x.when)}</small>` : ''}</div></li>`).join('')}</ul>` : '');
+  const still = fxShown === fxOpen; fxShown = fxOpen;
+  return `<aside class="effects ${still ? 'still' : ''}" aria-label="Effets actifs sur ${esc(first(h.name))}"><header><h3>${esc(first(h.name))}</h3><button data-effects="${fxOpen}" aria-label="Fermer">✕</button></header>${list('L’aident', 'good', E.good)}${list('Le gênent', 'bad', E.bad)}${E.good.length + E.bad.length ? '' : '<p class="none">Rien de particulier en ce moment.</p>'}${list('Toujours', 'base', E.base)}</aside>`;
+}
 function party() {
   const g = G(), C = g.combat;
-  return `<ul class="party">${g.heroes.map((h, i) => {
+  return `${effectsPanel()}<ul class="party">${g.heroes.map((h, i) => {
     const u = C && unit(C, `h${i}`), s = M.seats[h.seat], hp = u ? u.hp : h.hp, bearer = C ? C.lantern.on === `h${i}` : g.bearer === i;
     return `<li data-seat="${h.seat}" data-hero="${i}" class="${ours(i) && C && i === cur ? 'cur' : ''} ${u?.down ? 'down' : ''} ${u?.ready ? 'rdy' : ''} ${bearer ? 'bearer' : ''} ${hp <= h.max / 3 ? 'weak' : ''}"><span class="bust">${pic(`h-${h.cls}`)}${bearer ? `<span class="hold" title="Porte la lanterne">${icon('lantern')}</span>` : ''}</span><div><b>${esc(first(h.name))}</b><small>${esc(s?.name ?? '')}${s && !s.online ? (s.auto ? ', automate' : ', absent') : ''}</small>
       <span class="hp"><i style="width:${(100 * hp) / h.max}%"></i><em>${hp}<small>/${h.max}</small></em></span><small class="st">${[u && (u.out ? 'sorti' : u.down ? 'à terre' : `<span class="dots" title="${u.pa} points d’action">${'<i></i>'.repeat(u.pa)}</span>${u.pa ? '' : '0 PA'}<span class="held">${u.held} carte${u.held > 1 ? 's' : ''}</span>`)].filter(Boolean).join('')}${h.wounds ? `<span class="bad">${h.wounds} Blessure${h.wounds > 1 ? 's' : ''}</span>` : ''}${h.grudge ? `<span class="bad">Rancune ${h.grudge}</span>` : ''}</small></div>
-      ${u && !u.out ? gauge(h.cls, u) : ''}${s?.vacant && !s.auto ? `<button data-auto="${h.seat}">Confier à l’automate</button>` : ''}</li>`;
+      ${effectsTab(i)}${u && !u.out ? gauge(h.cls, u) : ''}${s?.vacant && !s.auto ? `<button data-auto="${h.seat}">Confier à l’automate</button>` : ''}</li>`;
   }).join('')}</ul>`;
 }
 const waiting = (l) => `<p class="wait">En attente de ${l.map(esc).join(', ')}…</p>`;
@@ -208,6 +256,9 @@ function combat() {
   app.innerHTML = `${topbar(`<b>${title}</b><span>Manche ${C.round}${limit ? ` · ${limit}` : ''}${C.reinforce ? ' · renforts à la manche 2' : ''}</span>`)}${party()}<div class="cam" role="group" aria-label="Caméra"><button data-do="left" title="Tourner à gauche (←)" aria-label="Tourner à gauche">${icon('turnl')}</button><button data-do="recenter" title="Vue de départ (R)" aria-label="Vue de départ">${icon('target')}</button><button data-do="right" title="Tourner à droite (→)" aria-label="Tourner à droite">${icon('turnr')}</button></div><aside id="info"></aside><section class="table">${table(C)}</section>`;
   tagsFor(C); marks(); frame();
 }
+/** Cartes de la main qu'on n'avait pas encore montrées : elles arrivent de la pioche. */
+const shown = {};
+function freshIn(id, hand) { const old = [...(shown[id] ?? [])]; shown[id] = [...hand]; return hand.map((r) => { const k = old.indexOf(r); if (k >= 0) old.splice(k, 1); return k < 0; }); }
 function table(C) {
   const mine = ours(cur) && unit(C, `h${cur}`);
   if (!mine) return '<p class="wait">Tu regardes.</p>';
@@ -223,6 +274,7 @@ function table(C) {
       if (C.exit.includes(u.c) && C.kind !== 'boss') does.push(`<button class="${C.kind === 'ascent' ? 'glow' : ''}" data-do="exit">${C.kind === 'ascent' ? 'Sortir !' : 'Fuir par la porte'}</button>`);
     }
   }
+  const fresh = freshIn(u.id, u.hand);
   const team = own().length > 1 ? `<div class="swap">${own().map((i) => `<button data-hero="${i}" class="${i === cur ? 'on' : ''}">${first(G().heroes[i].name)}</button>`).join('')}</div>` : '';
   const why = K && canPlay(S, u, u.hand[sel.i], sel.mode === 'boost');
   const go = K && K.to.kind === 'none' && ['play', 'boost'].includes(sel.mode) && !why, no = K && { play: canPlay(S, u, u.hand[sel.i]), boost: canPlay(S, u, u.hand[sel.i], true) };
@@ -236,7 +288,7 @@ function table(C) {
   const ask = !K || u.ready ? '' : why ? why : sel.mode === 'step' ? 'Choisis une case, à 2 pas au plus.' : sel.to ? 'Où l’envoyer ?' : { foe: targets(S, u, u.hand[sel.i])?.length ? 'Choisis un ennemi.' : u.cls === 'silas' ? 'Aucun ennemi à portée.' : 'Aucun ennemi à portée. Approche, ou éclaire-le.', ally: 'Choisis un allié.', cell: 'Choisis une case.', none: 'Sans cible : confirme pour la jouer.' }[K.to.kind];
   const busy = C.units.filter((x) => x.side === 'hero' && !x.out && !x.ready).map((x) => first(nameOf(x.id))), state = u.out ? '<b>Sorti.</b><span>Les autres arrivent.</span>' : u.ready ? `<b>Prêt.</b><span>${busy.join(', ') || 'Les ennemis'} ${busy.length > 1 || !busy.length ? 'jouent' : 'joue'} encore…</span>` : '';
   return `${does.length ? `<div class="does">${does.join('')}</div>` : ''}<div class="order">${state || ask || tip ? `<div class="line ${state ? 'done' : ask ? (why ? 'stop' : 'aim') : ''}">${state || ask || tip}</div>` : ''}${modes}</div><div class="detail">${K ? cardText(u.hand[sel.i]) : ''}${K?.id === 'echo' && u.spell ? `<span class="l"><b>Dernier sort :</b> ${esc(card(u.spell.ref).name)}</span>` : ''}</div>
-    <div class="hand ${u.ready || u.out ? 'off' : ''}" style="--n:${u.hand.length}">${u.hand.map((r, i) => cardHtml(r, { attrs: `data-card="${i}" aria-pressed="${sel?.i === i}"`, cls: `${sel?.i === i ? 'sel' : ''} ${canPlay(S, u, r) ? 'no' : ''} ${keep[cur] === i ? 'kept' : ''}` })).join('')}</div>
+    <div class="hand ${u.ready || u.out ? 'off' : ''}" style="--n:${u.hand.length}">${u.hand.map((r, i) => cardHtml(r, { attrs: `style="--i:${i}" data-card="${i}" aria-pressed="${sel?.i === i}"`, cls: `${sel?.i === i ? 'sel' : ''} ${canPlay(S, u, r) ? 'no' : ''} ${keep[cur] === i ? 'kept' : ''} ${fresh[i] ? 'fresh' : ''}` })).join('')}</div>
     <div class="foot"><div class="side">${team}<button class="pile" data-do="piles" title="Voir la pioche et la défausse"><i></i>Pioche ${u.drawn}</button></div>${u.down ? '<span class="pa empty">À terre : 1 carte</span>' : gems(u, K && !why && ['play', 'boost'].includes(sel.mode) ? K.cost : 0)}<div class="side">
     ${u.out ? '' : u.ready ? '<button data-do="unready">Je reprends</button>' : `<button class="main end ${u.pa && !u.down ? '' : 'glowing'}" data-do="ready">${icon('bell')}Finir ma manche</button>`}</div></div>`;
 }
@@ -295,7 +347,7 @@ function marks() {
   if (sel?.to) set.chosen = [unit(C, sel.to)?.c ?? 0];
   stage.mark(set);
 }
-function useCard(extra) { act({ t: 'card', h: cur, i: sel.i, boost: sel.mode === 'boost', ...extra }); if ((local.get('vp-tips') ?? 0) < 9) local.set('vp-tips', (local.get('vp-tips') ?? 0) + 0.34); dropCard(); }
+function useCard(extra) { played = { i: sel.i }; act({ t: 'card', h: cur, i: sel.i, boost: sel.mode === 'boost', ...extra }); if ((local.get('vp-tips') ?? 0) < 9) local.set('vp-tips', (local.get('vp-tips') ?? 0) + 0.34); dropCard(); }
 /** Après usage, la main se décale : la carte gardée suit. */
 function dropCard() { const i = sel.i; if (keep[cur] === i) delete keep[cur]; else if (keep[cur] > i) keep[cur]--; sel = null; }
 function clickBoard(x, y) {
@@ -306,7 +358,7 @@ function clickBoard(x, y) {
   const under = [...p.units.map((id) => unit(C, id)), at(p.cell)].filter(Boolean), u = (c?.units && under.find((x) => c.units.includes(x.id))) || under[0];
   if (c?.units) { if (u && c.units.includes(u.id)) { const ref = unit(C, `h${cur}`).hand[sel.i]; if (card(ref).to.then) { sel.to = u.id; return render(); } return useCard({ to: u.id }); } } else if (c?.cells) {
     const cell = c.cells.includes(p.cell) ? p.cell : u && c.cells.includes(u.c) ? u.c : null;
-    if (cell !== null) { if (sel.mode === 'step') { act({ t: 'step', h: cur, i: sel.i, cell }); dropCard(); return; } return useCard(sel.to ? { to: sel.to, cell } : { to: cell }); }
+    if (cell !== null) { if (sel.mode === 'step') { $('.hand .card.sel')?.classList.add('spent'); act({ t: 'step', h: cur, i: sel.i, cell }); dropCard(); return; } return useCard(sel.to ? { to: sel.to, cell } : { to: cell }); }
   }
   if (sel) { sel = null; return render(); }
   if (u?.side === 'hero' && ours(u.h) && u.h !== cur) { cur = u.h; return render(); }
@@ -419,9 +471,17 @@ function render() {
   ({ map, combat, reward, loot, event, camp, climb, end }[G().phase])();
   scene();
 }
+/** Le panneau d'effets s'ouvre à côté du cadre de son héros, ou dessous sur téléphone. */
+function placeEffects() {
+  const box = $('.effects', app), li = box && $(`.party [data-hero="${fxOpen}"]`, app)?.getBoundingClientRect();
+  if (!li) return;
+  if (innerWidth < 760) { box.style.top = `${li.bottom + 24}px`; return; }
+  box.style.left = `${li.right + 32}px`; box.style.top = `${Math.max(12, Math.min(li.top, innerHeight - 12 - box.offsetHeight))}px`;
+}
 function frame() {
+  placeEffects();
   const w = innerWidth, h = innerHeight, b = (s) => $(s, app)?.getBoundingClientRect(), c = document.body.className;
-  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; const roomy = w >= 1200; stage.frame({ top: tall ? p.bottom + 26 : roomy ? b('.where').bottom + 18 : b('.hud').bottom + 6, bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right, right: tall ? 0 : roomy ? p.right : 120 }); } else if (c === 'camp') stage.frame(w < 900 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
+  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; const roomy = w >= 1200; stage.frame({ top: tall ? p.bottom + 26 : roomy ? b('.where').bottom + 18 : b('.hud').bottom + 6, bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right + 26, right: tall ? 0 : roomy ? p.right : 120 }); } else if (c === 'camp') stage.frame(w < 900 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
   else if (c === 'home') stage.frame(w < 900 ? { top: 0, bottom: h * 0.62, left: 0, right: 0 } : { top: 40, bottom: 40, left: w * 0.4, right: 0 });
   else stage.frame({ top: 0, bottom: 0, left: 0, right: 0 });
 }
@@ -520,6 +580,7 @@ document.addEventListener('click', (ev) => {
   if (d.card !== undefined) return pickCard(+d.card);
   if (d.mode) { sel = { i: sel.i, mode: d.mode }; return render(); }
   if (d.auto !== undefined) return net.send({ t: 'auto', seat: +d.auto });
+  if (d.effects !== undefined) { fxOpen = fxOpen === +d.effects ? null : +d.effects; sound('tap'); return render(); }
   if (d.hero !== undefined) { const i = +d.hero; if (G()?.combat) { if (ours(i) && i !== cur) { cur = i; sel = null; render(); } else inspect(`h${i}`); } else if (G()) showHero(i); return; }
   if (d.lift) return act({ t: 'lift', h: cur, to: d.lift });
   if (d.pass) return act({ t: 'pass', h: cur, to: d.pass });
@@ -573,7 +634,7 @@ addEventListener('keydown', (ev) => {
   if (!G()?.combat || book.open || scenes.length || ev.target.matches('input')) return;
   if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.preventDefault(); stage.turn(ev.key === 'ArrowLeft' ? -Math.PI / 4 : Math.PI / 4); } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); stage.turn(0, ev.key === 'ArrowUp' ? 0.15 : -0.15); } else if (ev.key === 'r') stage.recenter();
   else if (/^[1-9]$/.test(ev.key)) pickCard(+ev.key - 1);
-  else if (ev.key === 'Escape') { sel = null; render(); } else if (sel && ev.key === 'm') $('[data-mode=step]:not([disabled])')?.click(); else if (sel && ev.key === 'e') $('[data-mode=boost]:not([disabled])')?.click();
+  else if (ev.key === 'Escape') { if (sel) sel = null; else fxOpen = null; render(); } else if (sel && ev.key === 'm') $('[data-mode=step]:not([disabled])')?.click(); else if (sel && ev.key === 'e') $('[data-mode=boost]:not([disabled])')?.click();
 });
 for (const c of Object.keys(HEROES)) new Image().src = `art/h-${c}.webp`; // prêts avant le premier écran de jeu
 window.vepre = { stage, get state() { return M; }, get busy() { return busy || queue.length > 0; } }; // pour les essais automatiques

@@ -35,5 +35,5 @@ function combatView(S, C, mine) {
     return { ...pub, intent: { act: u.stun ? 'none' : intent.act, dmg: p.dmg, hit: p.hit ?? null, aim: p.hit ?? p.aim ?? null, path: p.path } };
   });
   return { id: C.id, dim: C.dim, glow: C.glow, bright: C.bright, w: C.w, h: C.h, kind: C.kind, round: C.round, limit: C.limit, walls: C.walls, exit: C.exit, candles: C.candles, traps: C.traps, clouds: C.clouds, lantern: C.lantern, doors: C.doors, slam: C.slam, rage: !!C.rage,
-    radius: radius(S), black: C.black, lit: Array.from({ length: C.w * C.h }, (_, c) => lit(S, c)), passed: C.passed === C.round, reinforce: C.reinforce, last: C.last, units, left: foesOf(C).length };
+    radius: radius(S), black: C.black, lit: Array.from({ length: C.w * C.h }, (_, c) => lit(S, c)), passed: C.passed === C.round, reinforce: C.reinforce, last: C.last, wall: C.wall, units, left: foesOf(C).length };
 }

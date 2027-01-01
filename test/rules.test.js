@@ -7,6 +7,7 @@ import { HEROES, PLANS, BOSS_PLAN, starter, RELICS } from '../docs/js/content.js
 import { makeFloor, reached } from '../docs/js/floor.js';
 import { botMove } from '../docs/js/bot.js';
 import { viewFor } from '../docs/js/view.js';
+import { effectsOn } from '../docs/js/effects.js';
 
 const team = (...c) => c.map((cls, seat) => ({ seat, cls }));
 /** Combat sur mesure : ennemis et héros posés où l'on veut. */
@@ -244,4 +245,15 @@ test('parties entières : 40 expéditions, mêmes graines, mêmes fins, état to
   };
   const sets = [['aldric', 'nyra'], ['ezekiel', 'seraphine'], ['brom', 'morrigan', 'silas', 'vesper'], ['vesper', 'nyra', 'morrigan'], ['silas', 'ezekiel', 'brom']];
   for (let i = 0; i < 40; i++) { const r = run(i, sets[i % 5]); if (i < 5) assert.equal(r, run(i, sets[i % 5])); }
+});
+
+test('panneau des effets : lit la vue d’un autre joueur, et suit l’état réel du héros', () => {
+  const S = arena(['aldric', 'vesper'], ['rampant']), u = unit(S.combat, 'h0'), names = (l) => l.map((x) => x.name);
+  Object.assign(u, { guard: 5, rift: true, fire: 2, thorn: 4 }); S.combat.wall = 'h0'; S.heroes[0].wounds = 1;
+  const E = effectsOn(viewFor(S, 1), 0);
+  for (const n of ['Garde', 'Plaques', 'Riposte', 'Rempart', 'Porte la lanterne']) assert.ok(names(E.good).includes(n), n);
+  for (const n of ['Faille', 'Feu', 'Blessure']) assert.ok(names(E.bad).includes(n), n);
+  Object.assign(u, { guard: 0, rift: false, fire: 0 });
+  assert.ok(!names(effectsOn(viewFor(S, 1), 0).bad).some((n) => ['Faille', 'Feu'].includes(n)));
+  for (const cls in HEROES) { const T = arena([cls, cls === 'aldric' ? 'nyra' : 'aldric'], ['rampant']); T.combat.slam = [unit(T.combat, 'h0').c]; const e = effectsOn(viewFor(T, 0), 0); assert.doesNotMatch(JSON.stringify(e), /undefined|NaN/, cls); }
 });
