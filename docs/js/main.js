@@ -171,13 +171,26 @@ function topbar(title) {
     <button class="dread ${n >= s.cost - 1 ? 'near' : ''}" data-do="scheme" title="${esc(s.text)}"><div><span class="lab">Le donjon prépare</span><b>${esc(s.name)}</b><span class="drops" aria-label="${n} ombres sur ${s.cost}">${Array.from({ length: s.cost }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span></div>${pic(`s-${g.scheme}`)}</button>
     <button data-do="menu" class="menu" aria-label="Menu">☰</button></header>`;
 }
+/** Réserve propre au héros : les Plaques d'Aldric, ou sa ressource. */
+const reserve = {}; // dernière valeur montrée, pour faire voir ce qui vient d'être perdu
+function gauge(cls, u) {
+  const r = HEROES[cls].res, [name, n, max, kind] = cls === 'aldric' ? ['Plaques', u.plates, 5, 'plates'] : r ? [r.name, u.res, r.max, cls === 'brom' ? 'rage' : ''] : [];
+  if (!name) return '';
+  const was = reserve[u.id] ?? n; reserve[u.id] = n;
+  return `<div class="gauge ${kind}" title="${esc(HEROES[cls].powerText)}" aria-label="${name} : ${n} sur ${max}"><span class="lab">${name}</span>${Array.from({ length: max }, (_, i) => `<i class="${i < n ? 'on' : i < was ? 'out' : ''}">${kind === 'plates' ? '' : icon(r.icon)}</i>`).join('')}<b>${n}<small>/${max}</small></b></div>`;
+}
+let lastPa = {};
+function gems(u, cost) {
+  const was = lastPa.id === u.id ? lastPa.n : u.pa; lastPa = { id: u.id, n: u.pa };
+  return `<span class="pa ${u.pa ? '' : 'empty'}" title="Points d’action"><span class="gems">${Array.from({ length: Math.max(3, u.pa) }, (_, i) => `<i class="${i < u.pa ? `on ${i >= u.pa - cost ? 'will' : ''}` : i < was ? 'gone' : ''}"></i>`).join('')}</span><b>${u.pa}</b><small>PA</small></span>`;
+}
 function party() {
   const g = G(), C = g.combat;
   return `<ul class="party">${g.heroes.map((h, i) => {
     const u = C && unit(C, `h${i}`), s = M.seats[h.seat], hp = u ? u.hp : h.hp, bearer = C ? C.lantern.on === `h${i}` : g.bearer === i;
     return `<li data-seat="${h.seat}" data-hero="${i}" class="${ours(i) && C && i === cur ? 'cur' : ''} ${u?.down ? 'down' : ''} ${u?.ready ? 'rdy' : ''} ${bearer ? 'bearer' : ''} ${hp <= h.max / 3 ? 'weak' : ''}"><span class="bust">${pic(`h-${h.cls}`)}${bearer ? `<span class="hold" title="Porte la lanterne">${icon('lantern')}</span>` : ''}</span><div><b>${esc(first(h.name))}</b><small>${esc(s?.name ?? '')}${s && !s.online ? (s.auto ? ', automate' : ', absent') : ''}</small>
-      <span class="hp"><i style="width:${(100 * hp) / h.max}%"></i><em>${hp}<small>/${h.max}</small></em></span><small class="st">${[u && (u.out ? 'sorti' : u.down ? 'à terre' : `<span class="dots" title="${u.pa} points d’action">${'<i></i>'.repeat(u.pa)}</span>${u.pa ? '' : '0 PA'}<span class="held">${u.held} carte${u.held > 1 ? 's' : ''}</span>`), HEROES[h.cls].res && u && !u.down && !u.out && `<span class="held" title="${HEROES[h.cls].res.name}">${icon(HEROES[h.cls].res.icon)}${u.res}</span>`].filter(Boolean).join('')}${h.wounds ? `<span class="bad">${h.wounds} Blessure${h.wounds > 1 ? 's' : ''}</span>` : ''}${h.grudge ? `<span class="bad">Rancune ${h.grudge}</span>` : ''}</small></div>
-      ${s?.vacant && !s.auto ? `<button data-auto="${h.seat}">Confier à l’automate</button>` : ''}</li>`;
+      <span class="hp"><i style="width:${(100 * hp) / h.max}%"></i><em>${hp}<small>/${h.max}</small></em></span><small class="st">${[u && (u.out ? 'sorti' : u.down ? 'à terre' : `<span class="dots" title="${u.pa} points d’action">${'<i></i>'.repeat(u.pa)}</span>${u.pa ? '' : '0 PA'}<span class="held">${u.held} carte${u.held > 1 ? 's' : ''}</span>`)].filter(Boolean).join('')}${h.wounds ? `<span class="bad">${h.wounds} Blessure${h.wounds > 1 ? 's' : ''}</span>` : ''}${h.grudge ? `<span class="bad">Rancune ${h.grudge}</span>` : ''}</small></div>
+      ${u && !u.out ? gauge(h.cls, u) : ''}${s?.vacant && !s.auto ? `<button data-auto="${h.seat}">Confier à l’automate</button>` : ''}</li>`;
   }).join('')}</ul>`;
 }
 const waiting = (l) => `<p class="wait">En attente de ${l.map(esc).join(', ')}…</p>`;
@@ -221,12 +234,11 @@ function table(C) {
       ${token('data-do="keep"', `keep ${keep[cur] === sel.i ? 'on' : ''}`, 'key', keep[cur] === sel.i ? 'Gardée' : 'Garder', 'pour la suite')}
       ${go ? `<button class="main go-now" data-do="confirm">Confirmer</button>` : ''}</div>` : '';
   const ask = !K || u.ready ? '' : why ? why : sel.mode === 'step' ? 'Choisis une case, à 2 pas au plus.' : sel.to ? 'Où l’envoyer ?' : { foe: targets(S, u, u.hand[sel.i])?.length ? 'Choisis un ennemi.' : u.cls === 'silas' ? 'Aucun ennemi à portée.' : 'Aucun ennemi à portée. Approche, ou éclaire-le.', ally: 'Choisis un allié.', cell: 'Choisis une case.', none: 'Sans cible : confirme pour la jouer.' }[K.to.kind];
-  const r = HEROES[u.cls].res, res = r ? `<span class="res" title="${esc(HEROES[u.cls].powerText)}">${icon(r.icon)}${u.res}/${r.max} <small>${r.name}</small></span>` : '';
-  const state = u.out ? 'Sorti. Les autres arrivent.' : u.ready ? `Prêt. ${C.units.filter((x) => x.side === 'hero' && !x.out && !x.ready).map((x) => first(nameOf(x.id))).join(', ') || 'Les ennemis'} ${C.units.filter((x) => x.side === 'hero' && !x.out && !x.ready).length > 1 ? 'jouent' : 'joue'} encore.` : '';
-  return `${does.length ? `<div class="does">${does.join('')}</div>` : ''}<div class="order">${state || ask || tip ? `<div class="line ${ask && !state ? (why ? 'stop' : 'aim') : ''}">${state || ask || tip}</div>` : ''}${modes}</div><div class="detail">${K ? cardText(u.hand[sel.i]) : ''}${K?.id === 'echo' && u.spell ? `<span class="l"><b>Dernier sort :</b> ${esc(card(u.spell.ref).name)}</span>` : ''}</div>
+  const busy = C.units.filter((x) => x.side === 'hero' && !x.out && !x.ready).map((x) => first(nameOf(x.id))), state = u.out ? '<b>Sorti.</b><span>Les autres arrivent.</span>' : u.ready ? `<b>Prêt.</b><span>${busy.join(', ') || 'Les ennemis'} ${busy.length > 1 || !busy.length ? 'jouent' : 'joue'} encore…</span>` : '';
+  return `${does.length ? `<div class="does">${does.join('')}</div>` : ''}<div class="order">${state || ask || tip ? `<div class="line ${state ? 'done' : ask ? (why ? 'stop' : 'aim') : ''}">${state || ask || tip}</div>` : ''}${modes}</div><div class="detail">${K ? cardText(u.hand[sel.i]) : ''}${K?.id === 'echo' && u.spell ? `<span class="l"><b>Dernier sort :</b> ${esc(card(u.spell.ref).name)}</span>` : ''}</div>
     <div class="hand ${u.ready || u.out ? 'off' : ''}" style="--n:${u.hand.length}">${u.hand.map((r, i) => cardHtml(r, { attrs: `data-card="${i}" aria-pressed="${sel?.i === i}"`, cls: `${sel?.i === i ? 'sel' : ''} ${canPlay(S, u, r) ? 'no' : ''} ${keep[cur] === i ? 'kept' : ''}` })).join('')}</div>
-    <div class="foot">${team}<span class="pa" title="Points d’action">${u.down ? 'À terre : 1 carte par manche' : `${Array.from({ length: Math.max(3, u.pa) }, (_, i) => `<i class="${i < u.pa ? 'on' : ''}"></i>`).join('')} ${u.pa} PA`}</span>${u.plates ? `<span class="pl">${icon('shard')}${u.plates}</span>` : ''}${res}<button class="pile" data-do="piles" title="Voir la pioche et la défausse"><i></i>Pioche ${u.drawn}</button><span class="grow"></span>
-    ${u.out ? '' : u.ready ? '<button data-do="unready">Je reprends</button>' : `<button class="main end ${u.pa && !u.down ? '' : 'glowing'}" data-do="ready">${icon('bell')}Finir ma manche</button>`}</div>`;
+    <div class="foot"><div class="side">${team}<button class="pile" data-do="piles" title="Voir la pioche et la défausse"><i></i>Pioche ${u.drawn}</button></div>${u.down ? '<span class="pa empty">À terre : 1 carte</span>' : gems(u, K && !why && ['play', 'boost'].includes(sel.mode) ? K.cost : 0)}<div class="side">
+    ${u.out ? '' : u.ready ? '<button data-do="unready">Je reprends</button>' : `<button class="main end ${u.pa && !u.down ? '' : 'glowing'}" data-do="ready">${icon('bell')}Finir ma manche</button>`}</div></div>`;
 }
 const g1 = (light) => (light > 0 ? '1 PA, 1 braise' : '2 PA');
 function tipFor(C, u) {

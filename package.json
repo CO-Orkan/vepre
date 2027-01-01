@@ -13,7 +13,7 @@
   },
   "devDependencies": {
     "@fontsource-variable/texturina": "^6.0.2",
-    "@fontsource/alegreya-sans": "^6.0.2",
+    "@fontsource/grenze": "^6.0.3",
     "esbuild": "^0.28.2",
     "peerjs": "^1.5.5",
     "playwright-core": "^1.66.1",
