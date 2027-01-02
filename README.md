@@ -21,6 +21,7 @@ Sur GitHub : **Settings → Pages → Deploy from a branch**, branche `main`, do
 | `node tools/e2e.mjs solo` | Une vraie partie par clics dans Edge (aussi : `solomobile`, `duo`, `quatre`, `registre`, `tenebres`, `nef`, `forge`, `fond`, `aube`, `aubemobile`, `porte`) ; `npm start` lancé |
 | `npm run stamp` | Versionne les fichiers, à lancer avant chaque publication |
 | `python tools/art.py` | Découpe les planches de `assets/` vers `docs/art/` (plusieurs minutes) |
+| `python tools/porte.py` | Le portail de l'entrée, après `tools/art.py` |
 | `python tools/compose.py` | Images provisoires, en attendant les vraies planches |
 | `npm run vendor` | Régénère `docs/vendor/` |
 

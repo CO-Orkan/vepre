@@ -931,9 +931,10 @@ addEventListener('keydown', (ev) => {
 });
 /** La porte d'entrée. Un navigateur ne laisse aucun site jouer du son avant un premier geste : ce geste ouvre la porte, et la musique part avec elle. */
 async function threshold() {
-  const porch = $('#porch'), push = $('button', porch), open = () => { if (porch.classList.contains('open')) return; porch.classList.add('open'); removeEventListener('keydown', key); app.inert = false; setTimeout(() => porch.remove(), fx.calm.matches ? 0 : 1500); sound('door'); $('[name=name]', app)?.focus({ preventScroll: true }); };
+  const porch = $('#porch'), push = $('button', porch), ready = Promise.race([Promise.all(['porte', 'porte-feu', 'portail', 'maconnerie', 'lanterne'].map((n) => { const i = new Image(); i.src = `art/${n}.webp`; return i.decode().catch(() => {}); })), new Promise((ok) => setTimeout(ok, 2500))]).then(() => porch.classList.add('lit')), open = () => { if (porch.classList.contains('open')) return; porch.classList.add('open'); removeEventListener('keydown', key); app.inert = false; setTimeout(() => porch.remove(), fx.calm.matches ? 0 : 2450); sound('door'); $('[name=name]', app)?.focus({ preventScroll: true }); };
   const go = () => { enter(); open(); }, key = (ev) => { if (!['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'Escape'].includes(ev.key) && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { ev.preventDefault(); go(); } };
-  if (!levels.music || await enter()) return open(); // musique coupée, ou son déjà autorisé : la porte s'ouvre seule
+  if (!levels.music || await enter()) return void ready.then(() => setTimeout(open, fx.calm.matches ? 0 : 900)); // musique coupée, ou son déjà autorisé : la porte s'ouvre seule
+  for (let i = 0; i < 18; i++) { const e = document.createElement('em'), r = Math.random; e.style.cssText = `--x:${(r() - 0.5) * 46};--y:${46 + r() * 44};--t:${4 + r() * 5}s;--w:${-r() * 8}s;--d:${(r() - 0.5) * 90}`; $('.scene', porch).append(e); }
   app.inert = true; porch.classList.add('wait'); push.hidden = false; push.focus({ preventScroll: true }); porch.addEventListener('click', go); addEventListener('keydown', key);
 }
 for (const c of Object.keys(HEROES)) new Image().src = `art/h-${c}.webp`; // prêts avant le premier écran de jeu
