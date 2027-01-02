@@ -6,7 +6,7 @@ import { atGate, campHeal, canPlay, schemeCost, destinations, dist, boostCost, o
 import { CARDS, card, fill } from './cards.js';
 import { EVENTS, FLOORS, FOES, GLOOM, HEROES, PACKS, RELICS, SCHEMES, SONGS, TRAITS, lair, starter } from './content.js';
 import { icon, RELIC_ICON, ROOM_ICON } from './icons.js';
-import { ambience, levels, play as sound, setVolume } from './audio.js';
+import { ambience, enter, levels, play as sound, setVolume } from './audio.js';
 import { RULES, SUN_RULES } from './rules.js';
 import { LINES, explain } from './glossary.js';
 import { effectsOn } from './effects.js';
@@ -306,7 +306,7 @@ function cardHtml(ref, { tag = 'button', attrs = '', cls = '', from = '' } = {})
 // --- Accueil -----------------------------------------------------------------------------------
 function home(msg = '') {
   document.body.className = 'home'; tags.innerHTML = over.innerHTML = '';
-  stage.home(); stage.asleep = true; horizon.show({ crowd: ['vesper', 'brom', 'nyra', 'seraphine', 'aldric', 'ezekiel', 'silas', 'morrigan'].map((cls) => ({ cls })), high: reg.dawns ? 1 : 0 }); ambience(1, 'accueil');
+  horizon.slide(0); looked = ''; look = null; stage.home(); stage.asleep = true; horizon.show({ crowd: ['vesper', 'brom', 'nyra', 'seraphine', 'aldric', 'ezekiel', 'silas', 'morrigan'].map((cls) => ({ cls })), high: reg.dawns ? 1 : 0 }); ambience(1, 'accueil');
   const saved = savedGame(), code = location.hash.slice(1).toUpperCase().replace(/[^A-Z]/g, '');
   const gate = (v, art, title, small, cls = '') => `<button class="gate ${cls}" name="go" value="${v}">${pic(art)}<span class="say"><b>${title}</b><small>${small}</small></span></button>`;
   const gates = code ? [gate('join', 'x-entree', `Rejoindre la table ${esc(code)}`, 'On t’attend en haut de l’escalier', 'main'), `<input type="hidden" name="code" value="${esc(code)}"><button name="go" value="other" class="quiet" formnovalidate>Autre chose</button>`]
@@ -331,26 +331,45 @@ app.addEventListener('submit', async (ev) => {
 });
 
 // --- Salon ----------------------------------------------------------------------------------------
+let look = null, looked = ''; // héros regardé au salon
+const ROLE = { Encaisser: 'shield', Frapper: 'blade', Contrôler: 'hook', Soutenir: 'candle' };
+/** Regarder un héros. À plusieurs, les autres voient lequel te fait envie. */
+function gaze(cls) {
+  if (!HEROES[cls] || look === cls) return;
+  look = cls; sound('step'); const me = M.seats[M.me], free = !M.seats.some((s) => s.locks.includes(cls));
+  if (M.seats.length > 1 && !M.duel && me.want !== (free ? cls : null)) net.send({ t: 'want', cls: free ? cls : null });
+  lobby();
+}
 function lobby() {
   document.body.className = 'lobby'; tags.innerHTML = '';
-  const me = M.seats[M.me], alone = M.seats.length === 1, ready = alone ? me.locks.length === 2 : M.seats.every((s) => s.locks.length);
-  stage.home(); ambience(1, 'accueil');
-  const heroes = Object.entries(HEROES).map(([cls, H]) => {
-    const by = M.seats.find((s) => s.locks.includes(cls)), want = M.seats.filter((s) => s.want === cls), mine = me.locks.includes(cls);
-    return `<article class="hero ${by ? 'taken' : ''} ${mine ? 'mine' : ''} ${me.want === cls ? 'want' : ''}"><button class="face" data-want="${cls}" ${by ? 'disabled' : ''} aria-label="Convoiter ${esc(H.name)}">${pic(`f-${cls}`)}</button>
-      <h3>${esc(H.name)}</h3><p class="ti">${esc(H.title)}</p><p class="ro">${H.roles.join(', ')} · ${H.hp} vie</p><p class="li">${esc(H.line)}</p><p class="po"><b>${H.power}.</b> ${esc(H.powerText)}</p>
-      ${mine ? `<div class="kit" role="group" aria-label="Deck de départ">${reg.packs.includes(cls) ? `<button data-kit="${cls}" data-v="" aria-pressed="${!me.packs?.[cls]}">Deck habituel</button><button data-kit="${cls}" data-v="1" aria-pressed="${!!me.packs?.[cls]}">${PACKS[cls].name}</button>` : `<button class="quiet" data-tab="packs">Un autre deck <small>${reg.vestiges} vestiges</small></button>`}</div>` : ''}
-      <p class="who">${by ? `Avec ${esc(by.name)}${by.packs?.[cls] ? `, « ${PACKS[cls].name} »` : ''}` : want.length ? `Convoité par ${want.map((s) => esc(s.name)).join(', ')}` : '&nbsp;'}</p>
-      <div class="row">${mine ? `<button data-free="${cls}">Libérer</button>` : by ? `<button data-lock="${cls}" ${!by.online || me.lost.includes(cls) ? 'disabled' : ''} title="Pierre, feuille, ciseaux : le gagnant part avec ${esc(H.name)}">${me.lost.includes(cls) ? 'Duel perdu' : `Défier ${esc(by.name)}`}</button>` : `<button class="main" data-lock="${cls}">Choisir</button>`}<button class="quiet" data-deck="${cls}">Son deck</button></div></article>`;
-  }).join('');
-  app.innerHTML = `<header class="bar"><strong class="logo">Vêpre</strong>${net.solitary ? '<span>Partie en solitaire</span>' : `<span class="code">Table <b>${M.code}</b></span><button data-do="copy">Copier le lien</button>`}<span class="grow"></span><button data-do="registry">Le Registre</button><button data-do="menu">Menu</button></header>
-    <section class="roster"><h2>${alone ? (net.solitary ? 'Choisis deux héros' : 'Invite des amis, ou choisis deux héros et pars seul') : 'Qui descend ?'}</h2>${alone ? '' : '<p class="hint">Le héros que tu veux est déjà pris ? Défie son joueur à pierre-feuille-ciseaux.</p>'}<div class="heroes">${heroes}</div>
-    ${M.seats.some((s) => s.graves) ? `<p class="voices">${icon('lantern')}${plural(M.seats.reduce((n, s) => n + (s.graves ?? 0), 0), 'mort')} dans vos Registres. En bas, vous entendrez une voix connue.</p>` : ''}
-    ${dusk()}
-    <footer class="crew"><ul>${M.seats.map((s, i) => `<li data-seat="${i}" class="${s.online ? '' : 'off'}"><b>${esc(s.name)}</b>${s.host ? ' <small>hôte</small>' : ''}<span>${s.locks.length ? s.locks.map((c) => first(HEROES[c].name)).join(' et ') : 'hésite encore'}</span>${s.grudge ? `<small class="gr" title="+${s.grudge * 2} au prochain jet de butin">Rancune ${s.grudge}</small>` : ''}</li>`).join('')}</ul>
-    ${M.me === 0 ? `<button class="main big" data-do="start" ${ready ? '' : 'disabled'}>Descendre</button>` : '<p>L’hôte donne le départ.</p>'}</footer></section>`;
+  const me = M.seats[M.me], alone = M.seats.length === 1, ready = alone ? me.locks.length === 2 : M.seats.every((s) => s.locks.length), all = Object.keys(HEROES);
+  if (!HEROES[look]) look = me.locks[0] ?? all.find((c) => !M.seats.some((s) => s.locks.includes(c)));
+  ambience(1, 'accueil'); stage.home(); stage.asleep = true;
+  const cls = look, H = HEROES[cls], owner = (c) => M.seats.find((s) => s.locks.includes(c)), by = owner(cls), mine = me.locks.includes(cls), fans = (c) => M.seats.filter((s) => s !== me && s.want === c), kit = !!by?.packs?.[cls], key = cls, fresh = looked !== key, had = document.activeElement?.dataset?.look; looked = key;
+  const act = mine ? `<button data-free="${cls}">Libérer</button>` : by ? `<button class="main" data-lock="${cls}" ${!by.online || me.lost.includes(cls) ? 'disabled' : ''} title="Pierre, feuille, ciseaux : le gagnant part avec ${esc(H.name)}">${me.lost.includes(cls) ? 'Duel perdu' : `Défier ${esc(by.name)}`}</button>` : `<button class="main big" data-lock="${cls}" ${alone && me.locks.length > 1 ? 'disabled' : ''}>Choisir ${esc(H.name)}</button>`;
+  const state = by ? '' : fans(cls).length ? `${fans(cls).map((s) => esc(s.name)).join(' et ')} ${fans(cls).length > 1 ? 'hésitent' : 'hésite'} aussi.` : alone && me.locks.length > 1 ? 'Tu as tes deux héros. Libères-en un pour changer.' : '';
+  const kits = mine ? `<div class="kit" role="group" aria-label="Deck de départ">${reg.packs.includes(cls) ? `<button data-kit="${cls}" data-v="" aria-pressed="${!me.packs?.[cls]}">Deck habituel</button><button data-kit="${cls}" data-v="1" aria-pressed="${!!me.packs?.[cls]}">${PACKS[cls].name}</button>` : `<button class="quiet" data-tab="packs">Un autre deck <small>${reg.vestiges} vestiges</small></button>`}</div>` : '';
+  const niches = all.map((c) => { const o = owner(c), my = me.locks.includes(c); return `<button class="niche ${c === cls ? 'on' : ''} ${my ? 'mine' : o ? 'taken' : ''}" data-look="${c}" aria-pressed="${c === cls}" aria-label="${esc(HEROES[c].name)}${o ? `, avec ${esc(o.name)}` : ''}">${pic(`h-${c}`)}<b>${esc(HEROES[c].name)}</b>${o ? `<span class="with">${my ? 'avec toi' : esc(o.name)}</span>` : fans(c).length ? `<span class="with maybe">${fans(c).map((s) => esc(s.name)).join(', ')} ?</span>` : ''}</button>`; }).join('');
+  const ask = alone ? (me.locks.length === 1 ? 'Encore un héros' : me.locks.length ? 'Tout est prêt' : net.solitary ? 'Choisis deux héros' : 'Invite des amis, ou choisis deux héros') : me.locks.length ? (ready ? 'Tout est prêt' : 'Les autres choisissent') : 'Qui descend ?';
+  app.innerHTML = `<header class="bar"><strong class="logo">Vêpre</strong>${net.solitary ? '<span>Partie en solitaire</span>' : `<span class="code"><i>Table</i> <b>${M.code}</b></span><button data-do="copy">Copier le lien</button>`}<span class="grow"></span><button data-do="registry">Le Registre</button><button data-do="menu">Menu</button></header>
+    <section class="hall hero ${fresh ? 'new' : ''} ${mine ? 'mine' : by ? 'taken' : ''}">
+      <h2 class="ask">${ask}</h2>
+      <div class="who"><h3 aria-label="${esc(H.name)}">${[...H.name].map((l, i) => `<span style="--i:${i}" aria-hidden="true">${l}</span>`).join('')}</h3><p class="ti">${esc(H.title)}</p><p class="li">${esc(H.line)}</p></div>
+      <div class="figure">${pic(`f-${cls}`)}</div>
+      <div class="how"><ul class="ro"><li><b>${H.hp}</b> vie</li>${H.roles.map((r) => `<li>${icon(ROLE[r])}${r}</li>`).join('')}</ul><p class="po"><b>${H.power}</b>${esc(H.powerText)}</p>
+        <button class="fan-deck" data-deck="${cls}" aria-label="Voir le deck de ${esc(H.name)}">${[...new Set(starter(cls, kit))].filter((c) => !['frapper', 'parer'].includes(c)).map((c) => pic(c)).join('')}<span>Son deck</span></button>
+        <div class="row">${act}${kits}</div><p class="state">${state}</p></div>
+      <nav class="niches" aria-label="Les huit héros">${niches}</nav></section>
+    <section class="below">${M.seats.some((s) => s.graves) ? `<p class="voices">${icon('lantern')}${plural(M.seats.reduce((n, s) => n + (s.graves ?? 0), 0), 'mort')} dans vos Registres. En bas, vous entendrez une voix connue.</p>` : ''}${dusk()}</section>
+    <footer class="crew"><ul>${M.seats.map((s, i) => `<li data-seat="${i}" class="${s.online ? '' : 'off'}">${s.locks.map((c) => pic(`h-${c}`)).join('') || '<i class="blank">?</i>'}<div><b>${esc(s.name)}</b>${s.host && !alone ? ' <small>hôte</small>' : ''}<span>${s.locks.length ? s.locks.map((c) => first(HEROES[c].name)).join(' et ') : 'hésite encore'}</span>${s.grudge ? `<small class="gr" title="+${s.grudge * 2} au prochain jet de butin">Rancune ${s.grudge}</small>` : ''}</div></li>`).join('')}</ul>
+    ${M.me === 0 ? `<button class="main big ${ready ? 'glowing' : ''}" data-do="start" ${ready ? '' : 'disabled'}>Descendre</button>` : '<p>L’hôte donne le départ.</p>'}</footer>`;
+  const spot = () => { const r = $('.hall .figure', app)?.getBoundingClientRect(); return r && { cx: r.left + r.width / 2, hz: r.bottom + app.scrollTop - 12, R: Math.min(r.height * 0.52, r.width * 0.62) }; };
+  horizon.show({ mode: 'hall', spot }); if (had) $(`[data-look="${had}"]`, app)?.focus({ preventScroll: true });
+  const now = me.locks.join(); if (lobby.locks !== undefined && lobby.seat === M.code && now.length > lobby.locks.length) oath(); lobby.locks = now; lobby.seat = M.code;
   duel(); frame();
 }
+/** Le héros choisi fait le serment : un éclat part du sol. */
+function oath() { const r = $('.hall .figure', app)?.getBoundingClientRect(); if (!r) return; sound('block'); if (fx.calm.matches) return; const p = { x: r.left + r.width / 2, y: r.bottom - 14 }; fx.pace = 1; fx.wave(p, '#ffb367', r.width * 0.9, 800); fx.wave(p, '#f1e7d0', r.width * 0.6, 600); fx.sparks({ x: p.x, y: p.y - r.height * 0.4 }, '#ffe2b0', 46, { s: 2, up: 90, ms: 900 }); fx.motes({ x: p.x, y: p.y - 20 }, '#ffb367', 30, r.width / 130); $('.hall .figure .pic', app)?.animate([{ filter: 'brightness(2.6) drop-shadow(0 0 20px #ff8b3d)' }, { filter: 'brightness(1) drop-shadow(0 0 20px #0b0a0d)' }], 700); }
 /** Choix du palier des Ténèbres, au salon. L'hôte règle, tout le monde voit. */
 function dusk() {
   const n = M.gloom ?? 0, top = M.reach ?? 0, host = M.me === 0;
@@ -712,7 +731,7 @@ async function roll(s) {
 function render() {
   document.documentElement.dataset.depth = M?.game && !M.game.ended ? M.game.depth : 1;
   if (!M) return home();
-  const dawn = M.game?.phase === 'end' && M.game.ended?.dawn; stage.asleep = !!dawn; if (!dawn) horizon.hide();
+  const dawn = M.game?.phase === 'end' && M.game.ended?.dawn; stage.asleep = !!dawn; if (M.game && !dawn) horizon.hide(); if (M.game) horizon.slide(0);
   if (!M.game) { scenes.length = 0; return lobby(); }
   ({ map, combat, reward, loot, event, grave, camp, climb, end }[G().phase])();
   scene();
@@ -840,6 +859,7 @@ document.addEventListener('click', (ev) => {
   if (d.call) return act({ t: 'call', h: cur, to: d.call, ember: !!d.ember });
   if (d.relight) return act({ t: 'relight', h: cur, c: Number(d.relight) });
   if (d.pass) return act({ t: 'pass', h: cur, to: d.pass });
+  if (d.look) return gaze(d.look);
   if (d.want) return net.send({ t: 'want', cls: M.seats[M.me].want === d.want ? null : d.want });
   if (d.lock) return net.send({ t: 'lock', cls: d.lock });
   if (d.free) return net.send({ t: 'free', cls: d.free });
@@ -897,12 +917,26 @@ $('#stage').addEventListener('pointermove', (ev) => {
   const p = stage.pick(ev.clientX, ev.clientY), C = G().combat, u = p && ((p.units[0] && unit(C, p.units[0])) || C.units.find((x) => x.c === p.cell && !x.out));
   if (u) inspect(u.id); else $('#info')?.classList.remove('on');
 });
+app.addEventListener('scroll', () => { if (document.body.className === 'lobby') horizon.slide(app.scrollTop); }, { passive: true });
+app.addEventListener('dblclick', (ev) => { const c = ev.target.closest('[data-look]')?.dataset.look; if (c) $(`.hall [data-lock="${c}"]:not(:disabled)`, app)?.click(); });
+addEventListener('keydown', (ev) => { // au salon, les flèches passent d'un héros à l'autre
+  const k = { ArrowLeft: -1, ArrowRight: 1 }[ev.key]; if (!k || document.body.className !== 'lobby' || book.open || M?.duel || ev.target.matches('input')) return;
+  const l = Object.keys(HEROES); ev.preventDefault(); gaze(l[(l.indexOf(look) + k + l.length) % l.length]); $(`[data-look="${look}"]`, app)?.focus({ preventScroll: true });
+});
 addEventListener('keydown', (ev) => {
   if (!G()?.combat || book.open || scenes.length || ev.target.matches('input')) return;
   if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.preventDefault(); stage.turn(ev.key === 'ArrowLeft' ? -Math.PI / 4 : Math.PI / 4); } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') { ev.preventDefault(); stage.turn(0, ev.key === 'ArrowUp' ? 0.15 : -0.15); } else if (ev.key === 'r') stage.recenter();
   else if (/^[1-9]$/.test(ev.key)) pickCard(+ev.key - 1);
   else if (ev.key === 'Escape') { if (sel) sel = null; else fxOpen = null; render(); } else if (sel && ev.key === 'm') $('[data-mode=step]:not([disabled])')?.click(); else if (sel && ev.key === 'e') $('[data-mode=boost]:not([disabled])')?.click();
 });
+/** La porte d'entrée. Un navigateur ne laisse aucun site jouer du son avant un premier geste : ce geste ouvre la porte, et la musique part avec elle. */
+async function threshold() {
+  const porch = $('#porch'), push = $('button', porch), open = () => { if (porch.classList.contains('open')) return; porch.classList.add('open'); removeEventListener('keydown', key); app.inert = false; setTimeout(() => porch.remove(), fx.calm.matches ? 0 : 1500); sound('door'); $('[name=name]', app)?.focus({ preventScroll: true }); };
+  const go = () => { enter(); open(); }, key = (ev) => { if (!['Tab', 'Shift', 'Control', 'Alt', 'Meta', 'Escape'].includes(ev.key) && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { ev.preventDefault(); go(); } };
+  if (!levels.music || await enter()) return open(); // musique coupée, ou son déjà autorisé : la porte s'ouvre seule
+  app.inert = true; porch.classList.add('wait'); push.hidden = false; push.focus({ preventScroll: true }); porch.addEventListener('click', go); addEventListener('keydown', key);
+}
 for (const c of Object.keys(HEROES)) new Image().src = `art/h-${c}.webp`; // prêts avant le premier écran de jeu
 window.vepre = { stage, demo: (e) => animate(e, G().combat), get state() { return M; }, get busy() { return busy || queue.length > 0; } }; // pour les essais automatiques
 home();
+threshold();

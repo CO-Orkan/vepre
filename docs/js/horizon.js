@@ -52,17 +52,20 @@ export class Horizon {
     addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') { this.tx = e.clientX / innerWidth - 0.5; this.ty = e.clientY / innerHeight - 0.5; } });
   }
   /** mode : 'home' (le soleil à demi avalé) ou 'dawn' (il se lève). crowd : [{ cls, ghost }]. */
-  show({ mode = 'home', crowd = [], high = 0 } = {}) {
-    const key = JSON.stringify([mode, crowd, high]);
+  show({ mode = 'home', crowd = [], high = 0, spot = null } = {}) {
+    const at = spot?.(), key = JSON.stringify([mode, crowd, high, at && [at.cx, at.hz, at.R].map((v) => Math.round(v / 3))]); this.spot = spot;
     if (this.on && this.key === key) return;
+    const same = this.on && this.mode === mode; if (same) { this.key = key; return void this.#build(); } // la page a bougé : le soleil la suit, sans se relever
     Object.assign(this, { key, mode, crowd, high, on: true, born: performance.now() }); document.documentElement.classList.add('sky'); this.cv.hidden = false;
     this.#build();
   }
+  /** La toile accompagne le défilement de la page. */
+  slide(y) { this.cv.style.transform = y ? `translateY(${-y}px)` : ''; }
   hide() { if (!this.on) return; this.on = false; this.key = null; document.documentElement.classList.remove('sky'); this.cv.hidden = true; }
   async #build() {
-    const W = innerWidth, H = innerHeight, d = Math.min(1.5, devicePixelRatio || 1), tall = W < 760, flat = H < 520, home = this.mode === 'home', n = this.turn = (this.turn ?? 0) + 1;
+    const W = innerWidth, H = innerHeight, d = Math.min(1.5, devicePixelRatio || 1), tall = W < 760, flat = H < 520, home = this.mode !== 'dawn', n = this.turn = (this.turn ?? 0) + 1;
     this.cv.width = W * d; this.cv.height = H * d;
-    const hz = home ? (flat ? H * 0.72 : tall ? H * 0.37 : H * 0.5) : H * (tall ? 0.46 : 0.6), cx = home && flat ? W * 0.25 : W / 2, R = home ? (flat ? H * 0.3 : tall ? W * 0.34 : Math.min(H * 0.3, W * 0.2)) : Math.min(H * 0.22, W * 0.24), L = Math.hypot(W, H) * 0.62;
+    const at = this.mode === 'hall' && this.spot?.(), hz = at ? at.hz : home ? (flat ? H * 0.72 : tall ? H * 0.37 : H * 0.5) : H * (tall ? 0.46 : 0.6), cx = at ? at.cx : home && flat ? W * 0.25 : W / 2, R = at ? at.R : home ? (flat ? H * 0.3 : tall ? W * 0.34 : Math.min(H * 0.3, W * 0.2)) : Math.min(H * 0.22, W * 0.24), L = Math.hypot(W, H) * 0.62;
     const crowd = this.crowd.slice(0, home && flat ? 4 : tall ? (home ? 4 : 6) : 12), size = home ? (flat ? H * 0.27 : tall ? H * 0.115 : H * 0.185) : H * (tall ? 0.1 : 0.16), span = home ? (flat ? W * 0.44 : tall ? W * 0.76 : Math.min(W * 0.74, 1060)) : Math.min(W * (tall ? 0.94 : 0.7), crowd.length * size * 0.72);
     const people = await Promise.all(crowd.map(async (p, i) => { const k = crowd.length > 1 ? i / (crowd.length - 1) - 0.5 : 0, z = size * (0.94 + ((i * 37) % 5) * 0.03); return { x: cx + k * span, w: k, img: await shade(p.cls, z, k > 0 ? -1 : 1, p.ghost) }; }));
     if (n !== this.turn || !this.on) return; // l'écran a changé entre-temps
@@ -77,14 +80,14 @@ export class Horizon {
     if (!calm.matches) this.raf = requestAnimationFrame((t) => this.#draw(t));
     if (now - (this.last ?? 0) < 24 && !calm.matches) return; // une quarantaine d'images par seconde suffisent ici
     const dt = Math.min(80, now - (this.last ?? now)); this.last = now;
-    const { g, W, H, hz, cx, R } = this, home = this.mode === 'home', s = calm.matches ? 0 : now / 1000, age = calm.matches ? 9e9 : now - this.born, rise = smooth(clamp(home ? age / 1900 : (age - 500) / 6500));
+    const { g, W, H, hz, cx, R } = this, home = this.mode !== 'dawn', hall = this.mode === 'hall', s = calm.matches ? 0 : now / 1000, age = calm.matches ? 9e9 : now - this.born, rise = smooth(clamp(home ? age / 1900 : (age - 500) / 6500));
     this.px += (this.tx - this.px) * 0.06; this.py += (this.ty - this.py) * 0.06; const X = this.px, Y = this.py;
-    const low = home ? 0.95 : 1.25, top = home ? 0.1 - this.high * 0.5 : -1.05, sy = hz + R * (low + (top - low) * rise) + Y * 8, sx = cx - X * 16;
+    const low = home ? 0.95 : 1.25, top = hall ? -0.62 : home ? 0.1 - this.high * 0.5 : -1.05, sy = hz + R * (low + (top - low) * rise) + Y * 8, sx = cx - X * 16;
     g.setTransform(this.d, 0, 0, this.d, 0, 0); g.globalAlpha = 1; g.fillStyle = BLACK; g.fillRect(0, 0, W, H);
     g.save(); g.beginPath(); g.rect(0, 0, W, hz + 4); g.clip();
     const halo = g.createRadialGradient(sx, sy, R * 0.5, sx, sy, R * (home ? 3.2 : 5.5)); halo.addColorStop(0, home ? '#ff8b3d66' : '#ffb36788'); halo.addColorStop(0.5, '#b8502022'); halo.addColorStop(1, '#0b0a0d00'); g.fillStyle = halo; g.globalAlpha = 0.35 + 0.65 * rise; g.fillRect(0, 0, W, hz + 4);
-    for (const [img, a, o] of [[this.rays, s * 0.012, home ? 0.62 : 0.85], [this.thin, -s * 0.017, home ? 0.42 : 0.6]]) { g.save(); g.translate(sx, sy); g.rotate(a); g.globalAlpha = o * (0.2 + 0.8 * rise) * (1 + Math.sin(s * 1.3) * 0.04); g.drawImage(img, -img.width / 2, -img.height / 2); g.restore(); }
-    g.globalAlpha = 1; g.drawImage(this.sun, sx - this.sun.width / 2, sy - this.sun.height / 2); g.restore();
+    for (const [img, a, o] of [[this.rays, s * 0.012, home ? 0.62 : 0.85], [this.thin, -s * 0.017, home ? 0.42 : 0.6]]) { g.save(); g.translate(sx, sy); g.rotate(a); g.globalAlpha = o * (0.2 + 0.8 * rise) * (1 + Math.sin(s * 1.3) * 0.04) * (hall ? 0.75 : 1); g.drawImage(img, -img.width / 2, -img.height / 2); g.restore(); }
+    g.globalAlpha = 1; g.drawImage(this.sun, sx - this.sun.width / 2, sy - this.sun.height / 2); if (hall) { g.globalAlpha = 0.5; g.fillStyle = '#1a0d08'; g.beginPath(); g.arc(sx, sy, R + 1, 0, TAU); g.fill(); } g.restore();
     if (!home) { g.globalAlpha = 1; g.drawImage(this.up, -30 - X * 12, hz - this.up.height + 6); }
     // Sous la terre : la ville bâtie à l'envers, de plus en plus noire.
     g.fillStyle = BLACK; g.fillRect(0, hz + 2, W, H);

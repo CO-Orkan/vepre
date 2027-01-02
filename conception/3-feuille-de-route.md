@@ -26,9 +26,9 @@ L'ordre suit le risque : d'abord savoir si le combat et la lumière sont amusant
 
 **Jalon 7 construit : le Registre et les Ténèbres sont en place.** Journal des expéditions, Précédents et Revenants, quinze exploits, dix paliers de difficulté, huit paquetages, code d'export. Le critère reste à vérifier à table : il faut une première défaite, puis une seconde expédition.
 
-**L'Aube, le quatrième niveau caché, est jouable de bout en bout.** Un dernier bivouac, le Couvre-feu, quatre morts à rallier et une fin à part. Ses images sont provisoires, et il emprunte la musique de l'Allumeur et celle de la victoire : les prompts sont prêts (documents 5 et 6).
+**L'Aube, le quatrième niveau caché, est jouable de bout en bout.** Un dernier bivouac, le Couvre-feu, quatre morts à rallier et une fin à part. Ses images et ses deux musiques définitives sont en place.
 
-**Jalon 8 entamé.** Chaque classe a sa carte légendaire et au moins une épique, toutes avec leur scène. L'accueil est refait, les grands moments de la partie ont leurs effets, et la difficulté est réglée sur 70 à 75 % de réussite. Reste à faire : de vraies parties à trois et quatre, l'équilibre entre les héros, l'accessibilité.
+**Jalon 8 entamé.** Chaque classe a sa carte légendaire et au moins une épique, toutes avec leur scène. L'accueil et le choix des héros sont refaits, les grands moments de la partie ont leurs effets, et la difficulté est réglée sur 70 à 75 % de réussite. Reste à faire : de vraies parties à trois et quatre, l'équilibre entre les héros, l'accessibilité.
 
 ## Contenu du prototype (jalon 3)
 

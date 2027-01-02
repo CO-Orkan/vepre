@@ -197,26 +197,33 @@ const SOUNDS = {
 /** Ouvre la sortie audio à la demande. Renvoie null si le navigateur n'en a pas. */
 export function boot() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!ctx && Ctx) setup(new Ctx({ latencyHint: 'interactive' })).then(() => ambience(warmth, tune));
+  if (!ctx && Ctx) { setup(new Ctx({ latencyHint: 'interactive' })); wake(); } // la musique n'attend pas que les bruitages soient décodés
   return ctx ?? null;
+}
+/** Dès que la sortie est ouverte, la musique part. Les gestes ci-dessous la réveillent si le navigateur l'avait retenue. */
+function wake() { const go = () => { if (ctx.state !== 'running') return; ctx.removeEventListener('statechange', go); ambience(warmth, tune); }; ctx.addEventListener('statechange', go); go(); }
+/** Ouvre le son. Sans geste du joueur, le navigateur peut refuser : renvoie alors faux, et il faut rappeler `enter` depuis un clic. */
+export async function enter(ms = 400) {
+  try { if (!boot()) return true; if (ctx.state !== 'running') await Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, ms))]); return ctx.state === 'running'; } catch { return true; }
 }
 export function play(name, arg) {
   if (!levels.fx || !navigator.userActivation?.hasBeenActive) return;
   try { if (!boot()) return; if (ctx.state === 'suspended') ctx.resume(); SOUNDS[name]?.(arg); } catch (e) { console.warn('son', e); }
 }
-addEventListener('pointerdown', () => { try { boot(); } catch { /* pas de son */ } }, { once: true });
+for (const e of ['click', 'touchend', 'keydown']) addEventListener(e, () => { if (ctx?.state !== 'running') enter(); }, { capture: true, passive: true }); // au doigt, `pointerdown` ne compte pas comme un geste
+const first = new Audio(new URL('../audio/accueil.m4a', import.meta.url)); first.preload = 'auto'; // déjà chargé quand la porte s'ouvre
 
 // --- Nappe : un bourdon, et des voix qui s'éteignent une à une quand la lanterne baisse ---------
 let pad = null, warmth = 1, tune = null;
 // Morceaux : plusieurs versions qui s'enchaînent en fondu, lues au fil de l'eau pour ménager la mémoire des téléphones.
 const TUNES = { accueil: ['accueil'], exploration: ['exploration'], combat: ['combat1', 'combat2'], concierge: ['concierge'],
-  nef: ['nef'], choeur: ['choeur'], forge: ['forge'], allumeur: ['allumeur'], couvrefeu: ['allumeur'], aube: ['victoire'], remontee: ['remontee'], victoire: ['victoire'], defaite: ['defaite'] }, FADE = 5;
+  nef: ['nef'], choeur: ['choeur'], forge: ['forge'], allumeur: ['allumeur'], couvrefeu: ['couvrefeu'], aube: ['aube'], remontee: ['remontee'], victoire: ['victoire'], defaite: ['defaite'] }, FADE = 5;
 const ONCE = { victoire: 'accueil', aube: 'accueil', defaite: null }; // joués une fois jusqu'à la dernière note, puis ce qui suit
 const paused = {}; // ces morceaux reprennent là où un combat les a coupés, au lieu de toujours rejouer leur début
 let deck = null;
 function cue(name) {
-  const el = new Audio(new URL(`../audio/${name}.m4a`, import.meta.url)), g = ctx.createGain();
-  el.preload = 'auto'; g.gain.value = 0;
+  const el = name === 'accueil' && !first.used ? first : new Audio(new URL(`../audio/${name}.m4a`, import.meta.url)), g = ctx.createGain();
+  first.used ||= el === first; el.preload = 'auto'; g.gain.value = 0;
   ctx.createMediaElementSource(el).connect(g).connect(deck.lamp);
   const t = { el, g, stop: () => { clearTimeout(t.timer); g.gain.cancelScheduledValues(ctx.currentTime); g.gain.setTargetAtTime(0, ctx.currentTime, 0.8); setTimeout(() => { el.pause(); el.removeAttribute('src'); el.load(); g.disconnect(); }, 5000); } };
   el.addEventListener('timeupdate', () => { if (deck.now === t && !(deck.name in ONCE) && el.duration - el.currentTime < FADE) next(); });
@@ -238,7 +245,7 @@ function score(name, light) {
 export const playing = () => deck?.now && { name: deck.name, at: deck.now.el.currentTime, gain: deck.now.g.gain.value, cut: deck.lamp.frequency.value }; // pour les essais
 export function ambience(light, name = null) {
   warmth = light; tune = name;
-  if (!ctx || !master) return;
+  if (!ctx || !master || ctx.state === 'suspended') return; // la musique partira au réveil, depuis son début
   if (!pad) {
     pad = { out: ctx.createGain(), voices: [] };
     pad.out.gain.value = levels.music * 0.5; pad.out.connect(ctx.destination);

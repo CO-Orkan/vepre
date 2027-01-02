@@ -122,7 +122,7 @@ Dark fantasy escape music, instrumental, seamless loop, D minor, 126 BPM, urgent
 
 ## C. L'Aube (niveau caché)
 
-Tant que ces morceaux manquent, le jeu joue celui de l'Allumeur, puis celui de la victoire.
+Livrés et intégrés le 2 janvier 2027.
 
 ### 12. Le Couvre-feu (combat du soleil)
 

@@ -879,7 +879,7 @@ No text, no letters, no numbers, no captions, no card frames, no borders, no ico
 
 ## I. L'Aube : figurine 29 et planches 19 et 20
 
-Le jeu tourne déjà avec des images provisoires. Chaque fichier remplace les siennes dès qu'il est dans `assets/`.
+Livrées et intégrées le 2 janvier 2027.
 
 ### Le Couvre-feu
 

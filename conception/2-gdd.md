@@ -518,7 +518,7 @@ Sans compte, cette progression vit dans le navigateur, avec un code d'export pou
 ## 13. Parcours du joueur
 
 1. **Accueil.** Un nom, puis Créer, Rejoindre par code ou lien, Jouer seul. On joue en moins d'une minute.
-2. **Salon.** Une table, les figurines éclairées par la lanterne, les convoitises visibles, les duels en direct.
+2. **Salon.** Un héros en grand devant le soleil, avec son histoire, son pouvoir et ses cartes. Les huit en niches dessous : on y lit qui est pris, par qui, et qui hésite. Duels en direct.
 3. **Première partie.** Pas de tutoriel séparé : la première salle enseigne jouer et sacrifier, la deuxième la lumière, la troisième embraser.
 4. **Exploration.** Le plan de l'étage, la lanterne d'un côté, l'ombre et le Dessein de l'autre.
 5. **Combat.** Plateau au centre, main en bas, équipiers sur le côté. Survoler un ennemi montre sa cible et les dégâts prévus. Un tap prévisualise, un second confirme.
