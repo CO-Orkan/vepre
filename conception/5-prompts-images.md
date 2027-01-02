@@ -930,3 +930,373 @@ Bottom right: An occultist woman with a horned crown tearing a long parchment co
 
 No text, no letters, no numbers, no captions, no card frames, no borders, no icons, no watermark.
 ```
+
+## J. Poses de combat des huit héros (16 images)
+
+Deux poses par héros : **en pleine attaque** et **touché**. Le jeu garde l'image actuelle au repos et passe à ces poses le temps d'un coup.
+
+1. **Joins à chaque fois la figurine actuelle du héros** (`assets/figurine-01.png` à `figurine-08.png`). Sans elle, le visage et le costume changeront. Si ton outil a un mode « modifier l'image », utilise-le.
+2. **Commence par Aldric, les deux poses,** et envoie-les-moi avant de faire les autres : je vérifie en jeu que le passage d'une pose à l'autre est propre.
+3. **L'attaque part toujours vers la droite de l'image, et le coup reçu repousse vers la gauche.** Le jeu retourne l'image quand il le faut. Si une pose sort dans l'autre sens, garde-la et dis-le-moi, sauf pour Aldric si le bouclier a changé de bras.
+4. Refuse une image où le socle est coupé, penché ou absent : c'est lui qui me sert à caler les poses l'une sur l'autre. La taille du personnage peut varier un peu, je la corrige d'après le socle.
+5. Refuse aussi les traînées, éclairs et étincelles : le jeu les ajoute lui-même.
+
+### Aldric
+
+Référence à joindre : `figurine-01.png`
+
+**En pleine attaque**, fichier : `figurine-01-attaque.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same orange flame emblems in the same places, same clay material, same camera angle, same lighting.
+
+The character: a broad knight in cracked faience armour, closed helm, shield and straight sword.
+
+New pose, attacking: a heavy sword cut, caught at the moment of impact. The knight lunges towards the right side of the image, front knee bent, torso leaning in, sword arm fully stretched to the right with the blade almost horizontal, shield pulled back against the left side of the body, plume and cape streaming to the left.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image, both feet or the hem of the robe still touching it. Zoom out a little if needed: the whole figure, weapon and cloak must fit inside the square with a margin on every side, nothing cropped.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+**Touché**, fichier : `figurine-01-touche.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same orange flame emblems in the same places, same clay material, same camera angle, same lighting.
+
+The character: a broad knight in cracked faience armour, closed helm, shield and straight sword.
+
+New pose, just hit by a violent blow coming from the right side of the image: knees bent, helm tucked down, torso thrown back towards the left side of the image, shield raised late in front of the chest, sword arm dropped low with the blade pointing at the ground, cape swinging forward to the right. Still standing.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image, both feet or the hem of the robe still touching it. Zoom out a little if needed: the whole figure, weapon and cloak must fit inside the square with a margin on every side, nothing cropped.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+### Nyra
+
+Référence à joindre : `figurine-02.png`
+
+**En pleine attaque**, fichier : `figurine-02-attaque.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same orange flame emblems in the same places, same clay material, same camera angle, same lighting.
+
+The character: a slender hooded woman, blindfolded with a cloth strip, long scarf, one curved dagger in each hand.
+
+New pose, attacking: a double dagger strike, caught at the moment of impact. She springs low towards the right side of the image, front leg deeply bent, back leg stretched, leading arm fully extended to the right with the dagger forward, the other dagger raised behind her head ready to follow, scarf and cloak streaming to the left.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image, both feet or the hem of the robe still touching it. Zoom out a little if needed: the whole figure, weapon and cloak must fit inside the square with a margin on every side, nothing cropped.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+**Touché**, fichier : `figurine-02-touche.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same orange flame emblems in the same places, same clay material, same camera angle, same lighting.
+
+The character: a slender hooded woman, blindfolded with a cloth strip, long scarf, one curved dagger in each hand.
+
+New pose, just hit by a violent blow coming from the right side of the image: body twisted and bent sideways, shoulders thrown back towards the left side of the image, one knee giving way, one forearm raised across the face, the other arm flung out for balance, both daggers still in hand, scarf whipping forward to the right. Still standing.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image, both feet or the hem of the robe still touching it. Zoom out a little if needed: the whole figure, weapon and cloak must fit inside the square with a margin on every side, nothing cropped.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+### Ezekiel
+
+Référence à joindre : `figurine-03.png`
+
+**En pleine attaque**, fichier : `figurine-03-attaque.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same orange flame emblems in the same places, same clay material, same camera angle, same lighting.
+
+The character: a tall thin old mage with a long beard, pointed hat, high flared collar, staff topped with an armillary sphere.
+
+New pose, attacking: casting a spell, caught at the moment it leaves. The mage leans towards the right side of the image, staff thrust forward to the right at arm's length with the armillary sphere leading, free hand open behind him with the three small crystals spread in a fan around it, beard, sleeves and robe blown to the left.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image, both feet or the hem of the robe still touching it. Zoom out a little if needed: the whole figure, weapon and cloak must fit inside the square with a margin on every side, nothing cropped.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+**Touché**, fichier : `figurine-03-touche.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same orange flame emblems in the same places, same clay material, same camera angle, same lighting.
+
+The character: a tall thin old mage with a long beard, pointed hat, high flared collar, staff topped with an armillary sphere.
+
+New pose, just hit by a violent blow coming from the right side of the image: back arched, shoulders pushed towards the left side of the image, both hands clutching the staff planted upright on the base to stay standing, chin pulled in, hat tilted, beard swinging to the right, the three small crystals falling loose near the shoulder. Still standing.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image, both feet or the hem of the robe still touching it. Zoom out a little if needed: the whole figure, weapon and cloak must fit inside the square with a margin on every side, nothing cropped.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+### Seraphine
+
+Référence à joindre : `figurine-04.png`
+
+**En pleine attaque**, fichier : `figurine-04-attaque.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same orange flame emblems in the same places, same clay material, same camera angle, same lighting.
+
+The character: a stern young woman in a long veil and pleated robe, metal sunburst halo behind the head, one thick lit candle.
+
+New pose, attacking: a solemn blow of light. She steps towards the right side of the image, one arm fully stretched to the right holding the lit candle forward at shoulder height, the other hand open and raised behind her, chin high, severe look, veil and robe sweeping to the left. The candle has one single flame, as in the reference.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image, both feet or the hem of the robe still touching it. Zoom out a little if needed: the whole figure, weapon and cloak must fit inside the square with a margin on every side, nothing cropped.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+**Touché**, fichier : `figurine-04-touche.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same orange flame emblems in the same places, same clay material, same camera angle, same lighting.
+
+The character: a stern young woman in a long veil and pleated robe, metal sunburst halo behind the head, one thick lit candle.
+
+New pose, just hit by a violent blow coming from the right side of the image: bent over, shoulders pushed towards the left side of the image, one hand shielding the candle flame against her chest, the other arm raised in front of her face, head turned away, halo tilted with her head, veil swinging forward to the right. Still standing.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image, both feet or the hem of the robe still touching it. Zoom out a little if needed: the whole figure, weapon and cloak must fit inside the square with a margin on every side, nothing cropped.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+### Brom
+
+Référence à joindre : `figurine-05.png`
+
+**En pleine attaque**, fichier : `figurine-05-attaque.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same orange flame emblems in the same places, same clay material, same camera angle, same lighting.
+
+The character: a massive bearded fighter in a horned helm and fur cloak, with a huge two-handed stone hammer.
+
+New pose, attacking: a crushing hammer blow, caught at the moment of impact. The fighter lunges towards the right side of the image, legs wide, torso folded forward, both hands on the shaft, hammer swung all the way down to the right, its head at knee height just past the edge of the base, mouth open in a roar, braids and fur cloak flying to the left.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image, both feet or the hem of the robe still touching it. Zoom out a little if needed: the whole figure, weapon and cloak must fit inside the square with a margin on every side, nothing cropped.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+**Touché**, fichier : `figurine-05-touche.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same orange flame emblems in the same places, same clay material, same camera angle, same lighting.
+
+The character: a massive bearded fighter in a horned helm and fur cloak, with a huge two-handed stone hammer.
+
+New pose, just hit by a violent blow coming from the right side of the image: a huge body shaken but not falling: torso thrown back towards the left side of the image, one foot sliding, teeth clenched, head turned aside, one hand pressed on the ribs, the other hand holding the hammer low, its head resting on the base. Still standing.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image, both feet or the hem of the robe still touching it. Zoom out a little if needed: the whole figure, weapon and cloak must fit inside the square with a margin on every side, nothing cropped.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+### Morrigan
+
+Référence à joindre : `figurine-06.png`
+
+**En pleine attaque**, fichier : `figurine-06-attaque.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same orange flame emblems in the same places, same clay material, same camera angle, same lighting.
+
+The character: a healer and alchemist in a plague-doctor beak mask, wide pointed hat and patched coat, satchel case, flask in hand, glass tanks on the back.
+
+New pose, attacking: throwing a flask, caught just before it leaves the hand. Body turned towards the right side of the image, front leg forward, throwing arm fully stretched to the right, the round flask still held at the fingertips, the other arm swung back to the left with the satchel case, coat tails flying to the left.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image, both feet or the hem of the robe still touching it. Zoom out a little if needed: the whole figure, weapon and cloak must fit inside the square with a margin on every side, nothing cropped.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+**Touché**, fichier : `figurine-06-touche.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same orange flame emblems in the same places, same clay material, same camera angle, same lighting.
+
+The character: a healer and alchemist in a plague-doctor beak mask, wide pointed hat and patched coat, satchel case, flask in hand, glass tanks on the back.
+
+New pose, just hit by a violent blow coming from the right side of the image: hunched, shoulders pushed towards the left side of the image, one knee bent inward, flask hugged against the chest to protect it, the other arm flung out with the satchel case swinging, beak mask turned away, hat tilted, coat swinging forward to the right. Still standing.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image, both feet or the hem of the robe still touching it. Zoom out a little if needed: the whole figure, weapon and cloak must fit inside the square with a margin on every side, nothing cropped.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+### Silas
+
+Référence à joindre : `figurine-07.png`
+
+**En pleine attaque**, fichier : `figurine-07-attaque.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same orange flame emblems in the same places, same clay material, same camera angle, same lighting.
+
+The character: a hooded archer in a tattered cloak, quiver on the back, tall recurve bow.
+
+New pose, attacking: the full draw, just before the arrow leaves. Feet apart, body in profile to the right, bow arm fully stretched towards the right side of the image with the bow vertical, string drawn back to the cheek by the other hand, one single arrow nocked and pointing right, face in the shadow of the hood, cloak falling to the left.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image, both feet or the hem of the robe still touching it. Zoom out a little if needed: the whole figure, weapon and cloak must fit inside the square with a margin on every side, nothing cropped.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+**Touché**, fichier : `figurine-07-touche.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same orange flame emblems in the same places, same clay material, same camera angle, same lighting.
+
+The character: a hooded archer in a tattered cloak, quiver on the back, tall recurve bow.
+
+New pose, just hit by a violent blow coming from the right side of the image: torso twisted and thrown back towards the left side of the image, one knee bent, bow lowered and held across the body with a slack string and no arrow, free hand pressed on the shoulder, hood pushed back a little without showing more of the face, a few arrows sticking out of the tilted quiver. Still standing.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image, both feet or the hem of the robe still touching it. Zoom out a little if needed: the whole figure, weapon and cloak must fit inside the square with a margin on every side, nothing cropped.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+### Vesper
+
+Référence à joindre : `figurine-08.png`
+
+**En pleine attaque**, fichier : `figurine-08-attaque.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same orange flame emblems in the same places, same clay material, same camera angle, same lighting.
+
+The character: an occultist woman with a horned crown and long dark hair, open grimoire in one hand, a small skull wrapped in one orange wisp floating above the other.
+
+New pose, attacking: casting a curse, caught at the moment it leaves. She leans towards the right side of the image, one arm fully stretched to the right, fingers spread like claws, the small skull floating just past her fingertips with its jaw open and its single orange wisp trailing back to her hand, the open grimoire held high behind her on the left, hair and robe streaming to the left.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image, both feet or the hem of the robe still touching it. Zoom out a little if needed: the whole figure, weapon and cloak must fit inside the square with a margin on every side, nothing cropped.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+**Touché**, fichier : `figurine-08-touche.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same orange flame emblems in the same places, same clay material, same camera angle, same lighting.
+
+The character: an occultist woman with a horned crown and long dark hair, open grimoire in one hand, a small skull wrapped in one orange wisp floating above the other.
+
+New pose, just hit by a violent blow coming from the right side of the image: back arched towards the left side of the image, head thrown back, closed grimoire hugged against the chest, the other hand clenched, the small skull sinking beside her hip with its single orange wisp reduced to a thread, hair and long sleeves swinging forward to the right. Still standing.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image, both feet or the hem of the robe still touching it. Zoom out a little if needed: the whole figure, weapon and cloak must fit inside the square with a margin on every side, nothing cropped.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+## K. Le Chœur muet (3 images)
+
+Les figurines 20, 21 et 22 chantent déjà, bouche grande ouverte. Elles deviennent l'image de **celui qui chante**. Il manque leur version **muette** : bouche fermée, tête basse, cierges éteints. À chaque manche, seul le chanteur ouvre la bouche et ses cierges s'allument ; les autres attendent. Quand il ne reste qu'une ou deux voix, celles qui chantent ensemble sont allumées ensemble.
+
+Joins la figurine concernée à chaque fois. Les **cierges éteints** comptent autant que la bouche : à la taille du plateau, c'est ce qu'on voit en premier. Refuse une image où il reste une flamme sur un cierge. Le socle, la robe et la place des cierges ne doivent pas bouger.
+
+### La Basse, muette
+
+Référence à joindre : `figurine-20.png`
+
+Fichier : `figurine-20-muet.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same clay material, same camera angle, same lighting.
+
+The character: a massive old man in a hooded robe, long beard tied at the end, a censer hanging from the chest, thick stitches along one side of the robe. In the reference this giant is singing. Here the same giant is silent, waiting for its turn, like a statue that has been switched off.
+
+New pose: Head bowed, chin sunk into the beard, eyes closed, mouth firmly shut and hidden by the moustache. Shoulders low, both enormous hands folded one over the other on the belly.
+
+Every candle on the base is still there, in the same place and at the same height, but all of them are out: bare black wicks, no flame at all. The sculpted flame emblems on the clothes stay, but in plain bone-coloured clay. There is no orange anywhere in the image.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image. Same scale as the reference, nothing cropped, a margin on every side.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+### Le Ténor, muet
+
+Référence à joindre : `figurine-21.png`
+
+Fichier : `figurine-21-muet.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same clay material, same camera angle, same lighting.
+
+The character: a broad man in a hooded robe, holding an enormous book, thick stitches along both sides of the robe. In the reference this giant is singing. Here the same giant is silent, waiting for its turn, like a statue that has been switched off.
+
+New pose: Head bowed, eyes closed, lips pressed shut, face half lost in the shadow of the hood. The enormous book is closed and held flat against the chest with both arms crossed over it, its flame emblem still visible on the cover.
+
+Every candle on the base is still there, in the same place and at the same height, but all of them are out: bare black wicks, no flame at all. The sculpted flame emblems on the clothes stay, but in plain bone-coloured clay. There is no orange anywhere in the image.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image. Same scale as the reference, nothing cropped, a margin on every side.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
+
+### La Soprano, muette
+
+Référence à joindre : `figurine-22.png`
+
+Fichier : `figurine-22-muet.png`
+
+```text
+Redraw the exact same miniature as the attached reference image, in a new pose. Same character, same face, same costume, same proportions, same equipment, same clay material, same camera angle, same lighting.
+
+The character: a very tall woman with an unnaturally long neck, hooded robe, crown of metal rays, a censer hanging from a rope of beads, thick stitches along one side of the robe. In the reference this giant is singing. Here the same giant is silent, waiting for its turn, like a statue that has been switched off.
+
+New pose: The long neck bends forward and sideways like a wilted stem, head hanging, eyes closed, lips pressed shut. Both arms are down, long fingers joined low in front of the robe, sleeves falling straight. The crown of rays tilts with the head.
+
+Every candle on the base is still there, in the same place and at the same height, but all of them are out: bare black wicks, no flame at all. The sculpted flame emblems on the clothes stay, but in plain bone-coloured clay. There is no orange anywhere in the image.
+
+The round base is unchanged: same shape, flat and level, whole and centred at the bottom of the image. Same scale as the reference, nothing cropped, a margin on every side.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, deep folds, strong silhouette readable at 80 pixels. Plain light grey background, soft even lighting, no cast shadow. One figure only, square image.
+
+No motion lines, no magic effects, no blood, no text, no scenery, no other character, no watermark.
+```
