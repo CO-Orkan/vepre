@@ -3,8 +3,9 @@ import * as THREE from '../vendor/three.js';
 import { Fog } from './fog.js';
 import { BONE, DANGER, EMBER, Plate, VERDIGRIS, chasm, marker, painted, scratch, shared, pool, molten, daylight } from './ink.js';
 import { figure, lantern, slab, prop } from './sculpt.js';
-import { REST, curve, gesture, recoil } from './moves.js';
+import { REST, curve, gesture, recoil, strike, wince } from './moves.js';
 import { RIGS } from './rigs.js';
+import { POSES } from './poses.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -22,6 +23,12 @@ const lift = ({ done, need }) => 1.32 * Math.min(1, done / need); // hauteur de 
 const LEAN = -0.36; // penchées en arrière, vers la caméra
 const drawings = new Map();
 const picture = (name, ready) => { const img = new Image(); img.onload = () => { const t = new THREE.Texture(img); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; ready(t, img); }; img.onerror = () => ready(null); img.src = new URL(`../art/${name}.webp`, import.meta.url); };
+/** Une pose entière, dessinée à part. Le socle est resserré à la taille de celui du repos, le buste garde la sienne. */
+function posed(W, H, [x0, y0, x1, y1, mid, pinch, tx, ty]) {
+  const g = puppet(W, H, { box: [x0, y0, x1, y1], body: [1, 1], parts: [] }), p = g.attributes.position, c = (mid - 0.5) * W;
+  for (let i = 0; i < p.count; i++) { const t = Math.min(1, Math.max(0, (p.getY(i) / H - 0.1) / 0.34)); p.setX(i, c + (p.getX(i) - c) * (pinch + (1 - pinch) * smooth(t))); }
+  g.userData.point = [(tx - 0.5) * W, (1 - ty) * H]; return g;
+}
 /** Le corps en grille souple, puis chaque morceau mobile posé devant. */
 function puppet(W, H, rig = { body: [1, 1], parts: [] }) {
   const pos = [], uv = [], part = [], nor = [], idx = [], X = (x) => (x - 0.5) * W, Y = (y) => (1 - y) * H;
@@ -30,7 +37,7 @@ function puppet(W, H, rig = { body: [1, 1], parts: [] }) {
     for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const a = i / nx, b = j / ny; pos.push(X(x0 + (x1 - x0) * a), Y(y0 + (y1 - y0) * b), z); uv.push(u0 + (u1 - u0) * a, 1 - v0 - (v1 - v0) * b); nor.push(0, 0, 1); part.push(at ? X(at[0]) : 0, at ? Y(at[1]) : 0, n); }
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = from + j * (nx + 1) + i, b = a + nx + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
   };
-  sheet([0, 0, 1, 1], [0, 0, ...rig.body], 10, 18, 0.3, null, 0);
+  sheet(rig.box ?? [0, 0, 1, 1], [0, 0, ...rig.body], 10, 18, 0.3, null, 0);
   rig.parts.forEach((p, i) => sheet(p.box, p.uv, 1, 1, 0.33 - i * 0.012, p.at, i + 1));
   const g = new THREE.BufferGeometry(), F = (a, n) => new THREE.BufferAttribute(new Float32Array(a), n);
   g.setAttribute('position', F(pos, 3)); g.setAttribute('uv', F(uv, 2)); g.setAttribute('normal', F(nor, 3)); g.setAttribute('aPart', F(part, 3)); g.setIndex(idx);
@@ -43,6 +50,7 @@ function drawing(name) {
     const d = {}; drawings.set(name, d);
     const rig = RIGS[name], flat = (ok) => picture(`f-${name}`, (t, img) => { if (t) { d.tex = t; d.geo = puppet(TALL[name] * img.width / img.height, TALL[name]); } ok(); });
     d.wait = new Promise((ok) => (rig ? picture(`g-${name}`, (t) => { if (!t) return flat(ok); d.tex = t; d.geo = puppet(TALL[name] * rig.w / rig.h, TALL[name], rig); ok(); }) : flat(ok)));
+    d.poses = {}; if (rig && POSES[name]) d.wait.then(() => { for (const [p, at] of Object.entries(POSES[name])) picture(`p-${name}-${p}`, (t) => { if (t) { d.poses[p] = { tex: t, geo: posed(TALL[name] * rig.w / rig.h, TALL[name], at) }; if (p === 'muet') delete d.poses[p].geo.userData.point; d.ready?.forEach((f) => f()); } }); });
   }
   return drawings.get(name);
 }
@@ -156,9 +164,22 @@ export class Stage {
       k.mesh.geometry = k.flat ? d.geo : BLOCKS[look] ? prop(look) : look === 'cierge' ? prop('taper') : figure(look); k.mesh.material = k.flat ? painted(d.tex, LIT.has(look)) : scratch();
       if (k.flat) { const u = k.mesh.material.uniforms, g = d.geo.userData; u.uGhost.value = k.ghost ? 1 : 0; if (g.H) u.uSize.value.set(g.low, g.H); k.mesh.frustumCulled = false; }
       if (old?.uFade) k.mesh.material.uniforms.uFade.value = old.uFade.value;
-      k.mesh.rotation.order = 'YXZ'; k.mesh.userData.flat = k.flat; k.mesh.scale.setScalar(k.size); if (flip && k.flat) k.mesh.scale.x *= -1; if (!k.down) k.mesh.rotation.x = this.#lean(k);
+      k.mesh.rotation.order = 'YXZ'; k.mesh.userData.flat = k.flat; k.mesh.scale.setScalar(k.size); if (flip && k.flat) k.mesh.scale.x *= -1; if (!k.down) k.mesh.rotation.x = this.#lean(k); this.#art(k, k.art);
     };
     put(); if (d && !d.tex) d.wait.then(put);
+  }
+  /** Change de dessin : une pose entière (`attaque`, `touche`…), ou la figurine articulée. Sans geste, un choriste muet garde sa bouche fermée. */
+  #art(k, name = null) {
+    const d = drawings.get(k.look); k.art = name; if (!k.flat || !d?.tex) return;
+    const p = d.poses[name ?? (k.down ? 'touche' : k.mute ? 'muet' : null)] ?? d; if (k.mesh.geometry === p.geo) return;
+    k.mesh.geometry = p.geo; k.mesh.material.uniforms.uArt.value = p.tex;
+  }
+  /** Une voix du Chœur s'ouvre ou se tait. */
+  voice(id, on, now = false) {
+    const k = this.units.get(id); if (!k || k.mute === !on) return; const first = k.mute === undefined; k.mute = !on;
+    if (now || first) { this.#art(k); const d = drawings.get(k.look); (d.ready ??= new Set()).add(() => this.units.get(id) === k && !k.art && this.#art(k)); return; }
+    this.#art(k); const f = k.mesh.material.uniforms.uFlash; if (f) this.#tween(on ? 420 : 260, (t) => { f.value = (1 - t) ** 2 * (on ? 0.8 : 0.25); });
+    this.#run(k, on ? [[1, { sq: 0.9, bend: 0.12 }, 'lin'], [200, { sq: 1.08, bend: -0.12 }, 'back'], [260, {}, 'io']] : [[1, { sq: 1.05 }, 'lin'], [170, { sq: 0.92, bend: 0.08 }, 'out'], [240, {}, 'io']]); this.onVoice?.(id, on);
   }
   #lean(k) { return k.flat ? (this.mode === 'home' ? -0.1 : LEAN) : 0; }
   #unit(u) {
@@ -183,8 +204,9 @@ export class Stage {
       if (u.out) continue;
       const k = this.#unit(u), to = this.at(u.c);
       if (k.c !== u.c || k.home.distanceTo(to) > 0.01) { k.c = u.c; if (now) k.home.copy(to); else this.#tween(160, (t) => k.home.lerp(to, t)); }
-      k.down = u.down; k.lie = u.down ? 1 : 0; k.worn = u.side === 'hero' && !u.down && u.hp <= u.max / 3;
+      k.down = u.down; k.lie = u.down ? 1 : 0; k.worn = u.side === 'hero' && !u.down && u.hp <= u.max / 3; if (!k.art) this.#art(k);
       k.mesh.material.uniforms.uFade.value = 0;
+      if (POSES[k.look]?.muet) this.voice(u.id, u.intent?.act === 'song', now);
       if (u.side === 'hero' && !u.down) this.#face(k, u, C);
     }
     C.lit.forEach((v, c) => { this.maskTo[c] = v ? 1 : 0; });
@@ -350,11 +372,12 @@ export class Stage {
       for (const [ms, to, c, o] of clip) {
         if (k.stir !== my) break;
         const a = { ...k.pose }, b = { ...REST, ...to }, e = curve(c); if (b.g) { b.f = b.g * reach; b.g = 0; }
+        const art = o?.art ?? null, late = o?.late ?? 0; if (!late) this.#art(k, art);
         if (o?.trail && trail) trail(o.trail, ms);
-        await this.#tween(ms, (t) => { if (k.stir === my) for (const n in b) k.pose[n] = a[n] + (b[n] - a[n]) * e(t); });
+        await this.#tween(ms, (t) => { if (k.stir !== my) return; if (late && t >= late && k.art !== art) this.#art(k, art); for (const n in b) k.pose[n] = a[n] + (b[n] - a[n]) * e(t); });
         if (o?.hit) cue();
       }
-      cue();
+      cue(); if (k.stir === my && !k.down) this.#art(k);
     };
     return { hit, done: go() };
   }
@@ -363,13 +386,15 @@ export class Stage {
     const k = this.units.get(id); if (!k || k.down) return Promise.resolve();
     const o = typeof to === 'number' ? this.at(to) : to && to !== id ? this.units.get(to)?.home : null, d = o ? o.clone().sub(k.home).setY(0) : null, far = d?.length() ?? 0;
     if (d && far > 0.05) { k.turn = Math.atan2(d.x, d.z); d.normalize(); }
-    return this.#run(k, gesture(k.look, kind), { dir: far > 0.05 ? d : null, reach: Math.max(0.2, far - 0.62), trail: (n, ms) => this.onTrail?.(id, n, ms) }).hit;
+    const drawn = drawings.get(k.look)?.poses?.attaque && ['hit', 'far'].includes(kind), side = d ? Math.abs(d.x * Math.cos(this.yaw) - d.z * Math.sin(this.yaw)) : 0; // la pose tend déjà l'arme d'une demi-case sur le côté
+    return this.#run(k, drawn ? strike(k.look, gesture(k.look, kind)) : gesture(k.look, kind), { dir: far > 0.05 ? d : null, reach: Math.max(drawn ? 0.08 : 0.2, far - 0.62 - (drawn ? 0.42 * side : 0)), trail: (n, ms) => this.onTrail?.(id, n, ms) }).hit;
   }
   /** Encaisse : repoussée à l'opposé du coup. */
   #struck(k, e) {
     const o = this.units.get(e.by), d = o && o !== k ? k.home.clone().sub(o.home).setY(0) : new THREE.Vector3(Math.sin(k.turn ?? 0), 0, Math.cos(k.turn ?? 0)).negate(); if (d.lengthSq() < 0.01) d.set(0, 0, 1); d.normalize();
     const x = d.x * Math.cos(this.yaw) - d.z * Math.sin(this.yaw), s = Math.abs(x) < 0.25 ? 1 : Math.sign(-x) * ((k.side ?? 1) < 0 ? -1 : 1); k.from = s; k.away = d;
     if (!e.n) { this.gesture(e.id, 'guard'); return; }
+    if (drawings.get(k.look)?.poses?.touche) { k.turn = Math.atan2(-d.x, -d.z); k.from = 1; this.#run(k, wince(recoil(Math.min(1, e.n / 10), 1)), { dir: d }); return; }
     this.#run(k, recoil(Math.min(1, e.n / 10), s), { dir: d });
   }
   /** Marche d'une traite, le socle qui balance d'un pied sur l'autre. */
@@ -387,19 +412,23 @@ export class Stage {
   /** Pose et respiration, appliquées à chaque image. */
   #pose(k, s) {
     if (!k.home) return; const p = k.pose ??= { ...REST }, m = k.mesh, u = m.material.uniforms, lie = k.lie ?? 0, still = calm.matches || k.down; k.beat ??= Math.random() * 9; const t = s + k.beat, br = still ? 0 : Math.sin(t * (k.worn ? 3.1 : 1.9)), d = k.dir;
-    m.position.copy(k.home); m.position.y = p.y * k.size + lie * 0.16; if (this.mode !== 'home') m.rotation.x = this.#lean(k) * (1 - lie) - lie * Math.PI / 2.15;
+    m.position.copy(k.home); m.position.y = p.y * k.size + lie * (k.flat ? 0.3 : 0.16); if (this.mode !== 'home') m.rotation.x = k.flat ? this.#lean(k) * (1 + lie * 1.2) : -lie * Math.PI / 2.15;
+    if (k.flat && lie) { const q = lie * 0.62 * (k.side ?? 1); m.position.x += Math.cos(this.yaw) * q; m.position.z -= Math.sin(this.yaw) * q; } // renversée sur le dos, socle en l'air, au milieu de sa case
     if (d && p.f) m.position.addScaledVector(d, p.f); if (d && p.w) { m.position.x -= d.z * p.w; m.position.z += d.x * p.w; }
     if (!k.flat) { m.rotation.z = -p.tilt - p.bend * 0.6; if (m.visible && !k.flat) m.scale.y = k.size * p.sq; return; }
     if (this.spot1 && k === this.units.get(this.spot1)) { u.uFlash.value = 0.16 + 0.1 * Math.sin(s * 6); k.lit1 = true; } else if (k.lit1) { k.lit1 = false; u.uFlash.value = 0; }
     if (!u.uBody) return;
     u.uArmA.value.set(p.a + br * 0.025, p.ax * k.size, p.ay * k.size, 0); u.uArmB.value.set(p.b - br * 0.025, p.bx * k.size, p.by * k.size, 0);
-    u.uBody.value.set(p.bend + br * 0.012 + (k.worn ? 0.09 : 0), p.sq * (1 + br * (k.worn ? 0.02 : 0.011)) * (k.worn ? 0.975 : 1), p.tilt, still ? 0 : 1);
+    const drawn = k.art ? 0.3 : 1; // une pose dessinée penche déjà
+    u.uBody.value.set(p.bend * drawn + br * 0.012 + (k.worn ? 0.09 : 0), p.sq * (1 + br * (k.worn ? 0.02 : 0.011)) * (k.worn ? 0.975 : 1), p.tilt - lie * 1.38, still ? 0 : 1);
   }
   /** Où est la pointe de l'arme, à l'écran. `part` : 'a' ou 'b' ; `q` : de l'épaule (0) à la pointe (1). */
   tip(id, part = 'a', q = 1) {
-    const k = this.units.get(id), g = k?.mesh.geometry.userData, T = k?.flat && g?.tips?.[part === 'b' ? 1 : 0]; if (!T) return this.project(id, this.height(id) * 0.6);
+    const k = this.units.get(id), g = k?.mesh.geometry.userData, P = k?.flat && g?.point, T = k?.flat && g?.tips?.[part === 'b' ? 1 : 0]; if (!T && !P) return this.project(id, this.height(id) * 0.6);
     const u = k.mesh.material.uniforms, A = (part === 'b' ? u.uArmB : u.uArmA).value, B = u.uBody.value, L = u.uSize.value, rot = (x, y, a) => [x * Math.cos(a) + y * Math.sin(a), y * Math.cos(a) - x * Math.sin(a)];
-    let [x, y] = rot((T.tip[0] - T.at[0]) * q, (T.tip[1] - T.at[1]) * q, A.x); x += T.at[0] + A.y; y += T.at[1] + A.z; const h = Math.min(1, Math.max(0, (T.at[1] - L.x) / (L.y - L.x)));
+    let x, y, h;
+    if (P) { x = P[0] * q; y = P[1] + (g.H * 0.55 - P[1]) * (1 - q); h = Math.min(1, y / L.y); }
+    else { [x, y] = rot((T.tip[0] - T.at[0]) * q, (T.tip[1] - T.at[1]) * q, A.x); x += T.at[0] + A.y; y += T.at[1] + A.z; h = Math.min(1, Math.max(0, (T.at[1] - L.x) / (L.y - L.x))); }
     [x, y] = rot(x, y - L.x, B.x * h * (2 - h)); [x, y] = rot(x / Math.sqrt(B.y), L.x + y * B.y, B.z);
     const p = new THREE.Vector3(x, y, 0.33); k.mesh.updateMatrixWorld(); p.applyMatrix4(k.mesh.matrixWorld).project(this.camera); return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight };
   }
@@ -426,12 +455,12 @@ export class Stage {
       }
       case 'gone': if (k) { await this.#tween(420, (t) => { f.uFade.value = t; }); this.scene.remove(k.mesh); this.units.delete(e.id); } return;
       case 'die': { // le coup de trop : soulevée, renversée, puis elle part en cendres
-        if (!k) return; const s = k.from ?? 1, P = (k.pose = { ...k.pose }), a = { ...P }, d = (k.away ?? new THREE.Vector3()).clone(), h = k.home.clone(); k.stir = (k.stir ?? 0) + 1;
+        if (!k) return; const s = k.from ?? 1, P = (k.pose = { ...k.pose }), a = { ...P }, d = (k.away ?? new THREE.Vector3()).clone(), h = k.home.clone(); k.stir = (k.stir ?? 0) + 1; if (drawings.get(k.look)?.poses?.touche) this.#art(k, 'touche');
         await this.#tween(520, (t) => { const q = 1 - (1 - t) ** 2; P.tilt = a.tilt - s * 1.25 * q * q; P.bend = a.bend - s * 0.3 * Math.sin(t * Math.PI); P.a = a.a - s * 1.4 * q; P.b = a.b - s * 0.9 * q; P.y = Math.sin(Math.min(1, t * 1.5) * Math.PI) * 0.26; P.f = 0; k.home.copy(h).addScaledVector(d, 0.42 * q); f.uFade.value = Math.max(0, t - 0.34) * 1.52; });
         this.scene.remove(k.mesh); this.units.delete(e.id); return;
       }
-      case 'fall': if (k) { await this.#run(k, [[170, { sq: 0.8, bend: 0.3, a: 0.6, b: -0.3 }, 'out'], [160, { sq: 0.72, bend: 0.42, a: 0.9, b: -0.4 }, 'lin']]).done; k.down = true; const p = { ...k.pose }; await this.#tween(300, (t) => { const q = t * t; k.lie = q; for (const c in REST) k.pose[c] = p[c] + (REST[c] - p[c]) * q; }); this.shake = 0.5; } return;
-      case 'lift': if (k) { await this.#tween(380, (t) => { k.lie = 1 - smooth(t); }); k.down = false; this.gesture(e.id, 'bless'); } return;
+      case 'fall': if (k) { await this.#run(k, [[170, { sq: 0.8, bend: 0.3, a: 0.6, b: -0.3 }, 'out', { art: 'touche' }], [160, { sq: 0.72, bend: 0.42, a: 0.9, b: -0.4 }, 'lin', { art: 'touche' }]]).done; k.down = true; this.#art(k); const p = { ...k.pose }; await this.#tween(300, (t) => { const q = t * t; k.lie = q; for (const c in REST) k.pose[c] = p[c] + (REST[c] - p[c]) * q; }); this.shake = 0.5; } return;
+      case 'lift': if (k) { await this.#tween(380, (t) => { k.lie = 1 - smooth(t); }); k.down = false; this.#art(k); this.gesture(e.id, 'bless'); } return;
       case 'guard': if (k && !k.down) this.gesture(e.id, 'guard'); return;
       case 'heal': if (k && !k.down) this.gesture(e.id, 'bless'); return;
       case 'spawn': { // elle sort du sol, d'un coup d'épaule

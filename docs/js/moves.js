@@ -89,3 +89,15 @@ const PLAIN = { hit: swing({ bend: -0.24, f: -0.2, sq: 0.94 }, { bend: 0.36, g: 
 export const gesture = (look, kind) => { const m = MOVES[look]; return m?.[kind] ?? (kind === 'far' && m ? m.hit?.map(([t, p, c, o]) => [t, { ...p, g: 0 }, c, o]) : null) ?? (kind === 'alt' ? m?.hit : null) ?? (kind === 'hit' ? m?.far : null) ?? PLAIN[kind] ?? PLAIN.hit; };
 /** Touché : `k` va de 0 à 1 selon la force du coup, `s` vaut 1 si le coup vient de face. */
 export const recoil = (k, s) => [[65, { bend: -s * (0.16 + 0.34 * k), tilt: -s * 0.1 * k, sq: 1 - 0.1 * k, a: -s * 0.35 * k, b: -s * 0.3 * k, f: 0.07 + 0.2 * k }, 'out'], [70 + 80 * k, { bend: -s * (0.14 + 0.28 * k), sq: 0.96, a: -s * 0.25 * k, f: 0.07 + 0.2 * k }, 'lin'], [110, { bend: s * 0.06, sq: 1.02, f: 0.02 }, 'io'], back(130)];
+// --- Poses dessinées (poses.js) : la figurine articulée arme le coup, le dessin le porte, puis elle revient ---
+/** Le coup d'un héros : le dessin d'attaque arrive au milieu du geste, et tient le temps d'être lu. */
+export const strike = (look, clip) => {
+  if (look === 'silas') return [[170, { bend: -0.06, sq: 0.96 }, 'out'], [230, { bend: -0.1, sq: 1.01 }, 'out', { art: 'attaque' }], [90, { bend: -0.12, sq: 1 }, 'lin', { art: 'attaque' }], [45, { bend: 0.1, f: -0.06 }, 'in', { hit: true, art: 'lache' }], [230, { bend: 0.04, f: -0.08 }, 'out', { art: 'lache' }], [240, {}, 'io']];
+  const hit = clip.findIndex(([, , , o]) => o?.hit); let held = false;
+  return clip.map(([ms, p, c, o], i) => {
+    const near = i > hit && i < clip.length - 1 && (i === hit + 1 || (p.g ?? 0) >= 0.9); if (i === hit) return [ms, p, c, { ...o, art: 'attaque', late: 0.35 }];
+    if (!near) return [ms, p, c, o]; const long = held ? ms : Math.max(ms, 210); held = true; return [long, p, c, { ...o, art: 'attaque' }];
+  });
+};
+/** Le héros encaisse : le dessin « touché » dès le choc, tenu un peu plus longtemps si le coup est fort. */
+export const wince = (clip) => clip.map(([ms, p, c, o], i) => (i < 2 ? [ms + (i ? 90 : 0), p, c, { ...o, art: 'touche' }] : [ms, p, c, o]));

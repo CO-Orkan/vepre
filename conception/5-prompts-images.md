@@ -933,6 +933,8 @@ No text, no letters, no numbers, no captions, no card frames, no borders, no ico
 
 ## J. Poses de combat des huit héros (16 images)
 
+**Livrées et intégrées** (`tools/poses.py`), comme la partie K.
+
 Deux poses par héros : **en pleine attaque** et **touché**. Le jeu garde l'image actuelle au repos et passe à ces poses le temps d'un coup.
 
 1. **Joins à chaque fois la figurine actuelle du héros** (`assets/figurine-01.png` à `figurine-08.png`). Sans elle, le visage et le costume changeront. Si ton outil a un mode « modifier l'image », utilise-le.
