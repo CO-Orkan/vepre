@@ -21,7 +21,7 @@ function arena(cls, foes, { kind = 'fight', at = {} } = {}) {
 const give = (S, h, ...refs) => { unit(S.combat, `h${h}`).hand = refs; };
 
 test('contenu : decks, textes et plans cohérents', () => {
-  for (const cls in HEROES) { assert.equal(starter(cls).length, 10); for (const c of starter(cls)) assert.ok(CARDS[c], c); assert.equal(Object.values(CARDS).filter((c) => c.cls === cls).length, 10); }
+  for (const cls in HEROES) { assert.equal(starter(cls).length, 10); for (const c of starter(cls)) assert.ok(CARDS[c], c); for (const r of ['epique', 'legendaire']) assert.ok(Object.values(CARDS).some((c) => c.cls === cls && c.rar === r), `${cls} : une carte ${r}`); }
   for (const c of Object.values(CARDS)) for (const ref of [c.id, `${c.id}+`]) for (const s of [c.text, c.boost, c.relay, c.sly, c.dose]) assert.doesNotMatch(fill(ref, s) ?? '', /undefined|\{/, ref);
   for (const p of [...PLANS, BOSS_PLAN]) { assert.ok(p.every((r) => r.length === 7)); assert.equal([...p.join('')].filter((k) => k === 'h').length, 4); }
 });

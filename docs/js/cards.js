@@ -64,6 +64,8 @@ export const CARDS = {
     text: 'Regagne {p} Plaque, +1 par allié voisin.', run: (k, x) => k.plates(x.me, x.v.p + k.allies(1).length) },
   serment: { name: 'Serment', cls: 'aldric', cost: 2, rar: 'epique', art: 'shield', to: none, n: { g: 6 }, up: { g: 9 },
     text: '{g} Garde à tous les héros, où qu’ils soient.', run: (k, x) => { for (const a of [x.me, ...k.allies(99)]) k.guard(a, x.v.g); } },
+  garde: { name: 'Dernier de la garde', cls: 'aldric', cost: 2, rar: 'legendaire', art: 'shield', to: none, n: { p: 3, g: 6 }, up: { p: 5, g: 10 }, once: true,
+    text: 'Regagne {p} Plaques et {g} Garde. Cette manche, tous les ennemis te visent et te font moitié moins de dégâts. Une fois par combat.', run: (k, x) => { k.plates(x.me, x.v.p); k.guard(x.me, x.v.g); x.me.firm = true; for (const f of k.foes(99)) f.lure = x.me.id; } },
 
   // --- Nyra, l'Ombre ---------------------------------------------------------------
   sournoise: { name: 'Attaque sournoise', cls: 'nyra', cost: 1, rar: 'base', art: 'blade', to: foe(), n: { d: 3, e: 6 }, up: { d: 4, e: 9 },
@@ -119,6 +121,8 @@ export const CARDS = {
     text: 'Étourdit un ennemi à 3 cases. {d} dégât.', run: (k, x) => { k.stun(x.foe); if (x.v.d) k.attack(x.foe, x.v.d); } },
   tempete: { name: 'Tempête arcanique', cls: 'ezekiel', cost: 3, rar: 'epique', art: 'bolt', to: none, n: { d: 5, e: 8 }, up: { d: 7, e: 11 },
     text: '{d} dégâts à tous les ennemis éclairés.', boost: '{e} dégâts.', run: (k, x) => { for (const f of k.foes(99).filter((u) => k.lit(u.c))) k.attack(f, x.b ? x.v.e : x.v.d); } },
+  chute: { name: 'La chute du soleil', cls: 'ezekiel', cost: 3, rar: 'legendaire', art: 'flame', to: foe(5), n: { d: 10, e: 5, f: 2 }, up: { d: 14, e: 7, f: 3 }, once: true,
+    text: '{d} dégâts à 5 cases, {e} à tous les ennemis à 2 cases de la cible. Une fois par combat.', boost: 'et Feu {f} à tous.', run: (k, x) => { const c = x.foe.c, l = k.around(c, 2, 'foe'); for (const f of l) k.attack(f, f === x.foe ? x.v.d : x.v.e); if (x.b) for (const f of l) k.fire(f, x.v.f); } },
 
   // --- Seraphine, la Dévote ------------------------------------------------------------
   chatiment: { name: 'Châtiment sacré', cls: 'seraphine', cost: 1, rar: 'base', art: 'bolt', to: foe(3), n: { d: 3, e: 6 }, up: { d: 5, e: 9 },
@@ -165,6 +169,8 @@ export const CARDS = {
     text: '{d} dégâts. Si la cible meurt, regagne {h} points de vie.', run: (k, x) => { if (k.attack(x.foe, x.v.d)) k.heal(x.me, x.v.h); } },
   avalanche: { name: 'Avalanche', cls: 'brom', cost: 2, rar: 'epique', art: 'burst', to: foe(), n: { d: 3 }, up: { d: 5 },
     text: 'Frappe 3 fois : {d} dégâts par coup. Ta Rage compte à chaque coup.', run: (k, x) => { for (let i = 0; i < 3; i++) k.attack(x.foe, x.v.d); } },
+  paie: { name: 'Jour de paie', cls: 'brom', cost: 2, rar: 'legendaire', art: 'burst', to: foe(), n: { d: 8, e: 4 }, up: { d: 11, e: 6 }, once: true,
+    text: 'Dépense toute ta Rage : {d} dégâts, +{e} par Rage. Une fois par combat.', run: (k, x) => { const r = x.me.res; k.res(x.me, -r); k.attack(x.foe, x.v.d + x.v.e * r); } },
 
   // --- Morrigan, l'Alchimiste -----------------------------------------------------------------
   cocktail: { name: 'Cocktail instable', cls: 'morrigan', cost: 1, rar: 'base', art: 'flask', to: foe(3), n: { d: 3, e: 4 }, up: { d: 4, e: 6 },
@@ -187,6 +193,9 @@ export const CARDS = {
     text: 'Rend {h} points de vie à un héros à 3 cases. Une fois par combat.', dose: '{e} points de vie.', run: (k, x) => k.heal(x.ally, x.dose ? x.v.e : x.v.h) },
   oeuvre: { name: 'Grand Œuvre', cls: 'morrigan', cost: 2, rar: 'epique', art: 'burst', to: foe(4), n: { d: 6, e: 9 }, up: { d: 8, e: 12 },
     text: '{d} dégâts à 4 cases, et à tous les ennemis à 2 cases de la cible.', dose: '{e} dégâts.', run: (k, x) => { for (const f of k.around(x.foe.c, 2, 'foe')) k.attack(f, x.dose ? x.v.e : x.v.d); } },
+  jardin: { name: 'Le jardin revient', cls: 'morrigan', cost: 3, rar: 'legendaire', art: 'flask', to: none, n: { h: 5 }, up: { h: 8 }, once: true,
+    text: 'Relève les héros à terre, rend {h} points de vie à tous, Entrave les ennemis. Une fois par combat.', dose: 'et 1 PA aux autres.',
+    run: (k, x) => { for (const u of k.fallen()) k.raise(u, x.v.h); for (const a of [x.me, ...k.allies(99)]) { k.heal(a, x.v.h); if (x.dose && a !== x.me) k.pa(a, 1); } for (const f of k.foes(99)) k.root(f); } },
 
   // --- Silas, le Traqueur --------------------------------------------------------------------------
   marque: { name: 'Marque du prédateur', cls: 'silas', cost: 0, rar: 'base', art: 'target', to: foe(5), n: { m: 1 }, up: { m: 2 },
@@ -209,6 +218,8 @@ export const CARDS = {
     text: '{d} dégâts à tous les ennemis à 4 cases, éclairés ou non.', run: (k, x) => { for (const f of k.foes(4)) k.attack(f, x.v.d); } },
   mise: { name: 'Mise à mort', cls: 'silas', cost: 2, rar: 'epique', art: 'skull', to: foe(5), n: { d: 6, e: 12 }, up: { d: 8, e: 16 },
     text: '{d} dégâts à 5 cases ; {e} si la cible est Marquée.', run: (k, x) => k.attack(x.foe, x.foe.mark ? x.v.e : x.v.d) },
+  bete: { name: 'La bête de dix ans', cls: 'silas', cost: 2, rar: 'legendaire', art: 'eye', to: none, n: { d: 7 }, up: { d: 10 }, once: true,
+    text: '{d} dégâts aux trois ennemis les plus blessés, où qu’ils soient. Une fois par combat.', run: (k, x) => { for (const f of k.foes(99).sort((a, b) => a.hp - b.hp).slice(0, 3)) k.attack(f, x.v.d); } },
 
   // --- Vesper, l'Occultiste ------------------------------------------------------------------------------
   pacte: { name: 'Pacte interdit', cls: 'vesper', cost: 0, rar: 'base', art: 'wound', to: none, n: { h: 2, d: 5 }, up: { h: 2, d: 8 },
@@ -229,6 +240,8 @@ export const CARDS = {
     text: 'Vole {o} ombres au donjon. Chacune devient une Âme. Une fois par combat.', run: (k, x) => k.res(x.me, k.steal(x.v.o)) },
   possession: { name: 'Possession', cls: 'vesper', cost: 2, rar: 'rare', art: 'eye', to: foe(4), n: { d: 3, w: 3 }, up: { d: 6, w: 4 },
     text: 'Un ennemi à 4 cases frappe ses voisins ennemis : ses propres dégâts, +{d}. Puis il perd {w} dégâts.', run: (k, x) => { const n = x.foe.intent?.dmg ?? 0; for (const f of k.around(x.foe.c, 1, 'foe')) if (f !== x.foe) k.attack(f, n + x.v.d); k.weaken(x.foe, x.v.w); } },
+  rupture: { name: 'Rompre le marché', cls: 'vesper', cost: 2, rar: 'epique', art: 'skull', to: foe(4), n: { d: 5, e: 2 }, up: { d: 7, e: 3 },
+    text: 'Dépense toutes tes Âmes : {d} dégâts à 4 cases, +{e} par Âme. Regagne 1 point de vie par Âme.', run: (k, x) => { const n = x.me.res; k.res(x.me, -n); k.attack(x.foe, x.v.d + x.v.e * n); k.heal(x.me, n); } },
   vepres: { name: 'Les Vêpres', cls: 'vesper', cost: 3, rar: 'legendaire', art: 'bell', to: none, n: { d: 5 }, up: { d: 8 }, once: true,
     text: 'Marque tous les ennemis (+2 dégâts par attaque), puis {d} dégâts à chacun. Le donjon gagne 3 ombres.', run: (k, x) => { for (const f of k.foes(99)) { k.mark(f, 2); k.attack(f, x.v.d); } k.shadow(3); } },
 };

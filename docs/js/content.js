@@ -72,8 +72,17 @@ export const FOES = {
   aveugle: { name: 'Aveugle-né', hp: 9, mv: 4, dmg: 4, range: 1, cost: 3, aim: 'dark', act: 'strike', rule: 'Cherche d’abord un héros dans le noir, et lui fait deux fois plus mal. Sinon, attaque le plus proche.' },
   chainier: { name: 'Chaînier', hp: 12, mv: 2, dmg: 4, range: 3, cost: 3, aim: 'near', act: 'bind', rule: 'Frappe à 3 cases, sans obstacle, et enchaîne sa cible à l’allié le plus proche. Tant qu’il vit, chacun subit aussi la moitié des dégâts que l’autre reçoit.' },
   mineur: { name: 'Mineur de lumière', hp: 7, mv: 2, dmg: 3, range: 1, cost: 2, aim: 'near', act: 'stoke', rule: 'Reste à l’écart. À chaque manche, brûle 1 ombre du donjon pour donner 4 Garde aux autres ennemis. Sans ombre, ou seul, il attaque.' },
+  // Sous l'étage 3. Son Garde baisse d'un quart pour chaque mort rallié.
+  couvrefeu: { name: 'Le Couvre-feu', hp: 100, mv: 3, dmg: 10, range: 1, cost: 0, aim: 'near', act: 'strike', boss: true, ash: true, rule: 'À chaque manche, son fer lui donne de la Garde. Chaque mort rallié lui en retire un quart. Une manche sur deux, il sonne en plus de frapper : d’abord tout près de lui, la fois suivante partout ailleurs. À la moitié de sa vie, il couvre la lanterne, et sonne à chaque manche.' },
   allumeur: { name: 'L’Allumeur', hp: 96, mv: 3, dmg: 7, range: 2, cost: 0, aim: 'near', act: 'strike', boss: true, ash: true, rule: 'Éteint les réverbères marqués, sauf si un héros se tient à côté. De chaque réverbère éteint sort un Aveugle-né. Chaque réverbère éteint lui donne +1 dégât. Sous les deux tiers de sa vie, il vise le Porteur et lui prend des braises. Sous le tiers, il souffle tout.' },
 };
+/** La première expédition : ils attendent au fond, autour du soleil. Ils prennent les places que vos morts laissent libres. */
+export const ELDERS = [
+  { id: 'odile', cls: 'silas', name: 'Odile', line: 'Elle tient encore un bout de corde. L’autre est resté en haut.', deck: ['precis', 'perforant', 'immobilisante', 'precis'] },
+  { id: 'anselme', cls: 'aldric', name: 'Anselme', line: 'Il demande l’heure. Il la demandait déjà avant que vous arriviez.', deck: ['lourde', 'rempart', 'onde', 'parer'] },
+  { id: 'maur', cls: 'morrigan', name: 'Maur', line: 'Il a gardé du pain pour le retour, dans un linge. Le linge est plié en quatre.', deck: ['cocktail', 'potion', 'acide', 'potion'] },
+  { id: 'ysabeau', cls: 'ezekiel', name: 'Ysabeau', line: 'Elle comptait les jours sur la pierre. Elle s’est arrêtée à neuf mille.', deck: ['eclair', 'bouclier', 'entrave', 'eclair'] },
+];
 /** Les chants du Chœur. Assez de dégâts à celui qui chante, et le chant se brise. */
 export const SONGS = {
   grondement: { name: 'Grondement', icon: 'wave', text: 'Frappe les colonnes marquées et y éteint les cierges.' },
@@ -91,6 +100,7 @@ export const SCHEMES = {
   faim: { name: 'Faim des murs', cost: 3, text: 'Un combat difficile garde le prochain coffre.' },
   renfort: { name: 'Renfort', cost: 4, text: 'Deux Rampants entrent à la 2e manche du prochain combat.' },
   embuscade: { name: 'Embuscade', cost: 4, text: 'La prochaine salle calme cache un combat.' },
+  rappel: { name: 'Rappel', cost: 5, deep: true, text: 'Le Couvre-feu reprend un mort : un allié redevient silencieux, un silencieux vous attaque.' },
   mue: { name: 'Mue', cost: 5, text: 'Un ennemi du prochain combat devient une élite.' },
 };
 
@@ -103,9 +113,9 @@ export const GLOOM = [
   { name: 'Lits froids', text: 'Au bivouac, soigner rend 6 points de vie au lieu de 10.' },
   { name: 'Lames neuves', text: 'Chaque attaque d’un ennemi fait 1 dégât de plus.' },
   { name: 'Portes muettes', text: 'Plus aucun indice derrière les portes inconnues. Il faut les éclairer, ou entrer.' },
-  { name: 'Gardiens réveillés', text: 'Les gardiens ont deux cinquièmes de vie en plus.' },
+  { name: 'Gardiens réveillés', text: 'Les gardiens ont un cinquième de vie en plus.' },
   { name: 'Mal remis', text: 'Chaque héros part avec une Blessure dans son deck.' },
-  { name: 'Sans lune', text: 'La lanterne éclaire 1 case de moins, avec un minimum de 1. Dans le noir, chaque coup fait 3 dégâts de plus au lieu de 1.' },
+  { name: 'Sans lune', text: 'La lanterne éclaire 1 case de moins, avec un minimum de 1. Dans le noir, chaque coup fait 2 dégâts de plus au lieu de 1.' },
 ];
 export const RELICS = {
   gant: { name: 'Gant de faïence', aff: ['aldric', 'brom'], text: '+4 points de vie.', full: 'Ta première Garde de chaque combat est doublée.' },
@@ -191,6 +201,9 @@ export const FORGES = [
 ];
 export const LAMP_PLAN = ['...A...', '.......', '.R...R.', '.......', '...#...', '.......', '.R...R.', '..h.h..', '..h.h..'];
 
+// Sous l'étage 3 : O le soleil, s les quatre morts, C le Couvre-feu.
+export const SUN_PLAN = ['...C...', '.......', '.s...s.', '.......', '#..O..#', '.......', '.s...s.', '..h.h..', '..h.h..'];
+
 /** Ce qui change d'un étage à l'autre. `pool` : ennemis ordinaires, un nom répété sort plus souvent. */
 export const FLOORS = {
   1: { name: 'Les Faubourgs renversés', plans: PLANS, bossPlan: BOSS_PLAN, boss: ['concierge'], bossName: 'La Concierge', pool: ['rampant', 'rampant', 'veilleur', 'mouchette', 'arbaletrier', 'portebraise'], elite: ['veilleur', 'rampant', 'arbaletrier'], chase: ['rampant', 'rampant', 'veilleur'], filler: 'rampant',
@@ -208,7 +221,11 @@ export const FLOORS = {
     events: ['marchand', 'creuset', 'cloche'], lair: 'Le dernier palier', lairSign: 'des pas lents', lairHint: 'L’Allumeur éteint les dernières lampes. La sortie est derrière lui.',
     arrive: 'La rampe est trop chaude pour qu’on la tienne. En bas, des enclumes pendent à des chaînes, et du métal clair coule dans des rigoles entre les dalles. Quelqu’un frappe encore, loin, à coups réguliers.',
     stairs: { title: 'La dernière braise', text: 'Il ne reste de l’Allumeur qu’un manteau de cire, qui coule. Là où il se tenait, le sol est percé. Au fond du trou, très loin, quelque chose de rouge respire. Vous en prenez ce que la lanterne peut porter.' },
+    deep: { title: 'Une corde dans le trou', text: 'Il ne reste de l’Allumeur qu’un manteau de cire, qui coule. Là où il se tenait, le sol est percé. Une corde descend dans le trou. Elle est nouée à un anneau, et le nœud est très vieux.', go: 'Descendre à la corde', gain: 'Un dernier combat vous attend, et il n’y a pas de Remontée après lui. Si vous tombez en bas, personne ne rentre.' },
     tale: 'Il porte une longue perche et un manteau de cire. Sous le chapeau, il n’y a pas de visage. Quatre réverbères brûlent autour de vous. Il lève sa perche vers le plus proche.' },
+  4: { name: 'Le lit du soleil', plans: [SUN_PLAN], bossPlan: SUN_PLAN, boss: ['couvrefeu'], bossName: 'Le Couvre-feu', pool: ['coulee'], elite: ['coulee'], chase: ['coulee'], filler: 'coulee', events: [], lair: 'Le lit du soleil', lairSign: 'une cloche', lairHint: 'Le soleil est là.',
+    arrive: 'La corde s’arrête au-dessus d’une corniche. En dessous, le soleil est couché dans la pierre. Il est si faible qu’on peut le regarder en face. Sa surface est pleine de trous de la taille d’une lanterne. Vous comptez les expéditions, et vous comptez les trous.',
+    stairs: { title: '', text: '' }, tale: 'Un couvercle de fer glisse sur le soleil, porté par des dizaines de bras. Autour, quatre personnes se tiennent debout, une lanterne éteinte à la main. Une cloche sonne, et le peu de jour qui restait s’en va.' },
 };
-export const DEEPEST = 3;
+export const DEEPEST = 3, SUNBED = 4;
 export const lair = (type, depth = 1) => (type === 'gardien' ? { name: FLOORS[depth].lair, sign: FLOORS[depth].lairSign } : ROOMS[type]);

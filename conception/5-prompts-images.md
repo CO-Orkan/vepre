@@ -876,3 +876,57 @@ Bottom right: A huge open ledger on a wooden lectern, ruled pages filled with il
 
 No text, no letters, no numbers, no captions, no card frames, no borders, no icons, no watermark.
 ```
+
+## I. L'Aube : figurine 29 et planches 19 et 20
+
+Le jeu tourne déjà avec des images provisoires. Chaque fichier remplace les siennes dès qu'il est dans `assets/`.
+
+### Le Couvre-feu
+
+Fichier : `figurine-29.png`. Joins la figurine 28 (l'Allumeur) comme référence de matière.
+
+```text
+Full-body concept art of a single tabletop miniature, for conversion into a 3D model. The Curfew, hidden final guardian: a colossal cracked iron bell walking on its own, as tall as two men, a few thin slits near its rim where warm light leaks out, its crown hung with broken chains. Under the rim, instead of legs, a dense crowd of human hands and forearms carries it, fingers spread on the ground. No face, no eyes.
+
+Front view, slightly from above, neutral standing pose, whole figure visible from crown to base, standing on a thin round base. One figure only, centred, square image, plain light grey background, soft even lighting, no cast shadow.
+
+Matte unpainted bone-coloured clay, clean sculpted volumes, large simple shapes, deep folds, strong silhouette readable at 80 pixels. Light leaking from the slits is a solid sculpted shape in copper orange. Dark fantasy.
+
+No text, no scenery, no other character, no watermark.
+```
+
+### Planche 19 : lieux du soleil
+
+Fichier : `planche-19.png`. Joins la planche 18 comme référence de style, et la figurine 29 pour la cloche. L'encre est un rose cendré, celle du niveau.
+
+```text
+A 2x2 grid of four separate square illustrations, equal size, separated by plain black gutters, square image.
+
+Style: scratchboard illustration. Solid black board, image carved out with fine scratched lines, hand-made hatching that follows the form, like a 19th-century wood engraving in negative. Strict palette: near-black #0b0a0d background, bone #f1e7d0 lines where light falls, dim ash rose #c98f93 lines in the shadows, bright copper orange #ff8b3d ONLY for the fallen sun, flames and embers. No other colour, no grey wash, no soft gradients. Dark fantasy, the bottom of the world, where the sun fell. Bold readable silhouettes, one clear subject per image, still legible at 60 pixels.
+
+Top left: A huge fallen sun lying half sunk in cracked flagstones, riddled with small black holes, four still human silhouettes standing around it with their backs to us.
+Top right: Looking straight down a round hole broken in a stone floor, a single old knotted rope going down into it, a faint orange glow very far below.
+Bottom left: A colossal walking iron bell carried by a crowd of human hands, looming over the edge of a fallen sun and covering half of it.
+Bottom right: A small cracked handless bell ringing by itself in the dark, and below it one kneeling figure lifting its head, seen from behind.
+
+No text, no letters, no numbers, no captions, no card frames, no borders, no icons, no watermark.
+```
+
+### Planche 20 : les six nouvelles cartes
+
+Fichier : `planche-20.png`, **au format paysage 3:2** : trois images en largeur, deux en hauteur. Joins les figurines 1, 3, 5, 6, 7 et 8 si ton outil accepte plusieurs références ; sinon, génère chaque carte à part avec le héros concerné, et je les assemblerai.
+
+```text
+A grid of six separate square illustrations, three columns and two rows, equal size, separated by plain black gutters, landscape 3:2 image.
+
+Style: scratchboard illustration. Solid black board, image carved out with fine scratched lines, hand-made hatching that follows the form, like a 19th-century wood engraving in negative. Strict palette: near-black #0b0a0d background, bone #f1e7d0 lines where light falls, dim verdigris #58b09c lines in the shadows, bright copper orange #ff8b3d ONLY for flames, embers and the sun. No other colour, no grey wash, no soft gradients. Dark fantasy. Bold readable silhouettes, one clear subject per image, still legible at 60 pixels, each one grand and solemn.
+
+Top left: A broad knight in cracked white faience armour, cross-shaped visor, shield raised, standing alone; behind him, a whole rank of empty ghostly suits of the same armour, shields raised too.
+Top centre: An old mage with a pointed hat and a staff, seen from behind and very small, arm raised, while a huge sun riddled with black holes tears through a stone vault and falls.
+Top right: A massive bearded fighter in a horned helm and fur, bringing a stone hammer down with both hands, hundreds of old coins bursting out of the impact.
+Bottom left: A healer woman in a wide-brimmed hat kneeling among flagstones, tall wild flowers and roots breaking through the floor all around her at once, two fallen companions sitting up among the stems.
+Bottom centre: A hooded archer crouching low in the foreground; right behind, filling the whole dark, the two slit-pupilled eyes and the long teeth of an enormous beast, looking over the archer's shoulder.
+Bottom right: An occultist woman with a horned crown tearing a long parchment contract in two with both hands, a skull wax seal splitting in the middle, thin souls escaping from the tear.
+
+No text, no letters, no numbers, no captions, no card frames, no borders, no icons, no watermark.
+```

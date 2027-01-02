@@ -71,11 +71,25 @@ im = Image.open('assets/planche-18.png').convert('RGB'); n = im.width; half = [(
 for k, name in enumerate('x-precedent x-revenant x-veillee x-registre'.split()):
     (x0, x1), (y0, y1) = half[k % 2], half[k // 2]
     im.crop((x0, y0, x1, y1)).resize((400, 400), Image.LANCZOS).save(OUT / f'{name}.webp', quality=74, method=6)
+# Planches 19 (deux par deux) et 20 (trois par deux) : prises dès qu'elles arrivent. D'ici là, tools/compose.py fournit des images provisoires.
+def sheet(i, names, cols, rows, size):
+    path = Path(f'assets/planche-{i}.png')
+    if not path.exists(): return print(f'planche {i} absente : images provisoires gardées')
+    im = Image.open(path).convert('RGB'); w, h = im.width / cols, im.height / rows
+    for k, name in enumerate(names.split()):
+        x, y = k % cols * w, k // cols * h; t = im.crop([int(v) for v in (x + 14, y + 14, x + w - 14, y + h - 14)]); n = min(t.size)
+        t = t.crop(((t.width - n) // 2, (t.height - n) // 2, (t.width + n) // 2, (t.height + n) // 2))
+        if '-' not in name and name not in info['hot'] + ['jardin', 'paie', 'rupture', 'garde']: t = cool(t)
+        t.resize((size, size), Image.LANCZOS).save(OUT / f'{name}.webp', quality=74, method=6)
+LATE = 'garde chute paie jardin bete rupture'
+sheet(19, 'x-lit x-trou x-couvrefeu s-rappel', 2, 2, 400); sheet(20, LATE, 3, 2, 340); seen += LATE.split()
 assert sorted(seen) == sorted(info['all']), set(seen) ^ set(info['all'])
 
 # Figurines : fond gris retiré par la couleur (le fond est neutre, l'argile est chaude), puis teinte rapprochée de l'os.
-for i, name in enumerate('aldric nyra ezekiel seraphine brom morrigan silas vesper rampant veilleur mouchette arbaletrier portebraise concierge choriste penitent reliquaire bedeau ossuaire basse tenor soprano coulee forgeur aveugle chainier mineur allumeur'.split(), 1):
-    im = Image.open(next(Path('assets').glob(f'figur*-{i:02}.png'))).convert('RGB')
+for i, name in enumerate('aldric nyra ezekiel seraphine brom morrigan silas vesper rampant veilleur mouchette arbaletrier portebraise concierge choriste penitent reliquaire bedeau ossuaire basse tenor soprano coulee forgeur aveugle chainier mineur allumeur couvrefeu'.split(), 1):
+    found = next(Path('assets').glob(f'figur*-{i:02}.png'), None)
+    if not found: print(f'figurine {i} ({name}) absente'); continue
+    im = Image.open(found).convert('RGB')
     if name == 'chainier': im = cool(im)  # une flamme peinte sur la robe : il ne porte pas de feu
     a = np.asarray(im).astype(float)
     bg = np.median(np.concatenate([a[:40].reshape(-1, 3), a[:, :40].reshape(-1, 3)]), 0)

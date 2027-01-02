@@ -119,3 +119,23 @@ Fichier : `musique-11-remontee.wav`
 ```text
 Dark fantasy escape music, instrumental, seamless loop, D minor, 126 BPM, urgent. Racing frame drums like a heartbeat, fast cello ostinato, breathless plucked lute, hurdy-gurdy drone, bells ringing far above. Climbing out of a collapsing underground city with a dying lantern. Fear and fragile hope, always moving upward. Raw acoustic sound, steady drive from start to finish, no electronic drums, no heroic brass, no breakdown.
 ```
+
+## C. L'Aube (niveau caché)
+
+Tant que ces morceaux manquent, le jeu joue celui de l'Allumeur, puis celui de la victoire.
+
+### 12. Le Couvre-feu (combat du soleil)
+
+Fichier : `musique-12-couvrefeu.wav`. Pars du morceau 1 avec **Cover** : c'est le thème principal, qui essaie de se relever sous la cloche.
+
+```text
+Dark fantasy final battle, instrumental, seamless loop, D minor, 92 BPM. An enormous cracked iron bell tolls on every first beat, heavy marching low drums, grinding metal. Under it, a worn cello theme keeps trying to rise, answered by a wordless choir of tired voices, hurdy-gurdy drone, plucked lute. The dead standing up one by one around a fallen sun. Crushing and solemn, with stubborn hope underneath. Raw acoustic sound, constant intensity, no heroic brass, no electronic drums, no breakdown.
+```
+
+### 13. Il fait jour (fin)
+
+Fichier : `musique-13-aube.wav`. Jouée une seule fois : elle peut avoir un vrai début et une vraie fin. **Cover** du morceau 1, apaisé.
+
+```text
+Quiet dawn ending theme, instrumental, D major, 66 BPM. A single cello plays a worn melody, almost shy, then a plucked lute, a soft hurdy-gurdy and a small wordless choir join one after another. Distant village bells, no longer cracked. The first morning after years of night, people coming out of their houses without speaking. Warm, simple, moving, very spacious, ending gently on one held note. Acoustic only, no drums, no brass, no epic swell.
+```

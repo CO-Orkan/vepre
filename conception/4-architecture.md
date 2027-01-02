@@ -54,6 +54,8 @@ Ensuite : `npm test`, puis `npm run sim` pour vérifier l'équilibre.
 
 Deux profils d'automate encadrent un groupe humain : l'un calcule parfaitement la réponse des ennemis, l'autre ne l'anticipe pas. Mesures refaites après le durcissement du Chœur et l'ajout de la herse. Un premier groupe réel (Aldric et Seraphine) trouvait les deux trop faciles : on sortait de la Remontée en une manche, en sacrifiant toute sa main.
 
+**Ce premier tableau date d'avant le relèvement de la difficulté du 2 janvier 2027** ; le suivant fait foi.
+
 Part des groupes qui rentrent vivants :
 
 | Héros | S'arrête à l'étage 1, distrait | Descend à l'étage 2, distrait | Étage 1, parfait | Étage 2, parfait |
@@ -63,6 +65,22 @@ Part des groupes qui rentrent vivants :
 | 4 | 53 % (80) | 20 % (80) | 100 % (16) | 83 % (18) |
 
 Pour refaire ces mesures : `node tools/sim.js 300 2 distrait`, avec `surface` en plus pour remonter dès l'étage 1, ou `etage=2` pour s'arrêter au deuxième. Sans rien, l'automate descend jusqu'au troisième.
+
+### Réglage actuel : 70 à 75 % au palier 0
+
+Expédition complète, trois étages et leur Remontée, automate parfait :
+
+| Héros | Avant | Palier 0 | Palier 5 | Palier 8 | Palier 10 |
+|---|---|---|---|---|---|
+| 2 | 80 % | 71 % | 58 % | 42 % | 30 % |
+| 3 | 93 % | 72 % | 60 % | 25 % | 20 % |
+| 4 | 94 % | 71 % | 45 % | 25 % | 35 % |
+
+Le palier 0 porte sur plusieurs séries de graines ; les paliers 5 à 10 sur 20 à 170 expéditions, avec 10 points de marge ou plus à trois et quatre héros. C'est pourquoi le palier 10 semble plus facile que le 8 à quatre.
+
+- `CROWD` et `BULK` (`combat.js`) multiplient le budget d'ennemis et la vie des gardiens selon le nombre de héros. Ce sont les deux premiers réglages à toucher.
+- Le combat du soleil seul, palier 0, pour un groupe qui y arrive : 71 à 77 % à deux, 70 à 79 % à trois, 64 à 73 % à quatre, selon les morts qui attendent.
+- `node tools/sim.js 120 2 graine=5000` refait la mesure sur d'autres parties. Une série de 60 parties seule ne suffit pas à trancher.
 
 Lecture : l'étage 2 s'adresse à un groupe qui lit les intentions ennemies. Un groupe distrait y laisse le plus souvent sa peau. Les petits échantillons à trois et quatre héros ont une marge de 10 points ou plus.
 
@@ -97,6 +115,14 @@ Mesures de l'étage 3, parmi les groupes qui arrivent devant l'Allumeur :
 
 Lecture : garder les réverbères fait toute la différence. L'automate parfait le fait à chaque manche, le distrait jamais.
 
+## Comment tient L'Aube
+
+- **L'ouvrir :** chaque client envoie `deep` (exploit `couchant`) et `peace` (ses morts en paix) avec ses tombes. `Room.#below()` en fait `{ deep, kin }` au départ. `sink` (`expedition.js`) passe à `depth` 4.
+- **Les morts :** `mourners` choisit les quatre, puis les `ELDERS` de `content.js` comblent les places vides. Une unité `side: 'soul'` est silencieuse ou alliée (`ally`) ; hostile, c'est un Revenant ordinaire sous le même `id`. `turn` fait passer de l'un à l'autre.
+- **Le jour :** `day(C)` compte les ralliés, `ironOf` en déduit la Garde, `lit` éclaire à `day` cases du soleil (`C.sun`).
+- **La manche :** `curfew` ouvre (fer, cloche `C.knell`, rappel `C.recall`), `soulsTurn` joue les alliés, `nightfall` ferme.
+- **La fin :** `S.ended.dawn = { day, kin, names }`. `record` vide les tombes et renvoie `home`, mes morts rentrés. `horizon.js` dessine le lever du soleil et l'affiche de l'accueil.
+
 ## Le Registre
 
 - **Où il vit :** `localStorage['vp-registre']`, dans le navigateur de chaque joueur. `registry.js` contient toute la logique, sans affichage ; `ledger.js` dessine les pages ; `main.js` les relie.
@@ -107,7 +133,7 @@ Lecture : garder les réverbères fait toute la différence. L'automate parfait 
 - **Code d'export :** `VEPRE1.` suivi du JSON en base 64. Tout ce qui est lu, même depuis le navigateur, passe par `clean`.
 - **Nouvel exploit :** une entrée dans `FEATS`, et au besoin un compteur dans `S.stats`.
 
-Équilibrage mesuré (2 héros, étages 1 et 2, automate parfait, 84 expéditions par ligne ; environ 5 points d'incertitude) :
+Équilibrage mesuré avant le relèvement de la difficulté (2 héros, étages 1 et 2, automate parfait, 84 expéditions par ligne ; environ 5 points d'incertitude) :
 
 | Situation | Victoires |
 |---|---|
@@ -123,7 +149,7 @@ Un groupe distrait qui réveille tout tombe d'environ 23 à 6 % : c'est un vrai 
 - `GLOOM` (`content.js`) porte les noms et les textes, `S.gloom` le palier de la partie. Partout dans le moteur, `grim(S, n)` demande si la règle du palier n s'applique. Une partie enregistrée avant les Ténèbres est au palier 0.
 - Le Registre garde le palier ouvert (`reg.gloom`), envoyé à la table avec les morts. L'hôte règle le palier par `{ t: 'gloom', v }`, borné par `Room.reach`.
 
-Mesures à 2 héros, automate parfait, étages 1 et 2, 70 à 84 expéditions par ligne (environ 5 points d'incertitude). Le palier 7 ne change rien pour l'automate, qui ne lit pas les indices : à lui seul, un joueur y perd plus.
+Les mesures à jour, sur trois étages, sont dans « Réglage actuel ». Celles-ci datent d'avant : 2 héros, automate parfait, étages 1 et 2, 70 à 84 expéditions par ligne (environ 5 points d'incertitude). Le palier 7 ne change rien pour l'automate, qui ne lit pas les indices : à lui seul, un joueur y perd plus.
 
 | Palier | 0 | 1 | 3 | 4 | 6 | 8 | 9 | 10 |
 |---|---|---|---|---|---|---|---|---|
@@ -180,6 +206,12 @@ Les explications sont dans `docs/js/glossary.js` (`LINES` pour Relais, Sournois,
 - Durée : environ 5 s pour une légendaire, 3 s pour une épique. Un clic, Espace ou Échap passe à la suite. Rien n'est joué si le système demande moins d'animations.
 - La scène connaît les unités touchées par `e.touched`, calculé dans `show` à partir des événements qui suivent.
 - Essai depuis la console, en combat : `vepre.demo({ t: 'play', id: 'h0', card: 'vepres', to: null })`.
+
+## Grands moments
+
+- `MOMENTS` (`main.js`) associe un événement du moteur à son effet : portes qui claquent à l'entrée d'une salle, bandeau de manche, changement de phase d'un gardien, chute et mort d'un héros, mort d'un gardien, victoire, dessein, braises gagnées, lanterne qui passe, bivouac. Un effet peut rendre une promesse : la suite l'attend.
+- `reveal` s'occupe des écrans qui s'ouvrent (cartes rares, objet, fin). `panel` ne l'appelle qu'à la première ouverture, pas à chaque vote reçu.
+- `fx.calm` coupe tout si le système demande moins d'animations. Les essais par clics tournent ainsi ; `ANIME=1 node tools/e2e.mjs fond` les rejoue avec les animations.
 
 ## Nuages et ombres
 

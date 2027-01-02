@@ -31,7 +31,7 @@ export class Room {
     this.seats = (saved?.seats ?? []).map((s) => ({ ...s, conn: null, since: Date.now(), auto: false }));
   }
 
-  toJSON() { return { code: this.code, game: this.game, gloom: this.gloom, seats: this.seats.map(({ name, token, want, locks, grudge, graves, packs, reach }) => ({ name, token, want, locks, grudge, graves, packs, reach })) }; }
+  toJSON() { return { code: this.code, game: this.game, gloom: this.gloom, seats: this.seats.map(({ name, token, want, locks, grudge, graves, packs, reach, peace, deep }) => ({ name, token, want, locks, grudge, graves, packs, reach, peace, deep })) }; }
 
   /** Point d'entrée unique des messages, locaux ou distants. */
   handle(conn, m) {
@@ -45,7 +45,7 @@ export class Room {
         case 'want': return this.#want(i, m.cls);
         case 'lock': return this.#lock(i, m.cls);
         case 'free': return this.#free(i, m.cls);
-        case 'legacy': return this.#legacy(i, m.graves, m.gloom);
+        case 'legacy': return this.#legacy(i, m);
         case 'gloom': return this.#gloom(i, m.v);
         case 'pack': return this.#pack(i, m.cls, m.v);
         case 'sign': return this.#sign(i, m.v);
@@ -74,7 +74,7 @@ export class Room {
     if (this.game) {
       const seat = this.seats.find((s) => this.#vacant(s));
       if (!seat) fail('L’expédition est déjà partie. Une place se libère si un joueur s’absente.');
-      seat.token = newToken(); seat.graves = []; seat.packs = {}; seat.name = ''; seat.name = this.#uniqueName(name);
+      seat.token = newToken(); seat.graves = []; seat.peace = []; seat.deep = false; seat.packs = {}; seat.name = ''; seat.name = this.#uniqueName(name);
       return this.#attach(seat, conn);
     }
     if (this.seats.length >= MAX_SEATS) {
@@ -82,7 +82,7 @@ export class Room {
       if (i < 0) fail('Cette table est complète (4 joueurs).');
       this.#remove(this.seats[i]);
     }
-    const seat = { token: newToken(), name: this.#uniqueName(name), want: null, locks: [], grudge: 0, graves: [], packs: {}, reach: 0, conn: null, since: 0, auto: false };
+    const seat = { token: newToken(), name: this.#uniqueName(name), want: null, locks: [], grudge: 0, graves: [], peace: [], deep: false, packs: {}, reach: 0, conn: null, since: 0, auto: false };
     this.seats.push(seat);
     for (const s of this.seats) s.locks = s.locks.slice(0, 1); // à plusieurs, un seul héros chacun
     this.#attach(seat, conn);
@@ -176,10 +176,11 @@ export class Room {
     this.#broadcast();
   }
   /** Les morts d'un joueur, tels que son navigateur les garde. On ne croit que ce qui se vérifie. */
-  #legacy(i, graves, gloom) {
+  #legacy(i, { graves, gloom, peace, deep }) {
     const s = this.seats[i], was = [s.graves?.length ?? 0, s.reach].join();
     s.reach = Number.isInteger(gloom) ? Math.max(0, Math.min(GLOOM.length, gloom)) : 0;
-    s.graves = (Array.isArray(graves) ? graves : []).slice(0, GRAVES).map(cleanGrave).filter(Boolean).map((g) => ({ ...g, player: s.name }));
+    const mine = (l) => (Array.isArray(l) ? l : []).slice(0, GRAVES).map(cleanGrave).filter(Boolean).map((g) => ({ ...g, player: s.name }));
+    s.graves = mine(graves); s.peace = mine(peace); s.deep = deep === true;
     if (!this.game && [s.graves.length, s.reach].join() !== was) this.#broadcast(); else this.onChange(this);
   }
   /** Le palier le plus haut ouvert par un des joueurs présents vaut pour toute la table. */
@@ -200,8 +201,15 @@ export class Room {
     const party = this.seats.flatMap((s, seat) => s.locks.map((cls) => ({ seat, cls, grudge: s.grudge, player: s.name, pack: !!s.packs?.[cls] })));
     if (this.alone && party.length !== 2) fail('Seul, on part avec deux héros.');
     if (this.seats.some((s) => !s.locks.length)) fail('Chacun doit avoir verrouillé un héros.');
-    this.game = createExpedition(party, Math.floor(rng() * 2 ** 31), choose(this.seats.map((s) => s.graves ?? []), rng), this.tier);
+    this.game = createExpedition(party, Math.floor(rng() * 2 ** 31), choose(this.seats.map((s) => s.graves ?? []), rng), this.tier, this.#below());
     this.#broadcast([{ t: 'start' }]);
+  }
+
+  /** Un seul joueur a déjà éteint l'Allumeur : le trou est ouvert pour toute la table, et les morts de chacun attendent au fond. */
+  #below() {
+    if (!this.seats.some((s) => s.deep)) return { deep: false, kin: [] };
+    const all = this.seats.flatMap((s) => [...(s.graves ?? []), ...(s.peace ?? []).map((g) => ({ ...g, rested: true }))]), seen = new Set();
+    return { deep: true, kin: all.filter((g) => !seen.has(g.id) && seen.add(g.id)).sort(() => rng() - 0.5) };
   }
 
   // --- Partie -------------------------------------------------------------------------

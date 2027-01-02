@@ -1,6 +1,6 @@
 // Automate : remplace un joueur absent, et joue des milliers de parties pour régler le jeu.
 // En combat, il essaie chaque coup sur une copie, laisse les ennemis répondre, et garde le meilleur résultat.
-import { act, atGate, canPlay, destinations, dist, foesOf, foesTurn, opened, standing, steps, targets, unit, walkMap } from './combat.js';
+import { act, atGate, emberOf, needOf, canPlay, destinations, dist, foesOf, foesTurn, opened, standing, steps, targets, unit, walkMap } from './combat.js';
 import { card } from './cards.js';
 import { EVENTS, FOES, RELICS } from './content.js';
 import { doorsOf, room } from './floor.js';
@@ -24,6 +24,7 @@ function score(S, careless) {
   const foes = foesOf(C), climb = C.kind === 'ascent';
   for (const f of foes) { const F = FOES[f.type]; v -= climb ? (opened(C) ? 0.3 : 0.8) * f.hp : ((f.type === 'ossuaire' ? 34 : 0) + f.hp * (F.boss ? 1.4 : 1) + 4 + F.dmg + (f.fed ? 3 : 0)) * (0.9 + C.round * 0.15); v += Math.min(f.fire, 4) * 0.8 + (f.rift ? 1 : 0) + f.mark * 1.5 + Math.min(f.hp, C.clouds.reduce((s, k) => s + (dist(C, k.c, f.c) <= 1 ? k.n * k.left : 0), 0)) * 0.6; }
   if (C.posts?.length && foes.some((f) => f.type === 'allumeur')) v += 5 * C.posts.filter((k) => k.on).length;
+  if (C.sun !== undefined) for (const u of C.units) if (u.side === 'soul') v += u.ally ? 16 : 5 * u.talk / needOf(S, u);
   if (C.gate) v += 16 * Math.min(C.gate.done, C.gate.need);
   v += Math.min(4, C.traps.length) * 2.5;
   for (const u of C.units) {
@@ -63,6 +64,7 @@ function options(S, me) {
     if (!C.lantern.on && me.pa > 0 && dist(C, C.lantern.at, me.c) <= 1) out.push({ t: 'grab' });
     for (const u of C.units) if (u.down && !u.out && dist(C, u.c, me.c) <= 1 && me.pa >= (S.light ? 1 : 2)) out.push({ t: 'lift', to: u.id });
     if (me.pa > 0 && S.light > 1) for (const k of C.posts ?? []) if (!k.on && dist(C, k.c, me.c) <= 1) out.push({ t: 'relight', c: k.c });
+    if (C.sun !== undefined && me.pa > 0) for (const u of C.units) if (u.soul && !u.ally && dist(C, u.c, me.c) <= 1) { if (u.side === 'soul' && me.called !== C.round) out.push({ t: 'call', to: u.id }); if (S.light >= emberOf(u)) out.push({ t: 'call', to: u.id, ember: true }); }
     if (C.gate && !opened(C) && me.pa > 0 && me.heaved !== C.round && atGate(C, me)) out.push({ t: 'gate' });
     if (C.kind === 'ascent' && opened(C) && C.exit.includes(me.c)) out.push({ t: 'exit' });
   }

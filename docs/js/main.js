@@ -2,23 +2,25 @@
 import { Net, local, savedGame } from './net.js';
 import { Stage } from './scene.js';
 import { EMOTES, SIGNS } from './room.js';
-import { atGate, campHeal, canPlay, schemeCost, destinations, dist, boostCost, opened, steps, targets, unit } from './combat.js';
+import { atGate, campHeal, canPlay, schemeCost, destinations, dist, boostCost, opened, steps, targets, unit, emberOf } from './combat.js';
 import { CARDS, card, fill } from './cards.js';
 import { EVENTS, FLOORS, FOES, GLOOM, HEROES, PACKS, RELICS, SCHEMES, SONGS, TRAITS, lair, starter } from './content.js';
 import { icon, RELIC_ICON, ROOM_ICON } from './icons.js';
 import { ambience, levels, play as sound, setVolume } from './audio.js';
-import { RULES } from './rules.js';
+import { RULES, SUN_RULES } from './rules.js';
 import { LINES, explain } from './glossary.js';
 import { effectsOn } from './effects.js';
 import { Fx, styleOf } from './fx.js';
 import { spectacle, GRAND } from './spectacle.js';
 import { FEATS, KEY, clean, fromCode, record, toCode, unlock } from './registry.js';
+import { Horizon } from './horizon.js';
 import { TABS, epitaph, gloomList, ledger, nth, packCards, plural, spread } from './ledger.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]).replace(/« | (?=[»:;!?])/g, (m) => m.replace(' ', '\u00a0')); // espaces insécables du français
 const app = $('#app'), tags = $('#tags'), over = $('#over'), book = $('#book');
 const stage = new Stage($('#stage'));
+const horizon = new Horizon($('#sky'));
 const net = new Net(receive);
 let M = null;            // dernier message d'état affiché
 let sel = null;          // { i, mode: play | boost | step, to }
@@ -45,7 +47,7 @@ let reg = clean(local.get(KEY)), tab = 'runs', regDraft = '', regAsked = null, i
 const keepReg = (r) => { reg = r; local.set(KEY, reg); };
 addEventListener('storage', (e) => { if (e.key === KEY) reg = clean(local.get(KEY)); }); // un autre onglet vient d'écrire
 /** Confie mes morts à la table : l'hôte en choisit un ou deux au départ. */
-const bequeath = () => net.send({ t: 'legacy', graves: reg.graves, gloom: reg.gloom });
+const bequeath = () => net.send({ t: 'legacy', graves: reg.graves, gloom: reg.gloom, peace: reg.peace, deep: reg.feats.includes('couchant') });
 /** Inscrit l'expédition finie, une seule fois, même après un rechargement. */
 function inscribe() {
   const g = G(); if (inscribed?.seed === g.seed) return inscribed;
@@ -71,11 +73,11 @@ async function show(m) {
   const C = m.game?.combat, was = G()?.combat; shady = null;
   for (const [i, e] of (m.events ?? []).entries()) {
     if (e.t === 'play') { const rest = m.events.slice(i + 1), end = rest.findIndex((x) => ['play', 'foes', 'round'].includes(x.t)); e.touched = [...new Set((end < 0 ? rest : rest.slice(0, end)).filter((x) => ['hit', 'heal'].includes(x.t)).map((x) => x.id))]; } // qui la carte va toucher, pour viser juste
-    if (e.t === 'combat') { M = { ...m, events: [] }; sel = null; keep = {}; stage.arena(C, `c${C?.id}`, m.game.depth); if (e.kind === 'boss') scenes.push({ kind: 'tale', title: FLOORS[m.game.depth].bossName, text: FLOORS[m.game.depth].tale }); render(); continue; }
+    if (e.t === 'combat') { if (!m.events.some((x) => x.t === 'enter')) await portal(); M = { ...m, events: [] }; sel = null; keep = {}; stage.arena(C, `c${C?.id}`, m.game.depth); if (e.kind === 'boss') scenes.push({ kind: 'tale', title: FLOORS[m.game.depth].bossName, text: FLOORS[m.game.depth].tale }); render(); continue; }
     if (e.t === 'tale' || e.t === 'loot') { scenes.push({ kind: e.t, ...e, names: m.game.heroes.map((h) => h.name) }); sound(e.t === 'loot' ? 'loot' : 'door'); continue; }
     await animate(e, C);
   }
-  if (was && !C) { await wait(650); stage.mark({}); }
+  if (was && !C) { await wait(m.events.some((e) => e.t === 'over' && e.how === 'won') && !fx.calm.matches ? 1250 : 650); stage.mark({}); }
   const turn = was && C && was.round !== C.round;
   M = m;
   if (turn || !C) { sel = null; keep = {}; }
@@ -85,6 +87,18 @@ async function show(m) {
 }
 // --- Animation des cartes : elle quitte la main, se montre, puis son effet part vers la cible --------------------------------
 const fx = new Fx($('#fx'));
+/** Les portes claquent : le décor change pendant qu'elles sont fermées. */
+const portal = async () => { if (fx.calm.matches || document.hidden) return; fx.pace = 1; fx.doors(); await wait(330); };
+/** Un bandeau qui passe au milieu de l'écran. `cls` : foe, turn, won, lost. */
+function banner(text, cls = '', ms = 950, img = '') { if (fx.calm.matches || document.hidden) return; for (const o of document.querySelectorAll('.omen')) o.remove(); const d = document.createElement('div'); d.className = `omen ${cls}`; d.style.animationDuration = `${ms}ms`; d.innerHTML = `${img ? pic(img) : ''}<span>${text}</span>`; document.body.append(d); setTimeout(() => d.remove(), ms); }
+const heart = () => ({ x: innerWidth / 2, y: innerHeight * 0.45 });
+/** La carte choisie rejoint le deck de son héros. */
+function keepCard(el, h) {
+  const a = middle(el), b = middle($(`.party [data-hero="${h}"] .bust`)); if (!a || !b || fx.calm.matches) return;
+  const box = document.createElement('div'), r = el.getBoundingClientRect(), K = card(el.dataset.ref), c = K.rar === 'legendaire' ? '#fff0c4' : '#a5efdb'; box.className = 'keep'; box.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`; box.append(el.cloneNode(true)); document.body.append(box); el.style.visibility = 'hidden';
+  fx.pace = 1; fx.wave(a, c, r.width * 1.3, 500); fx.sparks(a, c, GRAND.has(K.rar) ? 46 : 20, { s: GRAND.has(K.rar) ? 2 : 1.2, ms: 700 });
+  box.animate([{ transform: 'none' }, { transform: 'scale(1.12) rotate(-2deg)', offset: 0.35, easing: 'cubic-bezier(.6,0,.9,.4)' }, { transform: `translate(${b.x - a.x}px,${b.y - a.y}px) scale(.12) rotate(12deg)`, opacity: 0.3 }], { duration: 620, easing: 'cubic-bezier(.2,.8,.3,1)' }).finished.finally(() => { box.remove(); fx.sparks(b, c, 14, { s: 0.7 }); });
+}
 let shady = null, played = null, style = 'steel', force = 1; // carte que je viens de jouer ; style du dernier coup de héros
 const scaleOf = (id) => Math.max(0.45, Math.min(1.5, Math.abs(stage.project(id, 0).y - stage.project(id, stage.height(id)).y) / 120));
 const chest = (id) => stage.project(id, stage.height(id) * 0.5);
@@ -116,23 +130,23 @@ async function throwCard(e, K, C) {
 }
 /** Le Revenant montre la carte qu'il tire de son ancien deck. */
 async function hauntCard(e) {
-  const a = chest(e.id), s = scaleOf(e.id); sound('card'); fx.eyes({ x: a.x, y: a.y - 12 * s }, 1.2 * s);
+  const a = chest(e.id), s = scaleOf(e.id); sound('card'); fx.eyes({ x: a.x, y: a.y - 12 * s }, 1.2 * s, e.ally ? '#ff8b3d' : undefined);
   if (fx.calm.matches || document.hidden) return float(e.id, card(e.card).name, 'word');
   const box = document.createElement('div'), tall = innerWidth < 760, W = 156, H = 204, x = Math.max(8, Math.min(innerWidth - W - 8, a.x - W / 2)), y = Math.max(tall ? 120 : 70, a.y - H - 40 * s);
-  box.className = 'flyer haunted'; box.innerHTML = cardHtml(e.card, { tag: 'div' }); document.body.append(box);
+  box.className = `flyer haunted ${e.ally ? 'kin' : ''}`; box.innerHTML = cardHtml(e.card, { tag: 'div' }); document.body.append(box);
   const at = (dy, k, r) => `translate(${x}px,${y + dy}px) scale(${k}) rotate(${r}deg)`, run = box.animate([{ transform: at(90, 0.25, 9), opacity: 0 }, { transform: at(0, 1, -2), opacity: 1, offset: 0.2 }, { transform: at(-4, 1.02, 1), opacity: 1, offset: 0.8 }, { transform: at(-30, 0.9, 4), opacity: 0 }], { duration: 1050 * stage.pace, easing: 'ease-out' });
-  fx.smoke({ x: x + W / 2, y: y + H }, '#58b09c', 1.2);
+  fx.smoke({ x: x + W / 2, y: y + H }, e.ally ? '#c98f93' : '#58b09c', 1.2);
   await Promise.race([run.finished, wait(1300)]); box.remove();
 }
 /** Chaque ennemi frappe à sa façon. Rend la main au moment où le coup porte. */
-const FOE_STYLE = { rampant: 'claw', veilleur: 'crush', mouchette: 'bite', arbaletrier: 'quarrel', concierge: 'crush', penitent: 'crush', choriste: 'quarrel', reliquaire: 'claw', bedeau: 'quarrel', ossuaire: 'crush', basse: 'crush', tenor: 'claw', soprano: 'claw', coulee: 'fire', forgeur: 'crush', aveugle: 'claw', chainier: 'quarrel', mineur: 'quarrel', allumeur: 'fire' };
+const FOE_STYLE = { rampant: 'claw', veilleur: 'crush', mouchette: 'bite', arbaletrier: 'quarrel', concierge: 'crush', penitent: 'crush', choriste: 'quarrel', reliquaire: 'claw', bedeau: 'quarrel', ossuaire: 'crush', basse: 'crush', tenor: 'claw', soprano: 'claw', coulee: 'fire', forgeur: 'crush', aveugle: 'claw', chainier: 'quarrel', mineur: 'quarrel', allumeur: 'fire', couvrefeu: 'crush' };
 let foeStyle = 'claw', seared = null, linked = null, trapped = null, thief = null; // style de l'attaque en cours ; unité prise dans un piège
 const unitOf = (id, C) => (C && unit(C, id)) ?? (G()?.combat && unit(G().combat, id));
 async function foeStrike(e, C) {
   const type = unitOf(e.id, C)?.type, a = chest(e.id), b = chest(e.to), s = scaleOf(e.to), blow = { ...e, type };
   fx.pace = stage.pace; foeStyle = FOE_STYLE[type] ?? 'claw';
-  fx.eyes({ x: a.x, y: a.y - 8 * s }, s);
-  if (e.act === 'card') { const far = Math.hypot(a.x - b.x, a.y - b.y) > 120 * s; if (far) { await fx.aim(a, b); sound('cri'); stage.play(blow, C); fx.bolt(a, b, '#ffa3b1', 360); await fx.orb(a, b, '#ffa3b1', { r: 9 }); fx.wave(b, '#ff6079', 60 * s, 360); } else { sound('heave'); await stage.play(blow, C); fx.slash(b, '#ff6079', 1.4 * s, 0.6); fx.slash(b, '#f1e7d0', 1.1 * s, -0.5, 80); } return; }
+  if (!e.ally) fx.eyes({ x: a.x, y: a.y - 8 * s }, s);
+  if (e.act === 'card') { const far = Math.hypot(a.x - b.x, a.y - b.y) > 120 * s, hue = e.ally ? '#fff1d6' : '#ffa3b1', deep = e.ally ? '#ff8b3d' : '#ff6079'; if (e.ally) foeStyle = 'holy'; if (far) { if (!e.ally) await fx.aim(a, b); sound(e.ally ? 'beam' : 'cri'); stage.play(blow, C); fx.bolt(a, b, hue, 360); await fx.orb(a, b, hue, { r: 9 }); fx.wave(b, deep, 60 * s, 360); } else { sound('heave'); await stage.play(blow, C); fx.slash(b, deep, 1.4 * s, 0.6); fx.slash(b, '#f1e7d0', 1.1 * s, -0.5, 80); } return; }
   if (e.act === 'shoot') { await fx.aim(a, b); sound('arrow'); stage.play(blow, C); await fx.arrow(a, b, '#ffa3b1'); return; }
   if (e.act === 'chant') { sound('cri'); fx.wave(a, '#ff6079', 70 * s, 380); stage.play(blow, C); await fx.orb(a, b, '#ffa3b1', { r: 9 }); fx.wave(b, '#ff6079', 60 * s, 360); return; }
   if (e.act === 'hook' || e.act === 'bind') { sound('chain'); stage.play(blow, C); await fx.chain(a, b, s); return; }
@@ -145,6 +159,7 @@ async function foeStrike(e, C) {
   if (type === 'forgeur') { fx.crush(b, stage.project(e.to, 0), 1.1 * s); fx.sparks(b, '#ff8b3d', 22, { s: 1.2 * s, up: 170 }); sound('anvil'); }
   if (type === 'aveugle') fx.slash(b, '#ff6079', 1.2 * s, 0.9, 40);
   if (type === 'mineur') { fx.slash(b, '#f1e7d0', s, -1); sound('anvil'); }
+  if (type === 'couvrefeu') { fx.crush(b, stage.project(e.to, 0), 1.5 * s); fx.cracks(stage.project(e.to, 0), '#ff6079', 90 * s); fx.sigil({ x: b.x, y: b.y - 30 * s }, 'bell', '#ff6079', 1.6 * s); sound('toll', 0); }
   if (type === 'allumeur') { fx.slash(b, '#ff8b3d', 1.7 * s, 0.35); fx.slash(b, '#fff1d6', 1.3 * s, 0.5, 70); fx.flames(b, 16, 1.2 * s); }
   if (type === 'concierge') { fx.sigil({ x: b.x, y: b.y - 20 * s }, 'key', '#ff6079', 1.3 * s); fx.slash(b, '#ff6079', 1.5 * s, 0.5); fx.slash(b, '#f1e7d0', 1.2 * s, 0.8, 60); }
 }
@@ -166,7 +181,8 @@ async function animate(e, C) {
   if (e.t === 'haunt' && stage.mode === 'board') return hauntCard(e);
   if (e.t === 'ward') { toast(`${e.name} était encore avec vous. Personne ne tombe.`); sound('heal'); if (stage.mode === 'board') { const p = chest(e.id), s = scaleOf(e.id); float(e.id, 'Veillée', 'good'); fx.pillar(stage.project(e.id, 0), '#fff1d6', 260 * s, 900); fx.sigil({ x: p.x, y: p.y - 34 * s }, 'candle', '#fff1d6', 1.6 * s); fx.motes(p, '#fff1d6', 26, 1.3 * s); setHp(e.id, 1); return wait((fx.calm.matches ? 60 : 620) * stage.pace); } }
   if (e.t === 'spend') feed(e.n);
-  if (e.t === 'foes') { foeStyle = 'claw'; if (!fx.calm.matches) { const d = document.createElement('div'); d.className = 'omen'; d.innerHTML = '<span>Le donjon frappe</span>'; document.body.append(d); setTimeout(() => d.remove(), 950); } }
+  if (e.t === 'foes') { foeStyle = 'claw'; banner('Le donjon frappe', 'foe'); }
+  if (MOMENTS[e.t]) { const go = MOMENTS[e.t](e, C); if (go) await go; }
   if (e.t === 'round' || e.t === 'play') { foeStyle = 'claw'; thief = null; }
   if (e.t === 'trap') trapped = e.c;
   if (e.t === 'strike' && stage.mode === 'board') return foeStrike(e, C);
@@ -181,6 +197,13 @@ async function animate(e, C) {
   if (e.t === 'slam' && unitOf(e.id, C)?.type === 'allumeur' && stage.mode === 'board') { // la perche balaie la croix
     foeStyle = 'fire'; fx.pace = stage.pace; sound('sweep'); const s = scaleOf(e.id); stage.play(e, C);
     e.cells.forEach((c, i) => setTimeout(() => { const q = stage.project(c, 0.05); fx.flames(q, 9, s); if (i % 3 === 0) fx.cracks(q, '#ff8b3d', 44 * s); }, fx.calm.matches ? 0 : i * 24 * stage.pace));
+    return wait((fx.calm.matches ? 60 : 620) * stage.pace);
+  }
+  if (stage.mode === 'board' && SUN[e.t]) { const go = await SUN[e.t](e, C); await stage.play(e, C); return go; }
+  if (e.t === 'slam' && e.ring && stage.mode === 'board') { // la cloche du Couvre-feu : trois ondes, et le fer tombe sur les cases marquées
+    foeStyle = 'crush'; fx.pace = stage.pace; const s = scaleOf(e.id), p = chest(e.id), cells = e.cells.filter((c) => !G()?.combat?.walls.includes(c)); sound('toll', 1); sound('slam'); stage.play(e, C);
+    fx.sigil({ x: p.x, y: p.y - 60 * s }, 'bell', '#ff6079', 2.6 * s); for (let i = 0; i < 3; i++) fx.wave(stage.project(e.id, 0), i ? '#ff6079' : '#f1e7d0', (e.ring === 'near' ? 190 : 420 + i * 120) * s, 620 + i * 140);
+    cells.forEach((c, i) => setTimeout(() => { const q = stage.project(c, 0); fx.cracks(q, '#ff6079', 42 * s); if (i % 3 === 0) fx.sparks(q, '#a99c80', 7, { s: 0.8 * s, up: 150, wide: Math.PI, from: -Math.PI / 2 }); }, fx.calm.matches ? 0 : 120 + i * 11));
     return wait((fx.calm.matches ? 60 : 620) * stage.pace);
   }
   if (e.t === 'slam' && stage.mode === 'board') { foeStyle = 'crush'; fx.pace = stage.pace; setTimeout(() => sound('slam'), fx.calm.matches ? 0 : 210 * stage.pace); const s = scaleOf(e.id), cells = e.cells.filter((c) => !G()?.combat?.walls.includes(c)); await Promise.race([Promise.all(cells.map((c, i) => fx.keyfall(stage.project(c, 0), 0.75 * s, i * 28))), wait(900)]); }
@@ -208,15 +231,51 @@ async function animate(e, C) {
   if (e.t === 'guard') float(e.id, `+${e.n} Garde`, 'word');
   if (e.t === 'note') float(e.id, e.text, 'word');
   if (e.t === 'dark') float(e.id, 'Obscurité', 'dmg');
-  if (e.t === 'spawn') sound('door');
+  if (e.t === 'spawn') { sound('door'); const up = stage.play(e, C); if (stage.mode === 'board' && stage.units.has(e.id)) { const p = chest(e.id), s = scaleOf(e.id); fx.smoke(stage.project(e.id, 0.2), '#58b09c', 1.1 * s); setTimeout(() => stage.units.has(e.id) && fx.eyes(p, 1.3 * s), 260); } return up; }
   if (e.t === 'dark' && stage.mode === 'board') fx.smoke(chest(e.id), '#ff6079', scaleOf(e.id));
-  if (e.t === 'phase') toast(e.text, 'bad');
+  if (e.t === 'phase' && (fx.calm.matches || document.hidden)) toast(e.text, 'bad');
   if (e.t === 'scheme') scenes.push({ kind: 'tale', dark: true, title: SCHEMES[e.id].name, text: `Le donjon dépense ${e.cost ?? SCHEMES[e.id].cost} ombres. ${SCHEMES[e.id].text}` });
   if (e.t === 'fall') toast(`${first(nameOf(e.id))} est à terre.`, 'bad');
   if (e.t === 'end' && !levels.music) sound(e.won ? 'won' : 'lost'); // avec la musique, le morceau de fin suffit
   await stage.play(e, C);
 }
-const nameOf = (id) => { const u = G()?.combat && unit(G().combat, id); return id[0] === 'h' ? G().heroes[+id.slice(1)].name : u?.hidden ? 'Silhouette' : u?.soul ? `Revenant de ${first(u.soul.name)}` : FOES[u?.type]?.name ?? ''; };
+/** Les grands moments : chacun se voit de loin, sans attendre la lecture d'un message. */
+const MOMENTS = {
+  enter: () => portal(),
+  round(e) { if (e.n > 1) banner(`Manche ${e.n}`, 'turn', 900); },
+  ember(e) { const b = middle($('.lamp .pic')), a = heart(); if (!b) return; fx.pace = stage.pace; for (let i = 0; i < Math.min(6, e.n + 1); i++) setTimeout(() => fx.orb({ x: a.x + (i - 2) * 26, y: a.y + (i % 2) * 24 }, b, '#ff8b3d', { arc: 70 + i * 16, r: 7, ms: 620 }), i * 70); setTimeout(() => { fx.flames({ x: b.x, y: b.y + 12 }, 20, 1.1); fx.sparks(b, '#ffe2b0', 16, { s: 0.8, up: 60 }); }, 700 * stage.pace); },
+  lantern(e) { if (stage.mode !== 'board') return; const on = G()?.combat?.lantern?.on, b = chest(e.id), s = scaleOf(e.id); sound('ember'); fx.pace = stage.pace; if (on && on !== e.id && stage.units.has(on)) fx.orb(chest(on), b, '#ff8b3d', { arc: 90 * s, r: 12, ms: 460 }).then(() => fx.flames(stage.project(e.id, 0.2), 16, s)); else { fx.wave(stage.project(e.id, 0), '#ff8b3d', 110 * s, 560); fx.flames(stage.project(e.id, 0.2), 16, s); } },
+  lift(e) { if (stage.mode === 'board') { fx.pillar(stage.project(e.id, 0), '#fff1d6', 250 * scaleOf(e.id), 900); fx.wave(stage.project(e.id, 0), '#a5efdb', 110 * scaleOf(e.id), 620); } },
+  fall(e) { if (stage.mode !== 'board') return; const p = chest(e.id), f = stage.project(e.id, 0), s = scaleOf(e.id); fx.pace = stage.pace; stage.shake = 0.8; fx.choke('#8f1f35', 1200); fx.cracks(f, '#ff6079', 120 * s); fx.smoke(p, '#8d8470', 1.2 * s); fx.sigil({ x: p.x, y: p.y - 30 * s }, 'wound', '#ff6079', 1.7 * s); },
+  death(e) { const n = esc(first(nameOf(e.id))); banner(`${n} reste en bas`, 'lost', 1900); fx.pace = 1; fx.choke('#0b0a0d', 1900, 1); if (stage.mode === 'board' && stage.units.has(e.id)) { const p = chest(e.id), s = scaleOf(e.id); fx.sigil({ x: p.x, y: p.y - 40 * s }, 'skull', '#f1e7d0', 2.2 * s); fx.smoke(p, '#8d8470', 1.6 * s); } return wait(fx.calm.matches ? 60 : 900); },
+  die(e, C) { // un gardien ne s'efface pas comme les autres
+    const u = unitOf(e.id, C) ?? unitOf(e.id); if (stage.mode !== 'board' || !FOES[u?.type]?.boss) return; const p = chest(e.id), f = stage.project(e.id, 0), s = scaleOf(e.id); sound('boom'); sound('toll', 0); fx.pace = 1; stage.shake = 1.4; fx.flash('#fff3dc', 0.7, 520); fx.daybreak(p, 1500); fx.cracks(f, '#f1e7d0', 210 * s); for (const d of [0, 1, 2]) fx.wave(f, d ? '#f1e7d0' : '#ff6079', (150 + d * 130) * s, 700 + d * 200); fx.smoke(p, '#8d8470', 2 * s); fx.sparks(p, '#fff1d6', 50, { s: 2.4, up: 120, ms: 1000 }); return wait(fx.calm.matches ? 60 : 760); },
+  phase(e, C) { const b = (C ?? G()?.combat)?.units.find((u) => FOES[u.type]?.boss && stage.units.has(u.id)); banner(esc(e.text), 'phase', 3400, b ? `f-${b.type}` : ''); sound('toll', 1); fx.pace = 1; stage.shake = 1; fx.choke('#8f1f35', 1500); if (b && stage.mode === 'board') { const p = chest(b.id), f = stage.project(b.id, 0), s = scaleOf(b.id); fx.eyes(p, 2 * s); fx.cracks(f, '#ff6079', 170 * s); for (const d of [0, 1, 2]) fx.wave(f, '#ff6079', (140 + d * 120) * s, 640 + d * 170); fx.smoke(p, '#ff6079', 1.6 * s); } return wait(fx.calm.matches ? 60 : 1300); },
+  over(e) { if (e.how !== 'won' || stage.mode !== 'board') return; fx.pace = 1; stage.flicker = 1.8; const boss = G()?.combat?.kind === 'boss', out = G()?.combat?.kind === 'ascent'; banner(out ? 'Vous passez la herse' : boss ? 'La voie est libre' : 'Plus rien ne bouge', 'won', 1500); sound('rally'); for (const id of stage.units.keys()) if (id[0] === 'h') { const s = scaleOf(id); fx.wave(stage.project(id, 0), '#ffb367', 120 * s, 760); fx.motes(chest(id), '#fff1d6', 16, 1.2 * s); } },
+  scheme() { const a = middle($('.dread .drops')), b = heart(); fx.pace = 1; fx.choke('#1f5a4c', 1500, 0.9); if (a) for (let i = 0; i < 6; i++) setTimeout(() => fx.orb(a, b, '#a5efdb', { arc: 40 - i * 26, r: 9, ms: 520 }), i * 70); for (let i = 0; i < 9; i++) setTimeout(() => fx.eyes({ x: innerWidth * (0.08 + Math.random() * 0.84), y: innerHeight * (0.15 + Math.random() * 0.7) }, 0.7 + Math.random() * 1.3, '#a5efdb'), 250 + i * 60); return wait(fx.calm.matches ? 0 : 820); },
+  camp(e) {
+    const p = middle($('.panel .lead .pic')) ?? heart(), to = middle($(`.party [data-hero="${e.h}"] .bust`)); fx.pace = 1;
+    if (e.what === 'rest') { sound('heal'); fx.flames({ x: p.x, y: p.y + 30 }, 20, 1.6); fx.motes(p, '#c9f5e9', 24, 1.5); } else if (e.what === 'hone') { sound('anvil'); for (const i of [0, 1, 2]) setTimeout(() => { fx.sparks(p, i % 2 ? '#fff1d6' : '#ff8b3d', 24, { s: 1.5, up: 90 }); fx.slash(p, '#fff1d6', 1.5, -0.5 + i * 0.5); }, i * 170); } else if (e.what === 'forget') { sound('sear'); fx.flames({ x: p.x, y: p.y + 40 }, 30, 2); fx.smoke({ x: p.x, y: p.y - 20 }, '#8d8470', 1.5); } else if (e.what === 'watch') { sound('hush'); for (let i = 0; i < 6; i++) setTimeout(() => fx.eyes({ x: p.x + (i - 2.5) * 46, y: p.y - 30 + (i % 2) * 50 }, 1.1, '#a5efdb'), i * 80); } else return;
+    if (to) fx.orb(p, to, '#ffcf8f', { arc: 60, r: 7, ms: 520 }); return wait(fx.calm.matches ? 0 : 560);
+  },
+};
+/** Le lit du soleil : parler aux morts, les voir se lever ou se taire, et le fer qui gagne ou recule. */
+const sunAt = () => { const c = G()?.combat?.sun; return c === undefined ? null : stage.project(c, 0.5); };
+const SUN = {
+  async call(e) { const a = chest(e.id), b = chest(e.to), s = scaleOf(e.to); sound('call'); fx.pace = stage.pace; for (let i = 0; i < 3; i++) setTimeout(() => fx.orb({ x: a.x, y: a.y - 20 * s }, { x: b.x, y: b.y - 20 * s }, '#fff1d6', { r: 5, arc: 30 + i * 16, ms: 420 }), i * 90); float(e.to, e.n < e.need ? `${e.n} sur ${e.need}` : 'Il se lève', 'good'); return wait((fx.calm.matches ? 60 : 480) * stage.pace); },
+  async rally(e) {
+    const s = scaleOf(e.id), foot = stage.project(e.id, 0), sun = sunAt(); sound('rally'); fx.pace = stage.pace;
+    if (e.ember) { const l = middle($('.lamp .pic')); if (l) await fx.orb(l, chest(e.id), '#ff8b3d', { arc: 60, r: 9, ms: 420 }); }
+    if (sun) fx.bolt(sun, chest(e.id), '#ffb367', 520); fx.beam(foot, '#ffb367', 1000); fx.motes(chest(e.id), '#fff1d6', 26, 1.4 * s); if (sun) { fx.wave(sun, '#ff8b3d', (150 + e.day * 70) * s, 900); fx.sparks(sun, '#ffb367', 26, { s: 1.4 * s, up: 130, ms: 800 }); }
+    float(e.id, 'Rallié', 'good'); if (e.day >= 4) { toast('Les quatre sont debout. Il fait jour.'); if (!fx.calm.matches && sun) fx.daybreak(sun); } return wait((fx.calm.matches ? 60 : 420) * stage.pace);
+  },
+  async recall(e) { const d = middle($('.dread .drops')), p = chest(e.id); sound('toll', 0); if (d) for (let i = 0; i < 4; i++) setTimeout(() => fx.orb(d, p, '#e6a9ad', { arc: 50 - i * 30, r: 7, ms: 560 }), i * 80); fx.sigil({ x: p.x, y: p.y - 30 * scaleOf(e.id) }, 'bell', '#ff6079', 1.5 * scaleOf(e.id)); float(e.id, 'Rappelé', 'dmg'); return wait((fx.calm.matches ? 60 : 560) * stage.pace); },
+  async lose(e) { const s = scaleOf(e.id), p = chest(e.id); sound(e.to === 'foe' ? 'fall' : 'snuff'); fx.smoke(p, e.to === 'foe' ? '#ff6079' : '#8d8470', 1.3 * s); if (e.to === 'foe') setTimeout(() => stage.units.has(e.id) && fx.eyes(chest(e.id), 1.5 * s), 380); float(e.id, e.to === 'foe' ? 'Il se retourne' : 'Il se tait', 'dmg'); },
+  async kneel(e) { const p = chest(e.id), s = scaleOf(e.id); sound('die'); fx.smoke(p, '#c98f93', s); fx.motes(p, '#fff1d6', 14, s); float(e.id, 'À genoux', 'word'); },
+  async veil() { const l = middle($('.lamp .pic')); sound('iron'); if (!fx.calm.matches) { fx.lid(); await wait(620 * stage.pace); } if (l) fx.smoke(l, '#8d8470', 1); },
+  async shine(e) { const a = sunAt(), b = chest(e.id), s = scaleOf(e.id); sound('beam'); foeStyle = 'fire'; if (a) for (let i = 0; i < 4; i++) fx.bolt(a, { x: b.x + (i - 1.5) * 18 * s, y: b.y }, i % 2 ? '#ffb367' : '#fff1d6', 420 + i * 60); fx.flames(stage.project(e.id, 0.1), 22, 1.6 * s); float(e.id, 'Plein jour', 'good'); return wait((fx.calm.matches ? 60 : 360) * stage.pace); },
+};
+const nameOf = (id) => { const u = G()?.combat && unit(G().combat, id); return id[0] === 'h' ? G().heroes[+id.slice(1)].name : u?.hidden ? 'Silhouette' : u?.side === 'soul' ? first(u.soul.name) : u?.soul ? `Revenant de ${first(u.soul.name)}` : FOES[u?.type]?.name ?? ''; };
 
 // --- Petits messages ---------------------------------------------------------------------
 function toast(text, cls = '') { const d = document.createElement('div'); d.className = `toast ${cls}`; d.textContent = text; $('#toasts').append(d); setTimeout(() => d.remove(), 4200); while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove(); }
@@ -228,9 +287,9 @@ function ping(by, cell) { if (stage.mode !== 'board') return; const p = stage.pr
 // --- Images ----
 const pic = (name, cls = '') => `<img class="pic ${cls}" src="art/${name}.webp" alt="" decoding="sync">`;
 const ROOM_PIC = { entree: 'x-entree', combat: 's-renfort', elite: 's-mue', brasero: 'x-brasero', coffre: 'x-coffre', bivouac: 'x-bivouac', gardien: 'x-gardien', precedent: 'x-precedent' };
-const roomPic = (t) => (t === 'gardien' && G()?.depth > 1 ? ['x-choeur', 'x-allumeur'][G().depth - 2] : ROOM_PIC[t]);
+const roomPic = (t) => (t === 'gardien' && G()?.depth > 1 ? ['x-choeur', 'x-allumeur', 'x-couvrefeu'][G().depth - 2] : ROOM_PIC[t]);
 /** Illustration d'un récit, retrouvée par son titre. */
-const TALE_PIC = { 'Un pas familier': 'x-revenant', Debout: 'x-revenant', 'La veillée': 'x-veillee', Brasero: 'x-brasero', 'Double fond': 'x-coffre', 'La Concierge': 'x-gardien', 'Le Chœur': 'x-choeur', 'La Nef inverse': 'x-nef', 'L’Allumeur': 'x-allumeur', 'La Forge du couchant': 'x-forge', 'La Remontée': 'x-remontee', ...Object.fromEntries([...Object.entries(SCHEMES).map(([k, s]) => [s.name, `s-${k}`]), ...Object.entries(EVENTS).map(([k, e]) => [e.name, `e-${k}`])]) };
+const TALE_PIC = { 'Un pas familier': 'x-revenant', Debout: 'x-revenant', 'La veillée': 'x-veillee', Brasero: 'x-brasero', 'Double fond': 'x-coffre', 'La Concierge': 'x-gardien', 'Le Chœur': 'x-choeur', 'La Nef inverse': 'x-nef', 'L’Allumeur': 'x-allumeur', 'La Forge du couchant': 'x-forge', 'La Remontée': 'x-remontee', 'Le Couvre-feu': 'x-couvrefeu', 'Le lit du soleil': 'x-lit', ...Object.fromEntries([...Object.entries(SCHEMES).map(([k, s]) => [s.name, `s-${k}`]), ...Object.entries(EVENTS).map(([k, e]) => [e.name, `e-${k}`])]) };
 const shadeLead = (name, html) => `<div class="lead body">${pic(name, 'shade')}<div>${html}</div></div>`;
 const lead = (name, html) => `<div class="lead">${name ? pic(name) : ''}<div>${html}</div></div>`;
 
@@ -247,18 +306,16 @@ function cardHtml(ref, { tag = 'button', attrs = '', cls = '', from = '' } = {})
 // --- Accueil -----------------------------------------------------------------------------------
 function home(msg = '') {
   document.body.className = 'home'; tags.innerHTML = over.innerHTML = '';
-  stage.home(); ambience(1, 'accueil');
+  stage.home(); stage.asleep = true; horizon.show({ crowd: ['vesper', 'brom', 'nyra', 'seraphine', 'aldric', 'ezekiel', 'silas', 'morrigan'].map((cls) => ({ cls })), high: reg.dawns ? 1 : 0 }); ambience(1, 'accueil');
   const saved = savedGame(), code = location.hash.slice(1).toUpperCase().replace(/[^A-Z]/g, '');
-  app.innerHTML = `<section class="title"><h1>Vêpre</h1><p class="sub">La ${reg.count ? `${nth(reg.count + 1)} ` : ''}dernière expédition</p>
-    <p class="pitch">Le soleil s’est enfoncé sous terre et il fait nuit partout. Quatre volontaires au plus descendent le chercher, avec une lanterne et dix braises.</p>
-    <form id="door"><label>Ton nom<input name="name" maxlength="16" autocomplete="nickname" required value="${esc(local.get('vp-name') ?? '')}"></label>
-    ${code ? `<button class="main" name="go" value="join">Rejoindre la table ${esc(code)}</button><input type="hidden" name="code" value="${esc(code)}"><button name="go" value="other" class="quiet" formnovalidate>Autre chose</button>` : `
-    ${saved ? `<button class="main" name="go" value="resume">Reprendre l’expédition <small>${esc(saved.heroes.map(first).join(', '))}</small></button>` : ''}
-    <button class="${saved ? '' : 'main'}" name="go" value="create">Ouvrir une table</button>
-    <div class="join"><input name="code" aria-label="Code de la table" placeholder="Code de la table" maxlength="5" autocapitalize="characters" autocomplete="off"><button name="go" value="join">Rejoindre</button></div>
-    <button name="go" value="solo">Partir seul, avec deux héros</button>`}</form>
-    <p class="foot"><button class="link" data-do="registry">Le Registre${reg.count ? ` <small>${reg.count}</small>` : ''}</button><button class="link" data-do="rules">Les règles</button><button class="link" data-do="sound">Le son</button></p>
-    ${msg ? `<p class="msg" role="alert">${esc(msg)}</p>` : ''}</section>`;
+  const gate = (v, art, title, small, cls = '') => `<button class="gate ${cls}" name="go" value="${v}">${pic(art)}<span class="say"><b>${title}</b><small>${small}</small></span></button>`;
+  const gates = code ? [gate('join', 'x-entree', `Rejoindre la table ${esc(code)}`, 'On t’attend en haut de l’escalier', 'main'), `<input type="hidden" name="code" value="${esc(code)}"><button name="go" value="other" class="quiet" formnovalidate>Autre chose</button>`]
+    : [saved && gate('resume', 'x-bivouac', 'Reprendre l’expédition', esc(saved.heroes.map(first).join(', ')), 'main'), gate('create', 'x-entree', 'Ouvrir une table', 'Invite jusqu’à trois amis', saved ? '' : 'main'),
+      `<div class="gate join">${pic('x-remontee')}<span class="say"><b>Rejoindre des amis</b><span class="code-in"><input name="code" aria-label="Code de la table" placeholder="Code" maxlength="5" autocapitalize="characters" autocomplete="off"><button name="go" value="join">Entrer</button></span></span></div>`, gate('solo', 'x-veillee', 'Partir seul', 'Avec deux héros')].filter(Boolean);
+  app.innerHTML = `<section class="poster ${code ? 'invited' : ''}"><header><h1 aria-label="Vêpre">${[...'Vêpre'].map((c, i) => `<span aria-hidden="true" style="--i:${i}">${c}</span>`).join('')}</h1><p class="sub">La ${reg.count ? `${nth(reg.count + 1)} ` : ''}dernière expédition</p></header>
+    <form id="door"><div class="pledge"><p class="pitch">Le soleil s’est enfoncé sous terre et il fait nuit partout. Quatre volontaires au plus descendent le chercher, avec une lanterne et dix braises.</p><label>Ton nom<input name="name" maxlength="16" autocomplete="nickname" required value="${esc(local.get('vp-name') ?? '')}"></label>
+      <p class="foot"><button type="button" class="link" data-do="registry">Le Registre${reg.count ? ` <small>${reg.count}</small>` : ''}</button><button type="button" class="link" data-do="rules">Les règles</button><button type="button" class="link" data-do="sound">Le son</button></p>${msg ? `<p class="msg" role="alert">${esc(msg)}</p>` : ''}</div>
+      <div class="gates" style="--n:${code ? 1 : gates.length}">${gates.join('')}</div></form></section>`;
   frame();
 }
 app.addEventListener('submit', async (ev) => {
@@ -269,7 +326,7 @@ app.addEventListener('submit', async (ev) => {
   if (go === 'solo') return net.solo(name);
   if (go === 'join' && code.length !== 5) return toast('Un code de table compte 5 lettres.', 'bad');
   for (const b of ev.target.elements) b.disabled = true;
-  ev.submitter.textContent = go === 'create' ? 'Ouverture…' : 'Connexion…';
+  ($('b', ev.submitter) ?? ev.submitter).textContent = go === 'create' ? 'Ouverture…' : 'Connexion…';
   try { if (go === 'create') await net.create(name); else await net.enter(go === 'resume' ? savedGame().code : code, name); } catch (e) { home(e.message); }
 });
 
@@ -369,9 +426,9 @@ const sim = () => ({ gloom: G().gloom, light: G().light, heroes: G().heroes, com
 function combat() {
   const g = G(), C = g.combat;
   document.body.className = 'fight';
-  stage.arena(C, `c${C.id}`, g.depth); stage.sync(C); ambience(g.light / 10, C.kind === 'ascent' ? 'remontee' : (C.kind === 'boss' ? ['concierge', 'choeur', 'allumeur'] : ['combat', 'nef', 'forge'])[g.depth - 1]);
+  stage.arena(C, `c${C.id}`, g.depth); stage.sync(C); ambience(g.light / 10, C.kind === 'ascent' ? 'remontee' : (C.kind === 'boss' ? ['concierge', 'choeur', 'allumeur', 'couvrefeu'] : ['combat', 'nef', 'forge'])[g.depth - 1]);
   const title = { fight: 'Combat', elite: 'Salle maudite', precedent: 'Le Revenant', boss: FLOORS[g.depth].bossName, ascent: 'La Remontée' }[C.kind];
-  const limit = C.kind === 'ascent' ? (C.round > C.limit ? 'L’obscurité blesse tout le monde' : opened(C) ? 'Sortie ouverte' : `Herse ${C.gate.done}/${C.gate.need}`) : C.posts?.length && C.round < C.limit ? `Réverbères ${C.posts.filter((k) => k.on).length}/${C.posts.length}${C.might ? ` · +${C.might} dégâts` : ''}` : C.cresc ? `Crescendo : +${C.cresc} aux chants` : C.round >= C.limit ? 'L’obscurité blesse tout le monde' : C.round >= 7 && C.kind !== 'boss' ? 'Bruit : +1 ombre par manche' : '';
+  const limit = C.sun !== undefined ? `Jour <b class="day">${C.day}/4</b>${C.knell ? ` · ${innerWidth < 760 ? 'cloche' : 'la cloche sonne'} ${C.knell.ring === 'near' ? 'tout près' : 'loin'}${innerWidth < 760 ? '' : ' de lui'}` : ''}` : C.kind === 'ascent' ? (C.round > C.limit ? 'L’obscurité blesse tout le monde' : opened(C) ? 'Sortie ouverte' : `Herse ${C.gate.done}/${C.gate.need}`) : C.posts?.length && C.round < C.limit ? `Réverbères ${C.posts.filter((k) => k.on).length}/${C.posts.length}${C.might ? ` · +${C.might} dégâts` : ''}` : C.cresc ? `Crescendo : +${C.cresc} aux chants` : C.round >= C.limit ? 'L’obscurité blesse tout le monde' : C.round >= 7 && C.kind !== 'boss' ? 'Bruit : +1 ombre par manche' : '';
   app.innerHTML = `${topbar(`<b>${title}</b><span>Manche ${C.round}${C.kind === 'ascent' && C.round <= C.limit ? ` sur ${C.limit}` : ''}${limit ? ` · ${limit}` : ''}${C.reinforce ? ' · renforts à la manche 2' : ''}</span>${score(C)}`)}${party()}<div class="cam" role="group" aria-label="Caméra"><button data-do="left" title="Tourner à gauche (←)" aria-label="Tourner à gauche">${icon('turnl')}</button><button data-do="recenter" title="Vue de départ (R)" aria-label="Vue de départ">${icon('target')}</button><button data-do="right" title="Tourner à droite (→)" aria-label="Tourner à droite">${icon('turnr')}</button></div><aside id="info"></aside><section class="table">${table(C)}</section>`;
   tagsFor(C); marks(); frame();
 }
@@ -397,6 +454,11 @@ function table(C) {
       if (C.lantern.on === u.id && !C.passed) for (const o of near((x) => !x.down)) does.push(`<button data-pass="${o.id}">${icon('lantern')}Donner à ${first(nameOf(o.id))}</button>`);
       if (!C.lantern.on && dist(C, C.lantern.at, u.c) <= 1) does.push(`<button class="glow" data-do="grab">${icon('lantern')}Ramasser <small>1 PA</small></button>`);
       for (const k of C.posts ?? []) if (!k.on && dist(C, k.c, u.c) <= 1) does.push(`<button class="glow" data-relight="${k.c}" ${u.pa < 1 || S.light < 1 ? 'disabled' : ''}>${icon('flame')}Rallumer le réverbère <small>1 PA, 1 braise</small></button>`);
+      for (const o of C.sun === undefined ? [] : C.units.filter((x) => x.soul && !x.ally && dist(C, x.c, u.c) <= 1)) { // parler à un mort, ou lui tendre une braise
+        const n = first(o.soul.name), cost = emberOf(o), calm = o.side === 'soul';
+        if (calm) does.push(`<button class="glow" data-call="${o.id}" ${u.pa < 1 || u.called === C.round ? 'disabled' : ''}>${icon('wave')}Parler à ${esc(n)} <small>${u.called === C.round ? 'une fois par manche' : `1 PA, ${o.talk}/${o.need}`}</small></button>`);
+        does.push(`<button class="fire" data-call="${o.id}" data-ember="1" ${u.pa < 1 || S.light < cost ? 'disabled' : ''}>${icon('flame')}Tendre ${cost > 1 ? `${cost} braises` : 'une braise'} à ${esc(n)} <small>1 PA</small></button>`);
+      }
       if (!opened(C) && atGate(C, u)) does.push(`<button class="glow" data-do="gate" ${u.heaved === C.round || u.pa < 1 ? 'disabled' : ''}>${icon('push')}${u.heaved === C.round ? 'Cran levé' : 'Lever la herse'} <small>${u.heaved === C.round ? 'un par manche' : '1 PA'}</small></button>`);
       if (opened(C) && C.exit.includes(u.c) && C.kind !== 'boss') does.push(`<button class="${C.kind === 'ascent' ? 'glow' : ''}" data-do="exit">${C.kind === 'ascent' ? 'Sortir !' : 'Fuir par la porte'}</button>`);
     }
@@ -423,6 +485,7 @@ const g1 = (light) => (light > 0 ? '1 PA, 1 braise' : '2 PA');
 function tipFor(C, u) {
   const n = Math.floor(local.get('vp-tips') ?? 0);
   if (C.gate) return opened(C) ? 'La herse est levée : gagne la sortie.' : atGate(C, u) ? 'Lève la herse d’un cran, puis tiens la porte.' : 'Rejoins la herse. Il faut la lever pour sortir.';
+  if (C.sun !== undefined && C.round < 7) return C.day >= 4 ? 'Il fait jour. Gardez les quatre debout, et finissez-en.' : C.recall ? 'Le mort marqué va être repris à la fin de la manche.' : 'Va te placer à côté d’un mort, et parle-lui. Chaque rallié retire un quart du fer.';
   if (C.posts?.length && C.round < 4) return 'Reste à côté du réverbère marqué : l’Allumeur ne pourra pas l’éteindre.';
   if (!C.round || n > 3) return u.relay && u.hand.some((r) => card(r).relay) ? 'Relais actif : un allié vient de jouer.' : '';
   return [
@@ -437,6 +500,7 @@ function tagsFor(C) {
   for (const [id, n] of Object.entries(C.threat ?? {})) hits[id] = (hits[id] ?? 0) + n;
   for (const t of [...tags.querySelectorAll('[data-tag], [data-foot]')]) t.remove();
   tags.insertAdjacentHTML('beforeend', C.units.filter((u) => !u.out).map((u) => {
+    if (u.side === 'soul') { const it = u.intent, back = C.recall === u.id ? `<span class="in">${icon('bell')}rappelé</span>` : ''; return `<div class="tag soul ${u.ally ? 'kin' : ''} ${C.lit[u.c] ? '' : 'dark'}" data-tag="${u.id}">${u.ally && it ? `<span class="it"><em class="ref">${esc(card(it.ref).name)}</em>${it.guard ? `${icon('shield')}${it.guard} ` : ''}${it.heal ? `+${it.heal} ` : ''}${it.hit ? `${icon('blade')}${it.dmg} ${esc(first(nameOf(it.hit)).replace(/^Le$/, 'Couvre-feu'))}` : it.guard || it.heal ? '' : 'approche'}</span>` : ''}<span class="sts">${back}<span class="s">${esc(first(u.soul.name))}${u.ally ? '' : ` ${'●'.repeat(u.talk)}${'○'.repeat(Math.max(0, u.need - u.talk))}`}</span></span></div>`; }
     if (u.hidden) return `<div class="tag foe lurk" data-tag="${u.id}"><span class="it">?</span></div>`;
     const st = [u.guard && `<span class="s g">${icon('shield')}${u.guard}</span>`, u.fire && `<span class="s f">Feu ${u.fire}</span>`, u.rift && '<span class="s">Faille</span>', u.root && '<span class="s">Entravé</span>', u.plates && `<span class="s">${icon('shard')}${u.plates}</span>`, u.bonus && `<span class="s">+${u.bonus}</span>`, u.heat && `<span class="s f">Chauffé +${u.heat}</span>`, C.ties?.some((l) => l.includes(u.id)) && `<span class="s">${icon('hook')}Enchaîné</span>`, u.mark && `<span class="s">Marqué +${u.mark}</span>`, u.veil && '<span class="s">Caché</span>', u.firm && '<span class="s">Inébranlable</span>', u.thorn && `<span class="s">Riposte ${u.thorn}</span>`, u.undying && '<span class="s">Tient bon</span>'].filter(Boolean).join('');
     const it = u.intent, tgt = it?.aim ? first(nameOf(it.aim)) : '';
@@ -470,7 +534,7 @@ function choices() {
 function marks() {
   const C = G()?.combat;
   if (!C) return stage.mark({});
-  const c = choices(), set = { danger: C.slam, door: [...C.doors.filter((d) => d.state === 'marked'), ...(C.posts ?? []).filter((k) => k.marked)].map((d) => d.c), exit: C.kind === 'ascent' || C.units.every((u) => u.side === 'foe' || u.out || C.exit.includes(u.c)) ? C.exit : [] };
+  const c = choices(), set = { danger: C.slam, door: [...(C.recall ? [{ c: unit(C, C.recall)?.c ?? C.sun }] : []), ...C.doors.filter((d) => d.state === 'marked'), ...(C.posts ?? []).filter((k) => k.marked)].map((d) => d.c), exit: C.kind === 'ascent' || C.units.every((u) => u.side === 'foe' || u.out || C.exit.includes(u.c)) ? C.exit : [] };
   if (c?.cells) set.go = c.cells;
   if (c?.units) set.foe = c.units.map((id) => unit(C, id).c);
   if (sel?.to) set.chosen = [unit(C, sel.to)?.c ?? 0];
@@ -500,6 +564,8 @@ function inspect(id) {
   if (!box || !u) return box?.classList.remove('on');
   box.classList.add('on');
   if (u.hidden) { box.innerHTML = '<h3>Silhouette</h3><p>Éclaire-la pour savoir ce que c’est. Dans le noir, on ne la vise qu’au contact.</p>'; return; }
+  if (u.side === 'soul') { const I = u.intent, K = I?.ref && card(I.ref), who = u.soul.elder ? 'première expédition' : u.soul.player ? `de l’expédition de ${esc(u.soul.player)}` : 'd’une autre expédition';
+    box.innerHTML = `${pic(`f-${u.soul.cls}`, u.ally ? '' : 'shade')}<h3>${esc(u.soul.name)} <small>${who}</small></h3>${u.soul.line ? `<p>${esc(u.soul.line)}</p>` : ''}<p>${u.ally ? `${K ? `Va jouer <b>${esc(K.name)}</b>${I.hit ? ` : ${I.dmg} dégâts` : ''}${I.guard ? `, et donner ${I.guard} Garde au héros le plus proche` : ''}${I.heal ? `, et soigner ${I.heal} points de vie` : ''}. ` : ''}Ne peut pas être blessé.` : `Reste immobile, lanterne éteinte. Un héros voisin peut lui parler (1 PA, encore ${u.need - u.talk} fois) ou lui tendre une braise (1 PA).`}</p>${C.recall === u.id ? `<p class="bad">Le donjon le rappelle : à la fin de la manche, ${u.ally ? 'il se taira' : 'il vous attaquera'}.</p>` : ''}`; return; }
   if (u.soul) { const I = u.intent, K = I?.ref && card(I.ref), more = K ? [I.zone && 'et tous ses voisins', I.fire && 'Feu 2', I.root && 'Entravé à la manche suivante', I.guard && `gagne ${I.guard} Garde`, I.heal && `regagne ${I.heal} points de vie`].filter(Boolean) : []; box.innerHTML = `${pic(`f-${u.soul.cls}`, 'shade')}<h3>${esc(first(u.soul.name))} <small>Revenant${u.soul.player ? `, de l’expédition de ${esc(u.soul.player)}` : ''}</small></h3><p>${u.hp}/${u.max} vie</p>${K ? `<p>Va jouer <b>${esc(K.name)}</b> : ${I.dmg} dégâts ${I.range > 1 ? `à ${I.range} cases` : 'au contact'}${more.length ? `, ${more.join(', ')}` : ''}.</p>` : ''}<p>${esc(FOES.revenant.rule)}</p>`; return; }
   if (u.side === 'foe') { const F = FOES[u.type]; box.innerHTML = `${pic(`f-${u.type}`)}<h3>${F.name}${u.trait ? ` <small>${TRAITS[u.trait].name}</small>` : ''}</h3><p>${u.hp}/${u.max} vie · ${F.mv ? `${F.mv} cases` : 'immobile'} · ${F.dmg} dégâts</p><p>${esc(F.rule)}</p>${u.trait ? `<p>${TRAITS[u.trait].text}</p>` : ''}`; return; }
   const h = G().heroes[u.h];
@@ -508,7 +574,15 @@ function inspect(id) {
 const relicText = (r, cls) => `${esc(RELICS[r].text)}${RELICS[r].full && RELICS[r].aff.includes(cls) ? ` ${esc(RELICS[r].full)}` : ''}`;
 
 // --- Exploration -----------------------------------------------------------------------------------------------
-const panel = (title, body, cls = '') => { const g = G(); document.body.className = 'camp'; for (const t of [...tags.children]) t.remove(); stage.home(g.heroes.map((h) => h.cls), 0.35 + g.light * 0.07, g.ended ? 1 : g.depth); ambience(g.ended ? 1 : g.light / 10, g.ended ? (g.ended.won ? 'victoire' : 'defaite') : 'exploration'); app.innerHTML = `${topbar(title)}${party()}<section class="panel ${cls}">${body}</section>`; frame(); };
+let panelKey = '';
+const panel = (title, body, cls = '') => { const g = G(), key = `${g.seed}|${g.phase}|${g.depth}|${g.floor?.at}|${g.rising}|${title}|${g.phase === 'reward' ? body.match(/data-h="(\d)/)?.[1] : g.step?.relic ?? ''}`, fresh = key !== panelKey; panelKey = key; if (fresh && g.ended) $('#toasts').innerHTML = ''; document.body.className = 'camp'; for (const t of [...tags.children]) t.remove(); stage.home(g.heroes.map((h) => h.cls), 0.35 + g.light * 0.07, g.ended ? 1 : g.depth); ambience(g.ended ? 1 : g.light / 10, g.ended ? (g.ended.won ? 'victoire' : 'defaite') : 'exploration'); app.innerHTML = `${topbar(title)}${party()}<section class="panel ${cls} ${fresh ? 'new' : ''}">${body}</section>`; frame(); if (fresh) reveal(g); };
+/** Ce qu'un écran montre en s'ouvrant : l'éclat des cartes rares, d'un objet, ou de la fin. */
+function reveal(g) {
+  if (fx.calm.matches) return; fx.pace = 1;
+  if (g.phase === 'reward') document.querySelectorAll('.panel .cards .card').forEach((el, i) => { const K = card(el.dataset.ref); if (GRAND.has(K.rar)) setTimeout(() => { const p = middle(el); if (!p) return; const c = K.rar === 'legendaire' ? '#fff0c4' : '#f1e7d0'; fx.sparks(p, c, K.rar === 'legendaire' ? 54 : 26, { s: 2, ms: 900 }); fx.wave(p, c, p.w * 1.6, 800); fx.motes({ x: p.x, y: p.y + p.w * 0.5 }, c, 24, p.w / 60); sound(K.rar === 'legendaire' ? 'rally' : 'guard'); }, 420 + i * 130); });
+  if (g.phase === 'loot') setTimeout(() => { const p = middle($('.panel .relic .pic')); if (p) { fx.motes({ x: p.x, y: p.y + 20 }, '#fff0c4', 26, p.w / 50); fx.sparks(p, '#fff0c4', 24, { s: 1.3, ms: 700 }); } }, 380);
+  if (g.phase === 'end' && !g.ended.dawn) setTimeout(() => { const p = middle($('.finale .pic')) ?? heart(); if (g.ended.won) { fx.daybreak(p, 2600); fx.motes(p, '#ffcf8f', 40, 3); } else { fx.choke('#0b0a0d', 2600, 1); fx.smoke(p, '#8d8470', 2.4); } }, 300);
+}
 const ARCH = 'M10 110V47C10 23 28 9 50 9S90 23 90 47V110Z';
 /** Une salle du plan : arche de pierre, avec son illustration si on la connaît, sinon une porte close. */
 const arch = (type) => { const art = roomPic(type); return `<svg class="arch" viewBox="0 0 100 114" aria-hidden="true"><clipPath id="arch"><path d="${ARCH}"/></clipPath><path d="${ARCH}" fill="#0b0a0d"/>${type
@@ -564,16 +638,17 @@ function camp() {
   const H = g.heroes[h], cost = s.acted[h] ? ' <small>1 braise</small>' : '', what = campPick?.h === h ? campPick.what : null;
   const deck = what ? `<div class="row ask"><h3>${what === 'hone' ? 'Quelle carte affûter ?' : 'Quelle carte oublier ?'}</h3><button data-camp="back">Retour</button></div><div class="cards small">${H.deck.map((c, i) => (what === 'hone' ? (c.endsWith('+') || card(c).dead ? '' : cardHtml(`${c}+`, { attrs: `data-deckcard="${i}"` })) : cardHtml(c, { attrs: `data-deckcard="${i}"` }))).join('')}</div>` : `<div class="opts camp-do">
       ${g.heroes.map((x, i) => (x.hp < x.max ? `<button data-rest="${i}"><b>Soigner ${esc(first(x.name))}${cost}</b><span>${x.hp} → ${Math.min(x.max, x.hp + campHeal(g))} vie</span></button>` : '')).join('')}
-      <button data-camp="hone"><b>Affûter une carte${cost}</b><span>Elle devient plus forte pour toute l’expédition.</span></button><button data-camp="forget" ${H.deck.length > 8 ? '' : 'disabled'}><b>Oublier une carte${cost}</b><span>Retire une carte faible, ou une Blessure.</span></button><button data-camp="watch"><b>Veiller${cost}</b><span>Le donjon abandonne « ${SCHEMES[g.scheme].name} » et change de Dessein.</span></button></div><button class="main" data-camp="leave">${esc(first(H.name))} a fini</button>`;
-  panel('<b>Bivouac</b>', `${lead(what ? '' : 'x-bivouac', `<h2>Bivouac</h2><p>${esc(H.name)} : ${s.acted[h] ? 'une action de plus coûte 1 braise.' : 'une action offerte.'}</p>${what ? '' : quorum((i) => s.ready[i], () => 'repartir')}`)}${deck}`, what ? 'wide' : '');
+      <button data-camp="hone"><b>Affûter une carte${cost}</b><span>Elle devient plus forte pour toute l’expédition.</span></button><button data-camp="forget" ${H.deck.length > 8 ? '' : 'disabled'}><b>Oublier une carte${cost}</b><span>Retire une carte faible, ou une Blessure.</span></button>${g.depth > 3 ? '' : `<button data-camp="watch"><b>Veiller${cost}</b><span>Le donjon abandonne « ${SCHEMES[g.scheme].name} » et change de Dessein.</span></button>`}</div><button class="main" data-camp="leave">${esc(first(H.name))} a fini</button>`;
+  panel('<b>Bivouac</b>', `${lead(what ? '' : 'x-bivouac', `<h2>${g.depth > 3 ? 'Sur la corniche' : 'Bivouac'}</h2>${g.depth > 3 ? '<p class="tale">Un dernier feu, à l’abri du bord. Après, c’est le soleil.</p>' : ''}<p>${esc(H.name)} : ${s.acted[h] ? 'une action de plus coûte 1 braise.' : 'une action offerte.'}</p>${what ? '' : quorum((i) => s.ready[i], () => 'repartir')}`)}${deck}`, what ? 'wide' : '');
 }
 function climb() {
   const g = G(), s = g.step, mine = ours(g.bearer), name = esc(first(g.heroes[g.bearer].name)), here = FLOORS[g.depth], more = g.shadow > 1 ? ` Le donjon dépense ses ${g.shadow} ombres pour vous envoyer plus d’ennemis.` : '';
   const way = `Vous retraversez une salle déjà vue. Une herse ferme la sortie : chaque héros peut la lever d’un cran par manche, pour 1 PA. D’autres ennemis arriveront pendant ce temps. À la fin de la 6e manche, l’obscurité blesse tout le monde.${more}`;
   if (s.down) {
+    const deep = g.depth === 3, stairs = deep ? here.deep : here.stairs;
     const me = mine ? undefined : own()[0], wish = s.wishes, go = (k) => (mine ? `data-do="${k}"` : `data-wish="${k}" data-h="${me}" aria-pressed="${wish[me] === k}"`);
-    return panel('<b>L’escalier</b>', `${lead('x-escalier', `<h2>${here.stairs.title}</h2><p class="tale">${here.stairs.text}</p>`)}<p>${mine ? `Tu portes la lanterne, tu décides.${g.solo ? '' : ' Les portraits montrent ce que les autres préfèrent.'}` : `${name} porte la lanterne et décide. Touche le choix que tu préfères : ton portrait s’y affichera pour tout le monde.`}</p>
-      <div class="opts stairs"><button ${go('descend')}><b>${here.stairs.go}</b><span>Chaque héros regagne un tiers de sa vie. ${here.stairs.gain}</span><span class="fans">${fans(wish, 'descend')}</span></button><button ${go('climb')}><b>Remonter</b><span>${['Une salle', 'Deux salles'][g.depth - 1]} à retraverser, puis la sortie, avec ${g.treasure} vestige${g.treasure > 1 ? 's' : ''}.</span><span class="fans">${fans(wish, 'climb')}</span></button></div>
+    return panel(deep ? '<b>Le trou</b>' : '<b>L’escalier</b>', `${lead(deep ? 'x-trou' : 'x-escalier', `<h2>${stairs.title}</h2><p class="tale">${stairs.text}</p>`)}<p>${mine ? `Tu portes la lanterne, tu décides.${g.solo ? '' : ' Les portraits montrent ce que les autres préfèrent.'}` : `${name} porte la lanterne et décide. Touche le choix que tu préfères : ton portrait s’y affichera pour tout le monde.`}</p>
+      <div class="opts stairs"><button ${go('descend')}><b>${stairs.go}</b><span>Chaque héros regagne un tiers de sa vie. ${stairs.gain}</span><span class="fans">${fans(wish, 'descend')}</span></button><button ${go('climb')}><b>Remonter</b><span>${['Une salle', 'Deux salles', 'Trois salles'][g.depth - 1]} à retraverser, puis la sortie, avec ${g.treasure} vestige${g.treasure > 1 ? 's' : ''}.</span><span class="fans">${fans(wish, 'climb')}</span></button></div>
       <p class="hint">Si personne ne rentre, la moitié des vestiges est perdue.${more}</p>`);
   }
   const { title: h, text: t } = g.rising ? here.back : here.stairs;
@@ -581,13 +656,30 @@ function climb() {
 }
 function end() {
   const g = G(), e = { graves: [], tombs: [], ...g.ended }, s = g.stats, R = inscribe(), page = reg.runs.findIndex((r) => r.id === (g.seed >>> 0).toString(36));
+  if (e.dawn) return dawn(g, e, R, page);
   panel('<b>Fin de l’expédition</b>', `<div class="lead finale">${pic(e.won ? 'x-victoire' : 'x-defaite', 'last')}<div><h2>${e.won ? (e.lost.length ? 'Certains sont remontés' : 'Vous êtes remontés') : 'Personne n’est remonté'}</h2>
     <p class="tale">${e.won ? e.depth > 2 ? 'Vous posez la lanterne sur la place. La braise d’en bas ne baisse pas. Au matin, on distingue les toits depuis le seuil des maisons, et personne n’a rien allumé.' : 'Dehors, une lumière rouge traîne au ras de l’horizon. On n’en avait plus vu depuis la chute du soleil.' : 'La lanterne est restée dans l’escalier. Au village, on attendra trois jours avant de rayer vos noms.'}</p></div></div>
     <dl class="tally"><div><dt>Vestiges</dt><dd>${e.treasure}</dd></div><div><dt>Braises rapportées</dt><dd>${e.won ? e.light : 0}</dd></div><div><dt>Étage atteint</dt><dd>${e.depth ?? 1}</dd></div><div><dt>Salles</dt><dd>${s.rooms}</dd></div><div><dt>Ennemis tués</dt><dd>${s.kills}</dd></div><div><dt>Cartes jouées</dt><dd>${s.cards}</dd></div><div><dt>Desseins subis</dt><dd>${s.schemes}</dd></div></dl>
-    ${page >= 0 ? `<section class="written"><p><b>${nth(reg.count - page)} expédition au Registre.</b> ${R.gained ? `Tu y gagnes ${plural(R.gained, 'vestige')}, et tu en as maintenant ${reg.vestiges}.${g.gloom && R.fresh ? ` Le palier ${g.gloom} des Ténèbres y compte pour ${g.gloom * 10} % de plus.` : ''}` : ''}</p>${R.opened ? `<p class="opened"><b>Ténèbres ${R.opened}, ${GLOOM[R.opened - 1].name}.</b> ${GLOOM[R.opened - 1].text} Ce palier est ouvert pour la prochaine fois.</p>` : ''}${R.feats.length ? `<ul class="feats">${R.feats.map((k) => `<li class="on">${icon('candle')}<div><b>${FEATS[k].name}</b><span>${FEATS[k].text}</span></div></li>`).join('')}</ul>` : ''}${e.graves.map((d) => `<div class="stayed">${pic(`h-${d.cls}`)}<div><p><b>${esc(d.name)}</b>${d.player ? ` <small>${esc(d.player)}</small>` : ''}</p>${epitaph(d, esc)}</div></div>`).join('')}${e.graves.length ? '<p>Une autre expédition les retrouvera peut-être.</p>' : ''}<button class="quiet" data-do="registry">Ouvrir le Registre</button></section>` : ''}
+    ${page >= 0 ? `<section class="written"><p><b>${nth(reg.count - page)} expédition au Registre.</b> ${R.gained ? `Tu y gagnes ${plural(R.gained, 'vestige')}, et tu en as maintenant ${reg.vestiges}.${g.gloom && R.fresh ? ` Le palier ${g.gloom} des Ténèbres y compte pour ${g.gloom * 10} % de plus.` : ''}` : ''}</p>${gainsOf(R)}${e.graves.map((d) => `<div class="stayed">${pic(`h-${d.cls}`)}<div><p><b>${esc(d.name)}</b>${d.player ? ` <small>${esc(d.player)}</small>` : ''}</p>${epitaph(d, esc)}</div></div>`).join('')}${e.graves.length ? '<p>Une autre expédition les retrouvera peut-être.</p>' : ''}<button class="quiet" data-do="registry">Ouvrir le Registre</button></section>` : ''}
     ${!e.graves.length && e.lost.concat(s.deaths.map((d) => d.name)).length ? `<p>Restés en bas : ${[...new Set(e.lost.concat(s.deaths.map((d) => d.name)))].map(esc).join(', ')}.</p>` : ''}
     ${M.me === 0 ? '<button class="main big" data-do="again">Repartir avec le même groupe</button>' : '<p class="wait">L’hôte peut relancer une expédition.</p>'}<button class="quiet" data-do="leave">Quitter la table</button>`);
 }
+
+/** Il fait jour. Une fin à part : le soleil se lève sur le village, avec tous ceux qui sont remontés. */
+function dawn(g, e, R, page) {
+  const kin = [...new Map([...e.dawn.names.map((n) => ({ ...n, id: `${n.name}|${n.player}` })), ...(R.home ?? []).map((h) => ({ name: h.name, player: h.player, cls: h.cls, id: `${h.name}|${h.player}` }))].map((n) => [n.id, n])).values()], s = g.stats, fell = new Set(s.deaths.map((d) => d.name));
+  document.body.className = 'camp aurore'; for (const t of [...tags.children]) t.remove(); ambience(1, 'aube');
+  horizon.show({ mode: 'dawn', crowd: [...kin.slice(0, Math.ceil(kin.length / 2)).map((n) => ({ cls: n.cls, ghost: true })), ...g.heroes.map((h) => ({ cls: h.cls })), ...kin.slice(Math.ceil(kin.length / 2)).map((n) => ({ cls: n.cls, ghost: true }))] });
+  const fresh = app.querySelector('.risen') ? 'still' : '', row = (cls, name, player, ghost) => `<li class="${ghost ? 'ghost' : ''}">${pic(`h-${cls}`)}<b>${esc(first(name))}</b><small>${esc(player || (ghost ? 'première expédition' : ''))}</small></li>`;
+  app.innerHTML = `<section class="risen ${fresh}"><h1>Il fait jour</h1><div class="after">
+    <p class="tale">Vous êtes sortis par la place du village, au milieu des étals. Il faisait jour. Une femme a retiré sa lampe de la fenêtre, l’a regardée, et l’a rangée dans un tiroir.${e.dawn.kin ? '' : ' Vous vous êtes comptés deux fois. Il ne manquait personne.'}</p>
+    <h2>Remontés avec vous</h2><ul class="crowd">${g.heroes.map((h) => row(h.cls, h.name, M.seats[h.seat]?.name ?? h.player, false)).join('')}${kin.map((n) => row(n.cls, n.name, n.player, true)).join('')}</ul>${fell.size ? `<p>${[...fell].map((n) => esc(first(n))).join(', ')} : tombés en route, et debout ce matin.</p>` : ''}
+    <dl class="tally"><div><dt>Morts ralliés</dt><dd>${e.dawn.day}<small>/4</small></dd></div><div><dt>Vestiges</dt><dd>${e.treasure}</dd></div><div><dt>Salles</dt><dd>${s.rooms}</dd></div><div><dt>Ennemis tués</dt><dd>${s.kills}</dd></div><div><dt>Cartes jouées</dt><dd>${s.cards}</dd></div><div><dt>Desseins subis</dt><dd>${s.schemes}</dd></div></dl>
+    ${page >= 0 ? `<section class="written"><p><b>${nth(reg.count - page)} expédition au Registre.</b> ${R.gained ? `Tu y gagnes ${plural(R.gained, 'vestige')}, et tu en as maintenant ${reg.vestiges}. Plus personne n’est inscrit en bas.` : ''}</p>${gainsOf(R)}</section>` : ''}
+    <div class="row">${M.me === 0 ? '<button class="main big" data-do="again">Repartir avec le même groupe</button>' : '<p class="wait">L’hôte peut relancer une expédition.</p>'}<button class="quiet" data-do="registry">Ouvrir le Registre</button><button class="quiet" data-do="leave">Quitter la table</button></div></div></section>`;
+}
+/** Ce que l'expédition ouvre ou rapporte au Registre : palier, exploits, et le trou sous l'Allumeur. */
+const gainsOf = (R) => `${R.opened ? `<p class="opened"><b>Ténèbres ${R.opened}, ${GLOOM[R.opened - 1].name}.</b> ${GLOOM[R.opened - 1].text} Ce palier est ouvert pour la prochaine fois.</p>` : ''}${R.feats.includes('couchant') ? '<p class="opened hole"><b>Une corde dans le trou.</b> Là où se tenait l’Allumeur, le sol était percé. En remontant, vous avez senti une corde sous la cire. La prochaine fois, vous pourrez y descendre.</p>' : ''}${R.feats.length ? `<ul class="feats">${R.feats.map((k) => `<li class="on">${icon('candle')}<div><b>${FEATS[k].name}</b><span>${FEATS[k].text}</span></div></li>`).join('')}</ul>` : ''}`;
 
 // --- Récits et dés, par-dessus le reste ----------------------------------------------------------------------------
 function scene() {
@@ -613,13 +705,14 @@ async function roll(s) {
     box.innerHTML = r.map((x) => `<div class="die ${x.sum === top ? 'win' : ''}">${d20(x.d)}<b>${esc(first(s.names[x.h]))}</b>${x.g ? `<small>+${x.g} Rancune = ${x.sum}</small>` : ''}</div>`).join('');
     await wait(r.filter((x) => x.sum === top).length > 1 ? 1300 : 500);
   }
-  if (res.isConnected) res.hidden = false;
+  if (res.isConnected) { res.hidden = false; const p = s.winner !== null && middle($('.relic .pic', over)); if (p && !fx.calm.matches) { const old = fx.cv.style.zIndex; fx.cv.style.zIndex = 20; fx.pace = 1; fx.wave(p, '#fff0c4', 190, 700); fx.sparks(p, '#fff0c4', 36, { s: 1.8, ms: 800 }).then(() => { fx.cv.style.zIndex = old; }); } }
 }
 
 // --- Rendu et cadrage -------------------------------------------------------------------------------------------------
 function render() {
   document.documentElement.dataset.depth = M?.game && !M.game.ended ? M.game.depth : 1;
   if (!M) return home();
+  const dawn = M.game?.phase === 'end' && M.game.ended?.dawn; stage.asleep = !!dawn; if (!dawn) horizon.hide();
   if (!M.game) { scenes.length = 0; return lobby(); }
   ({ map, combat, reward, loot, event, grave, camp, climb, end }[G().phase])();
   scene();
@@ -634,7 +727,7 @@ function placeEffects() {
 function frame() {
   placeEffects();
   const w = innerWidth, h = innerHeight, b = (s) => $(s, app)?.getBoundingClientRect(), c = document.body.className;
-  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; const roomy = w >= 1200; stage.frame({ head: tall ? ($('.score', app) ? 2.5 : G()?.combat?.posts?.length ? 3.4 : 1.6) : G()?.depth > 1 ? 1.5 : 1, top: tall ? p.bottom + ($('.score', app) ? 92 : 32) : roomy || $('.score', app) ? b('.where').bottom + 18 : b('.hud').bottom + 6, bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right + 26, right: tall ? 0 : roomy ? p.right : 120 }); } else if (c === 'camp') stage.frame(w < 900 && h > 520 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
+  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; const roomy = w >= 1200; stage.frame({ head: tall ? ($('.score', app) ? 2.5 : G()?.combat?.posts?.length ? 3.4 : G()?.combat?.sun !== undefined ? 3 : 1.6) : G()?.depth > 1 ? 1.5 : 1, top: tall ? p.bottom + ($('.score', app) ? 92 : 32) : roomy || $('.score', app) ? b('.where').bottom + 18 : b('.hud').bottom + 6, bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right + 26, right: tall ? 0 : roomy ? p.right : 120 }); } else if (c === 'camp') stage.frame(w < 900 && h > 520 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
   else if (c === 'home') stage.frame(w < 900 ? { top: 0, bottom: h * 0.62, left: 0, right: 0 } : { top: 40, bottom: 40, left: w * 0.4, right: 0 });
   else stage.frame({ top: 0, bottom: 0, left: 0, right: 0 });
 }
@@ -703,7 +796,7 @@ const DO = {
   regRead: () => { regDraft = $('#regcode').value.trim(); const r = fromCode(regDraft); if (!r) return toast('Ce code n’est pas lisible. Il doit commencer par VEPRE1 et être complet.', 'bad'); regAsked = { ...r, was: reg.count }; openLedger('runs'); },
   regReplace: () => { const r = fromCode(regDraft); if (r) { keepReg(r); if (M && !M.game) bequeath(); } regDraft = ''; regAsked = null; openLedger('runs'); toast('Registre repris.'); if (!M) home(); else if (!M.game) lobby(); },
   regCancel: () => { regDraft = ''; regAsked = null; openLedger('runs'); },
-  rules: () => openBook(RULES.replace(/« | (?=[»:;!?])/g, (m) => m.replace(' ', '\u00a0'))),
+  rules: () => openBook((RULES + (reg.feats.includes('couchant') || G()?.depth === 4 ? SUN_RULES : '')).replace(/« | (?=[»:;!?])/g, (m) => m.replace(' ', '\u00a0'))),
   sound: () => openBook(`<h2>Le son</h2>${[['fx', 'Bruitages'], ['music', 'Musique']].map(([k, n]) => `<label class="vol">${n}<input type="range" min="0" max="1" step="0.05" value="${levels[k]}" data-vol="${k}"></label>`).join('')}`),
   scheme: () => { const g = G(), s = { ...SCHEMES[g.scheme], cost: schemeCost(g, g.scheme) }; openBook(`${lead(`s-${g.scheme}`, `<h2>${s.name}</h2><p>${s.text}</p>`)}<p>Il se déclenche après la salle en cours, dès que le donjon possède ${s.cost} ombres. Il en a ${g.shadow}. Chaque braise que vous dépensez lui en donne une.</p>${g.next ? `<p>Ensuite : <b>${SCHEMES[g.next].name}</b>. ${SCHEMES[g.next].text}</p>` : ''}${g.curses.length ? `<h3>Déjà à l’œuvre</h3>${g.curses.map((c) => `<p><b>${SCHEMES[c].name}.</b> ${SCHEMES[c].text}</p>`).join('')}` : ''}`); },
   menu: () => openBook(`<h2>Menu</h2>${M?.game ? `<h3>Dire aux autres</h3><div class="emotes">${EMOTES.map((e, i) => `<button data-emote="${i}">${esc(e)}</button>`).join('')}</div>` : ''}<h3>Le reste</h3><div class="row"><button data-do="rules">Les règles</button><button data-do="registry">Le Registre</button>${G()?.gloom ? '<button data-do="gloom">Les Ténèbres</button>' : ''}<button data-do="sound">Le son</button>${net.solitary || !M ? '' : '<button data-do="copy">Copier le lien</button>'}<button data-do="leave">Quitter la table</button></div><p>${M?.me === 0 ? 'Tu es l’hôte : la partie tourne dans cet onglet et s’enregistre à chaque action. Tu peux le fermer, puis choisir « Reprendre l’expédition » à l’accueil.' : 'Si tu perds la connexion, tu retrouveras ta place en revenant.'}</p>`),
@@ -744,6 +837,7 @@ document.addEventListener('click', (ev) => {
   if (d.effects !== undefined) { fxOpen = fxOpen === +d.effects ? null : +d.effects; sound('tap'); return render(); }
   if (d.hero !== undefined) { const i = +d.hero; if (G()?.combat) { if (ours(i) && i !== cur) { cur = i; sel = null; render(); } else inspect(`h${i}`); } else if (G()) showHero(i); return; }
   if (d.lift) return act({ t: 'lift', h: cur, to: d.lift });
+  if (d.call) return act({ t: 'call', h: cur, to: d.call, ember: !!d.ember });
   if (d.relight) return act({ t: 'relight', h: cur, c: Number(d.relight) });
   if (d.pass) return act({ t: 'pass', h: cur, to: d.pass });
   if (d.want) return net.send({ t: 'want', cls: M.seats[M.me].want === d.want ? null : d.want });
@@ -763,7 +857,7 @@ document.addEventListener('click', (ev) => {
   if (d.grave) { sound('tap'); if (d.grave === 'prendre') { gravePick = { i: null }; return render(); } gravePick = null; if (d.grave === 'back') return render(); return act({ t: 'grave', h: G().bearer, v: d.grave }); }
   if (d.room) { roomPick = +d.room; sound('tap'); render(); if (!ours(G().bearer)) act({ t: 'wish', h: own()[0], room: +d.room }); return; } // sans la lanterne, toucher une porte donne son avis
   if (d.bearer) return act({ t: 'bearer', h: +d.bearer });
-  if (d.take) return act({ t: 'take', h: +d.h, i: d.take === 'none' ? null : +d.take });
+  if (d.take) { if (d.take !== 'none') keepCard($(`.cards [data-take="${d.take}"]`), d.h); return act({ t: 'take', h: +d.h, i: d.take === 'none' ? null : +d.take }); }
   if (d.loot) return act({ t: 'loot', h: +d.h, v: d.loot });
   if (d.give) return act({ t: 'give', h: +d.give });
   if (d.undo) { sound('tap'); return act(G().phase === 'camp' ? { t: 'leave', h: +d.undo, v: false } : { t: 'undo', h: +d.undo }); }

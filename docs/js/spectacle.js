@@ -8,7 +8,7 @@ const R = (a, b) => a + Math.random() * (b - a), out = (t) => 1 - (1 - t) ** 3, 
 const many = (n, f) => Array.from({ length: n }, (_, i) => f(i));
 const SKIP = Symbol('passer');
 export const GRAND = new Set(['epique', 'legendaire']);
-const TINT = { serment: BONE, nid: INK, eclipse: INK, tempete: INK, absolution: GOLD, pascal: GOLD, avalanche: BONE, oeuvre: '#8fe3c4', mise: BONE, vepres: BLOOD };
+const TINT = { serment: BONE, nid: INK, eclipse: INK, tempete: INK, absolution: GOLD, pascal: GOLD, avalanche: BONE, oeuvre: '#8fe3c4', mise: BONE, vepres: BLOOD, garde: BONE, chute: FIRE, paie: GOLD, jardin: '#8fe3c4', bete: INK, rupture: BLOOD };
 
 // --- Dessins gravés, centrés sur zéro ------------------------------------------------------------
 const BELL = new Path2D('M-44 58C-30 44-30 18-28-10C-26-42-14-58 0-58C14-58 26-42 28-10C30 18 30 44 44 58C20 66-20 66-44 58Z');
@@ -175,6 +175,86 @@ const SCENES = {
     await o.step(all - 130); o.sound('arrow'); await o.step(130);
     o.sound('quake', 2); o.flash('#ffffff', 0.5); o.shake(1.2); fx.cut(b, '#ffffff', ang); fx.cut(b, BLOOD, ang + 0.02, 60); fx.sparks(b, BLOOD, 40, { s: 2.2, wide: 1.3, from: ang, ms: 700 }); fx.cracks(b.foot, BONE, 130 * U); fx.sigil({ x: b.x, y: b.y - 50 * o.s }, 'skull', BONE, 2.6 * U);
     await o.step(520);
+  },
+  /** Onze boucliers vides se dressent un à un autour d'Aldric. Le sien tombe le dernier, et tous les regards viennent à lui. */
+  async garde(o) {
+    const { fx, U, W } = o, f = o.foot, n = 11, all = 2500, r = 190 * U, seat = many(n, (i) => { const a = Math.PI / 2 + (i + 1) / (n + 1) * TAU; return { x: Math.cos(a) * r, y: Math.sin(a) * r * 0.5, at: 120 + i * 85 }; }).sort((a, b) => a.y - b.y), rr = rays(70);
+    o.night(0.72, 200); o.sound('heave');
+    const post = (g, t, front) => { const ms = t * all, end = 1 - part(ms, 2000, all), pull = part(ms, 1750, 2050) ** 2; for (const p of seat) { if ((p.y > 0) !== front) continue; const q = out(part(ms, p.at, p.at + 170)); if (!q) continue; g.save(); g.globalAlpha = q * end * 0.92; g.translate(f.x + p.x * (1 - pull * 0.8), f.y + p.y * (1 - pull * 0.8) - 46 * U + 70 * U * (1 - q)); g.scale(0.82 * U, 0.82 * U); engrave(g, SHIELD, SHIELD_IN, { fill: '#17151b', line: '#c9bfa8', w: 2.4 }); g.restore(); } };
+    fx.draw(all, (g, t) => post(g, t, false)); fx.draw(all, (g, t) => post(g, t, true));
+    for (let i = 0; i < n; i++) setTimeout(() => i % 2 || o.sound('guard'), (120 + i * 85) * fx.pace);
+    fx.draw(all, (g, t) => { const ms = t * all, q = part(ms, 1120, 1300) ** 2, end = 1 - part(ms, 2050, all); if (!q) return; g.translate(f.x, f.y - 70 * U - 520 * U * (1 - q)); if (q === 1) { g.globalAlpha = 0.75 * end; g.fillStyle = BONE; burst(g, rr, 100 * U, (130 + 330 * out(part(ms, 1300, 1700))) * U, ms / 6000); } g.globalAlpha = end; g.scale(1.9 * U, 1.9 * U); engrave(g, SHIELD, SHIELD_IN, { w: 2 }); });
+    await o.step(1300); o.sound('slam'); o.flash(BONE, 0.45); o.shake(1.2); fx.cracks(f, BONE, 210 * U); fx.wave(f, BONE, W * 0.55, 800); fx.sparks(f, '#a99c80', 40, { s: 1.9, up: 190, wide: Math.PI, from: -Math.PI / 2 });
+    await o.step(260); o.sound('hush'); o.foes.forEach((e, i) => { fx.eyes(e, 1.5 * o.s); fx.draw(760, (g, t) => { const q = out(Math.min(1, t * 2)); g.globalAlpha = (1 - t) * 0.9; g.strokeStyle = BLOOD; g.lineWidth = 2.2; g.setLineDash([12, 9]); g.lineDashOffset = -t * 90; g.beginPath(); g.moveTo(e.x, e.y); g.lineTo(e.x + (o.me.x - e.x) * q, e.y + (o.me.y - e.y) * q); g.stroke(); }, 60 + i * 50); });
+    await o.step(620); o.sound('block'); o.shake(0.5); fx.wave(f, BONE, 130 * o.s, 420); await o.step(260);
+  },
+  /** La voûte se fend, et le soleil passe au travers. */
+  async chute(o) {
+    const { fx, U, W, H } = o, p = (o.target ?? o.me).foot, a = rays(80, 0.35, 1), b = rays(40, 0.4, 1), all = 1750, sx = W * (p.x < W / 2 ? 0.72 : 0.28), spots = many(13, () => ({ a: R(0, TAU), d: R(0.1, 0.82), r: R(0.03, 0.09) })), debris = many(46, () => ({ a: R(0, TAU), d: R(0.5, 1.5), v: R(0.5, 1.2), r: R(3, 11) }));
+    o.night(0.9, 250); o.sound('charge');
+    fx.draw(620, (g, t) => { g.translate(sx, 0); g.strokeStyle = FIRE; g.globalAlpha = 1 - part(t, 0.8, 1); for (let i = 0; i < 9; i++) { let x = 0, y = 0; const ang = (i + 0.5) / 9 * Math.PI; g.lineWidth = 4 * U; g.beginPath(); g.moveTo(0, 0); for (let k = 1; k <= 6 * out(t); k++) { x += Math.cos(ang + Math.sin(i * 7 + k * 3) * 0.5) * 42 * U; y += Math.sin(ang + Math.sin(i * 7 + k * 3) * 0.5) * 26 * U; g.lineTo(x, y); } g.stroke(); } });
+    await o.step(430); o.sound('eclipse'); o.shake(0.7); fx.sparks({ x: sx, y: 0 }, '#a99c80', 36, { s: 1.8, ms: 900, wide: Math.PI, from: Math.PI / 2 });
+    fx.draw(all, (g, t) => { const q = t ** 2.3, x = sx + (p.x - sx) * q, y = -90 * U + (p.y - 30 * U + 90 * U) * q, r = (62 + 62 * q) * U; glow(g, x, y, r * (4 + 3 * q), FIRE, 0.75); g.globalAlpha = 1;
+      const ang = Math.atan2(p.y + 90 * U, p.x - sx); for (let i = 0; i < 26; i++) { const k = (i * 0.618) % 1 - 0.5, L = r * (2.2 + 4 * ((i * 0.37 + t * 5) % 1)) * (0.4 + q); g.globalAlpha = 0.5; g.strokeStyle = i % 3 ? FIRE : '#ffe2b0'; g.lineWidth = (1.5 + 3 * (1 - Math.abs(k) * 2)) * U; const ox = -Math.sin(ang) * k * r * 1.9, oy = Math.cos(ang) * k * r * 1.9; g.beginPath(); g.moveTo(x + ox, y + oy); g.lineTo(x + ox - Math.cos(ang) * L, y + oy - Math.sin(ang) * L); g.stroke(); }
+      g.globalAlpha = 1; g.translate(x, y); g.rotate(t * 3); g.fillStyle = FIRE; burst(g, a, r * 0.95, r * 1.7); g.fillStyle = '#ffe2b0'; burst(g, b, r * 0.95, r * 1.35, 0.2); g.fillStyle = FIRE; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.fill(); g.fillStyle = '#ffcf8f'; g.beginPath(); g.arc(-r * 0.15, -r * 0.15, r * 0.7, 0, TAU); g.fill(); g.fillStyle = BLACK; for (const s of spots) { g.beginPath(); g.arc(Math.cos(s.a) * s.d * r, Math.sin(s.a) * s.d * r, s.r * r, 0, TAU); g.fill(); } g.strokeStyle = BLACK; g.lineWidth = 3 * U; g.beginPath(); g.arc(0, 0, r, 0, TAU); g.stroke(); });
+    await o.step(all - 20); o.sound('boom'); o.sound('quake', 2); o.flash('#fff3dc', 0.85); o.shake(1.7); o.glare(4); o.night(0.15, 500);
+    fx.draw(1300, (g, t) => { const q = out(t); g.translate(p.x, p.y - 24 * U); glow(g, 0, 0, (160 + 560 * q) * U, FIRE, 0.95 * (1 - t)); g.globalAlpha = 1 - t; g.fillStyle = '#ffe2b0'; burst(g, a, 60 * U * q, 620 * U * q, t * 0.3); g.fillStyle = BLACK; for (const d of debris) { g.save(); g.translate(Math.cos(d.a) * d.d * 300 * U * q, Math.sin(d.a) * d.d * 170 * U * q - 260 * U * d.v * (q - q * q * 1.3)); g.rotate(d.a * 9 * t); g.fillRect(-d.r, -d.r * 0.6, d.r * 2, d.r * 1.3); g.strokeStyle = FIRE; g.lineWidth = 1.5; g.strokeRect(-d.r, -d.r * 0.6, d.r * 2, d.r * 1.3); g.restore(); } });
+    for (const d of [0, 1, 2]) fx.wave(p, d ? FIRE : '#fff3dc', (220 + d * 170) * U, 620 + d * 190); fx.cracks(p, FIRE, 260 * U); fx.smoke(p, '#8d8470', 2.4 * o.s);
+    o.foes.forEach((f) => { fx.flames(f.foot, 26, 1.9 * o.s); fx.sparks(f, FIRE, 18, { s: 1.5, up: 150 }); }); await o.step(760);
+  },
+  /** Dix ans de gages, versés d'un coup de marteau. */
+  async paie(o) {
+    const { fx, U, W, H } = o, p = o.target ?? o.me, k = 2.5 * U, rain = many(54, () => ({ x: p.x + R(-240, 240) * U, d: R(0, 0.55), v: R(0.28, 0.42), s: R(7, 13) * U, w: R(9, 18), y: p.foot.y + R(-26, 60) * U })), blast = many(70, () => ({ a: R(-Math.PI, 0), v: R(260, 820) * U, s: R(6, 13) * U, w: R(8, 22) })), all = 1500, rr = rays(64);
+    const coin = (g, s, turn) => { g.scale(Math.max(0.12, Math.abs(Math.cos(turn))), 1); g.fillStyle = Math.cos(turn) > 0 ? GOLD : '#8a7a4c'; g.strokeStyle = BLACK; g.lineWidth = 2; g.beginPath(); g.arc(0, 0, s, 0, TAU); g.fill(); g.stroke(); g.lineWidth = 1.2; g.beginPath(); g.arc(0, 0, s * 0.62, 0, TAU); g.stroke(); };
+    o.night(0.6, 200); o.sound('heave');
+    fx.draw(all, (g, t) => { for (const c of rain) { const q = part(t, c.d, c.d + c.v); if (!q) continue; g.save(); g.globalAlpha = 1 - part(t, 0.94, 1); g.translate(c.x, q < 1 ? -30 + (c.y + 30) * q * q : c.y - Math.abs(Math.sin(part(t, c.d + c.v, c.d + c.v + 0.16) * Math.PI)) * 18 * U); if (q === 1) g.scale(1, 0.45); coin(g, c.s, q < 1 ? t * c.w : 0); g.restore(); } });
+    for (const i of [0, 1, 2, 3]) setTimeout(() => o.sound('dice'), (380 + i * 190) * fx.pace);
+    fx.draw(all + 330, (g, t) => { const ms = t * (all + 330), up = out(part(ms, 200, 900)), q = part(ms, all - 170, all) ** 2, end = 1 - part(ms, all + 60, all + 330); g.globalAlpha = up * end; g.translate(p.x + (150 * (1 - q)) * U, p.foot.y - (70 + Math.max(60, Math.min(330, p.foot.y / U - 215)) * up * (1 - q)) * U); g.rotate((0.9 + 0.35 * part(ms, 900, all - 170)) * (1 - q) - 0.12 * q); g.translate(0, 30 * k); g.scale(k, k); g.translate(0, -8); engrave(g, HAMMER, HAMMER_IN, { fill: '#1b181d', w: 1.8 }); });
+    await o.step(all - 170); o.sound('sweep'); await o.step(170);
+    o.sound('quake', 2); o.sound('anvil'); o.sound('loot'); o.flash(GOLD, 0.6); o.shake(1.6);
+    fx.draw(1250, (g, t) => { const s = t * 1.25; g.save(); g.translate(p.x, p.foot.y - 20 * U); g.globalAlpha = (1 - t) * 0.9; g.fillStyle = GOLD; burst(g, rr, 50 * U * out(t), 420 * U * out(t)); g.restore(); for (const c of blast) { g.save(); g.globalAlpha = 1 - part(t, 0.7, 1); g.translate(p.x + Math.cos(c.a) * c.v * s, p.foot.y - 20 * U + Math.sin(c.a) * c.v * s + 720 * U * s * s); coin(g, c.s, t * c.w); g.restore(); } });
+    fx.cracks(p.foot, GOLD, 220 * U); for (const d of [0, 1]) fx.wave(p.foot, d ? GOLD : BONE, (210 + d * 170) * U, 600 + d * 160); fx.slash(p, '#ffffff', 2 * o.s, 1.5); await o.step(640);
+  },
+  /** Entre les dalles, tout repousse en même temps. */
+  async jardin(o) {
+    const { fx, U, W, H } = o, c = o.hot ? GOLD : '#8fe3c4', all = 3000;
+    const stem = (x, y, h, d) => { const bend = R(-0.5, 0.5), q = [[x, y]]; let a = -Math.PI / 2 + bend * 0.4, px = x, py = y; const k = 9; for (let i = 0; i < k; i++) { a += bend * 0.13 + R(-0.1, 0.1); px += Math.cos(a) * h / k; py += Math.sin(a) * h / k; q.push([px, py]); } return { q, d, k, petals: Math.floor(R(5, 9)), r: R(13, 25) * U, turn: R(0, 1), pale: Math.random() < 0.35 }; };
+    const back = many(30, (i) => stem((i + R(0, 1)) / 30 * W, H * R(0.9, 1.02), H * R(0.28, 0.62), R(0, 0.22))), near = o.allies.flatMap((h) => many(4, () => stem(h.foot.x + R(-60, 60) * o.s, h.foot.y + R(-6, 16) * o.s, R(50, 120) * o.s, R(0.2, 0.36)))), seeds = many(70, () => ({ x: R(0, W), y: R(0.3, 1.1) * H, v: R(0.2, 0.6) * H, p: R(0, 6), r: R(1.5, 3.8) }));
+    const plant = (g, t, s, z) => { const q = out(part(t, s.d, s.d + 0.3)) * s.k, open = out(part(t, s.d + 0.24, s.d + 0.42)); if (!q) return; for (const [w, col] of [[7 * z, BLACK], [2.6 * z, BONE]]) { g.strokeStyle = col; g.lineWidth = w * U; g.beginPath(); s.q.forEach(([x, y], i) => { if (i <= q) g.lineTo(x, y); }); g.stroke(); }
+      for (let i = 2; i < q - 1; i += 2) { const [x, y] = s.q[i], d = i % 4 ? 1 : -1; g.save(); g.translate(x, y); g.rotate(d * 0.9); g.fillStyle = BLACK; g.strokeStyle = c; g.lineWidth = 1.6; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(d * 11 * z * U, -12 * z * U, d * 26 * z * U, -5 * z * U); g.quadraticCurveTo(d * 12 * z * U, 5 * z * U, 0, 0); g.fill(); g.stroke(); g.restore(); }
+      if (open) { const [x, y] = s.q[s.k], r = s.r * z * open; g.save(); g.translate(x, y); g.rotate(s.turn + t * 0.3); g.strokeStyle = BLACK; g.lineWidth = 2; g.fillStyle = s.pale ? BONE : c; for (let i = 0; i < s.petals; i++) { g.rotate(TAU / s.petals); g.beginPath(); g.ellipse(0, -r * 0.75, r * 0.36, r * 0.72, 0, 0, TAU); g.fill(); g.stroke(); } g.fillStyle = FIRE; g.beginPath(); g.arc(0, 0, r * 0.3, 0, TAU); g.fill(); g.stroke(); g.restore(); } };
+    o.night(0.62, 300); o.sound('dawn');
+    fx.draw(all, (g, t) => { g.globalAlpha = 1 - part(t, 0.84, 1); for (const s of back) plant(g, t, s, 1); });
+    fx.draw(all, (g, t) => { const on = part(t, 0.3, 0.5), end = 1 - part(t, 0.84, 1); g.fillStyle = GOLD; for (const s of seeds) { g.globalAlpha = on * end * (0.4 + 0.6 * Math.abs(Math.sin(t * 9 + s.p))); g.beginPath(); g.arc(s.x + Math.sin(t * 4 + s.p) * 34 * U, s.y - s.v * t, s.r, 0, TAU); g.fill(); } g.globalAlpha = end; for (const s of near) plant(g, t, s, 0.62); });
+    await o.step(820); o.sound('beam'); o.glare(1.6); for (const h of o.allies) { fx.pillar(h.foot, c, 260 * o.s, 1000); fx.motes(h, GOLD, 26, 1.4 * o.s); fx.wave(h.foot, c, 110 * o.s, 700); }
+    await o.step(420); o.sound('chain'); o.shake(0.5);
+    o.foes.forEach((f, n) => fx.draw(1150, (g, t) => { const q = out(part(t, 0, 0.45)), end = 1 - part(t, 0.8, 1); g.globalAlpha = end; for (const d of [-1, 1]) for (const [w, col] of [[9, BLACK], [3.4, c]]) { g.strokeStyle = col; g.lineWidth = w * o.s; g.beginPath(); for (let i = 0; i <= 26 * q; i++) { const a = i * 0.48 * d + n, y = f.foot.y - i * 4.1 * o.s, r = (34 - i * 0.75) * o.s; g.lineTo(f.foot.x + Math.cos(a) * r, y + Math.sin(a) * r * 0.35); } g.stroke(); } }, n * 50));
+    await o.step(900);
+  },
+  /** Deux yeux s'ouvrent, grands comme des portes. Elle ne saute qu'une fois sur chacun. */
+  async bete(o) {
+    const { fx, U, W, H } = o, x = W / 2, y = H * 0.32, all = 1700, hair = many(90, (i) => ({ x: (i / 89 - 0.5) * 2, h: R(0.5, 1), l: R(-0.25, 0.25) })), prey = o.foes.slice(0, 3);
+    o.night(0.95, 260); o.sound('hush');
+    fx.draw(all, (g, t) => { const ms = t * all, open = out(part(ms, 260, 480)) * (1 - 0.95 * part(ms, 760, 800) * (1 - part(ms, 830, 900))), end = 1 - part(ms, 1520, all), lunge = part(ms, 1380, all) ** 2; g.translate(x, y); g.scale(1 + lunge * 1.5, 1 + lunge * 1.5); g.globalAlpha = end * part(ms, 200, 700) * 0.55; g.strokeStyle = BONE; g.lineWidth = 1.6; g.beginPath(); for (const h of hair) { const hx = h.x * 250 * U, hy = -120 * U * Math.cos(h.x * 1.4) + 40 * U; g.moveTo(hx, hy); g.lineTo(hx + (h.l + h.x * 0.5) * 70 * U, hy - 74 * h.h * U); } g.stroke();
+      g.globalAlpha = end; for (const d of [-1, 1]) { g.save(); g.translate(d * 104 * U, 0); g.rotate(d * 0.22); glow(g, 0, 0, 130 * U, INK, 0.5 * open); g.globalAlpha = end; g.fillStyle = INK; g.beginPath(); g.ellipse(0, 0, 58 * U, 32 * U * open + 0.5, 0, 0, TAU); g.fill(); g.fillStyle = BLACK; g.beginPath(); g.ellipse(0, 0, (11 - 6 * part(ms, 900, 1100)) * U, 30 * U * open + 0.3, 0, 0, TAU); g.fill(); g.restore(); }
+      const j = out(part(ms, 950, 1300)); if (j) { g.fillStyle = BONE; g.strokeStyle = BLACK; g.lineWidth = 2; for (const d of [-1, 1]) for (let i = -5; i <= 5; i++) { const tx = i * 30 * U, ty = (150 + d * -46 * j + Math.abs(i) * -6 * d) * U, L = (Math.abs(i) === 3 ? 52 : 28) * U * j; g.beginPath(); g.moveTo(tx - 13 * U, ty); g.lineTo(tx, ty + d * L); g.lineTo(tx + 13 * U, ty); g.fill(); g.stroke(); } } });
+    await o.step(960); o.sound('grondement'); o.shake(0.8); await o.step(700); o.night(0.5, 200);
+    let from = { x, y }; for (const [i, f] of prey.entries()) {
+      const a = from, b = f; fx.draw(260, (g, t) => { g.fillStyle = BLACK; g.strokeStyle = INK; const at = (q) => [a.x + (b.x - a.x) * q, a.y + (b.y - a.y) * q - Math.sin(q * Math.PI) * 130 * U]; for (let k = 11; k >= 0; k--) { const [px, py] = at(Math.max(0, out(t) - k * 0.045)), z = (74 - k * 4.5) * U; g.save(); g.globalAlpha = 1 - k * 0.07; g.translate(px, py); g.rotate(k * 0.7); g.drawImage(puff('#1c2b2b', k), -z, -z, z * 2, z * 2); g.restore(); } const [hx, hy] = at(out(t)), dir = Math.sign(b.x - a.x) || 1; g.shadowColor = INK; g.shadowBlur = 18; for (const d of [-1, 1]) { g.fillStyle = INK; g.beginPath(); g.ellipse(hx + d * 17 * U + dir * 10 * U, hy - 8 * U, 12 * U, 6 * U, d * 0.3, 0, TAU); g.fill(); } g.shadowBlur = 0; g.fillStyle = BONE; for (let n = -3; n <= 3; n++) { g.beginPath(); g.moveTo(hx + dir * 10 * U + n * 10 * U - 5 * U, hy + 16 * U); g.lineTo(hx + dir * 10 * U + n * 10 * U, hy + 34 * U); g.lineTo(hx + dir * 10 * U + n * 10 * U + 5 * U, hy + 16 * U); g.fill(); } });
+      o.sound('leap'); await o.step(210); o.sound('trap'); o.sound('blades'); o.flash(INK, 0.2); o.shake(0.7 + i * 0.3); fx.jaws({ x: b.x, y: b.y + 22 * U }, 2.3 * o.s); for (let k = 0; k < 4; k++) fx.slash({ x: b.x + (k - 1.5) * 20 * o.s, y: b.y }, k % 2 ? BONE : INK, 1.5 * o.s, 1.1, k * 28); fx.sparks(b, BLOOD, 24, { s: 1.7, up: 80 }); fx.smoke(b, INK, 1.1 * o.s); from = b; await o.step(250);
+    }
+    await o.step(280);
+  },
+  /** Le contrat se déplie, se déchire, et ce qu'il retenait s'échappe. */
+  async rupture(o) {
+    const { fx, U, W, H } = o, p = o.target ?? o.me, x = W / 2, y = H * 0.36, w = 104 * U, h = 138 * U, tear = many(13, (i) => [(i % 2 ? 9 : -9) * U * R(0.5, 1.3), (i / 12 * 2 - 1) * h]), lines = many(11, () => R(0.45, 0.95)), all = 1450, skull = new Path2D(shape('skull'));
+    o.night(0.62, 200); o.sound('card');
+    fx.draw(all, (g, t) => { const ms = t * all, q = out(part(ms, 0, 260)), rip = part(ms, 620, 820), off = part(ms, 820, all), end = 1 - part(ms, 1150, all); g.translate(x, y); g.globalAlpha = end;
+      for (const d of [-1, 1]) { g.save(); g.translate(d * (16 * rip + 210 * off) * U, 260 * off * off * U); g.rotate(d * (0.07 * rip + 0.9 * off)); g.scale(1, q); g.beginPath(); tear.forEach(([a, b]) => g.lineTo(a, b)); g.lineTo(d * w, h); g.lineTo(d * w, -h); g.closePath(); g.fillStyle = '#e4d6b6'; g.fill(); g.strokeStyle = rip ? BLACK : '#e4d6b6'; g.lineWidth = 2.5; g.stroke(); g.strokeStyle = BLACK; g.clip(); g.lineWidth = 2; g.beginPath(); lines.forEach((l, i) => { const ly = (-0.8 + i * 0.125) * h; g.moveTo(-w * 0.8, ly); for (let k = 0; k < 18; k++) { const lx = (-0.8 + k / 17 * 1.6 * l) * w; g.lineTo(lx, ly + (k % 2 ? 3 : -3) * U); } }); g.stroke(); g.fillStyle = BLOOD; g.beginPath(); g.arc(0, h * 0.72, 25 * U, 0, TAU); g.fill(); g.stroke(); g.translate(-15 * U, h * 0.72 - 15 * U); g.scale(1.25 * U, 1.25 * U); g.lineWidth = 2; g.stroke(skull); g.restore(); } });
+    await o.step(620); o.sound('blades'); o.shake(0.5); await o.step(190); o.sound('shatter'); o.flash(BLOOD, 0.35); fx.cut({ x, y }, BLOOD, Math.PI / 2); fx.sparks({ x, y }, '#e4d6b6', 34, { s: 1.9, ms: 800 });
+    for (let i = 0; i < 7; i++) setTimeout(() => fx.orb({ x: x + R(-60, 60) * U, y: y + R(-60, 90) * U }, p, i % 2 ? '#ffa3b1' : BLOOD, { arc: R(-120, 170) * U, r: R(8, 13), ms: 520 }), i * 65 * fx.pace);
+    await o.step(620); o.sound('cri'); o.sound('boom'); o.flash(BLOOD, 0.3); o.shake(1); fx.sigil({ x: p.x, y: p.y - 26 * o.s }, 'skull', BLOOD, 2.1 * o.s); fx.smoke(p, BLOOD, 1.6 * o.s); fx.wave(p.foot, BLOOD, 190 * o.s, 620); fx.sparks(p, '#ffa3b1', 26, { s: 1.7 }); fx.motes(o.me, '#c9f5e9', 20, 1.2 * o.s);
+    await o.step(460);
   },
 };
 

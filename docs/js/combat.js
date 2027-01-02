@@ -1,7 +1,7 @@
 // Moteur de combat. Aucune dépendance à l'affichage ni au réseau ; tout le hasard passe par S.rng.
 // S : l'expédition entière. S.combat (C) : le combat en cours, en données simples et sérialisables.
 import { card, values } from './cards.js';
-import { FLOORS, FOES, HEROES, TRAITS, RELICS, SCHEMES } from './content.js';
+import { ELDERS, FLOORS, FOES, HEROES, TRAITS, RELICS, SCHEMES } from './content.js';
 
 export const fail = (msg) => { throw Object.assign(new Error(msg), { userFacing: true }); };
 export const HAND = 5, PA = 3, MAX_FOES = 7, NOISE = 7, BURN = 3; // BURN : dégâts d'une case brûlante, en fin de manche
@@ -9,7 +9,7 @@ export const HAND = 5, PA = 3, MAX_FOES = 7, NOISE = 7, BURN = 3; // BURN : dég
 /** La règle du palier `n` des Ténèbres s'applique-t-elle ? Lit l'état du moteur comme la vue d'un joueur. */
 export const grim = (S, n) => (S.gloom ?? 0) >= n;
 export const schemeCost = (S, id) => SCHEMES[id].cost - (grim(S, 3) ? 1 : 0);
-export const darkBlow = (S) => (grim(S, 10) ? 3 : 1); // dégâts en plus par coup reçu dans le noir
+export const darkBlow = (S) => (grim(S, 10) ? 2 : 1); // dégâts en plus par coup reçu dans le noir
 export const campHeal = (S) => (grim(S, 5) ? 6 : 10);
 
 // --- Hasard à graine (mulberry32) ---------------------------------------------
@@ -71,14 +71,95 @@ export const sees = (C, a, b) => [...ray(C, a, b)].every((c) => c === b || !C.wa
 // --- Lumière ----------------------------------------------------------------------
 export const lanternAt = (C) => (C.lantern.on ? unit(C, C.lantern.on).c : C.lantern.at);
 export function radius(S) {
-  const C = S.combat, full = S.light >= 7 ? 3 : S.light >= 3 ? 2 : S.light >= 1 ? 1 : -1, r = grim(S, 10) && full > 1 ? full - 1 : full;
+  const C = S.combat; if (C.veiled) return -1;
+  const full = S.light >= 7 ? 3 : S.light >= 3 ? 2 : S.light >= 1 ? 1 : -1, r = grim(S, 10) && full > 1 ? full - 1 : full;
   return r < 0 ? -1 : Math.max(0, r - C.dim + C.glow);
 }
 export function lit(S, c) {
   const C = S.combat;
   if (C.black) return false;
+  if (C.sun !== undefined) { const d = day(C); if (d && (d >= SOULS || dist(C, c, C.sun) <= d)) return true; }
   return C.bright || ((C.stage ?? 1) < 3 && C.units.some((u) => u.type === 'allumeur' && u.c === c)) || C.burn?.some((k) => k.c === c) || C.posts?.some((k) => k.on && dist(C, c, k.c) <= 2) || C.units.some((u) => u.side === 'hero' && !u.out && dist(C, u.c, c) <= 1 && S.heroes[u.h].relics.includes('soleil')) || C.lamps?.some((k) => dist(C, c, k) <= 1) || dist(C, c, lanternAt(C)) <= radius(S) || C.candles.some((k) => dist(C, c, k.c) <= k.r);
 }
+// --- Le lit du soleil -------------------------------------------------------------------
+// Quatre morts autour du soleil. Une unité « soul » est silencieuse ou alliée ; hostile, c'est un Revenant ordinaire, sous le même id.
+export const SOULS = 4;
+/** Le jour : autant de degrés que de morts ralliés. */
+export const day = (C) => C.units.filter((u) => u.side === 'soul' && u.ally).length;
+/** Un mort que vous avez veillé vous suit au premier mot. Aux autres, il faut parler deux fois, ou trois quand le groupe est nombreux. */
+export const needOf = (S, u) => (u.soul.rested ? 1 : S.heroes.length > 2 ? 3 : 2);
+/** Braises à donner pour rallier d'un coup. */
+export const emberOf = (u) => (u.side === 'foe' ? 2 : 1);
+export const ironOf = (S) => (SOULS - day(S.combat)) * (S.heroes.length + 1);
+/** Qui attend en bas : vos morts d'abord, deux veillés et deux abandonnés au plus, puis la première expédition. */
+export function mourners(S) {
+  const met = new Set((S.tombs ?? []).map((t) => t.id)), kin = (S.kin ?? []).filter((g) => !met.has(g.id)), strip = ({ id, cls, name, player, deck }, ally) => ({ id, cls, name, player: player ?? '', deck: deck.length ? deck : ['frapper'], rested: ally, ally });
+  const rested = [...(S.tombs ?? []).filter((t) => t.rested), ...kin.filter((g) => g.rested)], left = [...(S.graves ?? []), ...(S.tombs ?? []).filter((t) => !t.rested), ...kin.filter((g) => !g.rested)];
+  const hostile = left.slice(0, 2).map((g) => strip(g, false)), friends = rested.slice(0, 2).map((g, i) => ({ ...strip(g, true), ally: i === 0 })); // un seul s'avance de lui-même
+  const old = shuffle(S, [...ELDERS]).slice(0, SOULS - hostile.length - friends.length).map((e) => ({ ...strip(e, false), elder: e.id, line: e.line }));
+  return [...hostile, ...old, ...friends];
+}
+const KNELL = 8;
+const asSoul = (id, c, soul, ally) => ({ id, side: 'soul', type: 'soul', soul, c, ally, talk: 0, draw: [], intent: null, guard: 0, fire: 0 });
+function turn(S, u, side) { // remplace l'unité : un coup en cours ne doit plus la toucher
+  const C = S.combat, i = C.units.indexOf(u), id = u.id;
+  if (side !== 'foe') { const s = asSoul(id, u.c, u.soul, side === 'ally'); C.units[i] = s; if (s.ally) hearten(S, s); return s; }
+  const f = addFoe(S, { type: 'revenant', soul: u.soul }, u.c); C.units.pop(); Object.assign(f, { id, seen: true }); C.units[i] = f; return f;
+}
+/** L'allié annonce la carte de son ancien deck qu'il jouera à la fin de la manche. */
+function hearten(S, u) { if (!u.draw.length) u.draw = shuffle(S, u.soul.deck.filter((r) => !card(r).dead)); u.intent = { act: 'card', ...haunting(u.draw.pop() ?? 'frapper', S) }; }
+/** Ce que l'allié fera : il va vers l'ennemi le plus proche qu'il peut toucher. Sans hasard. */
+export function soulPlan(S, u) {
+  const C = S.combat, I = u.intent, foes = foesOf(C);
+  if (!u.ally || !I || !foes.length) return { path: [], hit: null, dmg: 0 };
+  const reach = paths(C, u.c, I.mv, { through: (o) => o.side !== 'foe' }); let best = null;
+  for (const [c, p] of reach) for (const f of foes) if (dist(C, c, f.c) <= I.range && (I.range === 1 || sees(C, c, f.c))) { const k = p.length + (FOES[f.type].boss ? 0 : 0.5); if (!best || k < best.k) best = { k, path: p, hit: f.id }; }
+  if (best) return { path: best.path, hit: best.hit, dmg: I.dmg };
+  const t = foes.slice().sort((a, b) => dist(C, a.c, u.c) - dist(C, b.c, u.c))[0], far = walkMap(C, t.c); let path = [];
+  for (const [c, p] of reach) if (far[c] < far[path.at(-1) ?? u.c]) path = p;
+  return { path, hit: null, dmg: I.dmg, aim: t.id };
+}
+function soulsTurn(S, ev) {
+  const C = S.combat;
+  for (const u of C.units.filter((x) => x.side === 'soul' && x.ally)) {
+    if (C.over || !C.units.includes(u)) continue;
+    const p = soulPlan(S, u), I = u.intent; if (!I) continue;
+    ev.push({ t: 'haunt', id: u.id, card: I.ref, ally: true });
+    if (p.path.length) { u.c = p.path.at(-1); ev.push({ t: 'move', id: u.id, path: p.path, forced: false }); }
+    const up = standing(C), near = (l) => l.slice().sort((a, b) => dist(C, a.c, u.c) - dist(C, b.c, u.c))[0];
+    if (I.guard && up.length) { const h = near(up); h.guard += I.guard; ev.push({ t: 'guard', id: h.id, n: I.guard }); }
+    if (I.heal && up.length) { const h = up.slice().sort((a, b) => a.hp / a.max - b.hp / b.max)[0], n = Math.min(I.heal, h.max - h.hp); if (n > 0) { h.hp += n; ev.push({ t: 'heal', id: h.id, n, hp: h.hp }); } }
+    const f = p.hit && unit(C, p.hit);
+    if (f) { ev.push({ t: 'strike', id: u.id, to: f.id, act: 'card', ally: true }); hurt(S, ev, f, p.dmg, u); if (I.fire && C.units.includes(f)) { f.fire += I.fire; ev.push({ t: 'burn', id: f.id }); } if (I.root && C.units.includes(f)) { f.root = true; ev.push({ t: 'note', id: f.id, text: 'Entravé' }); } }
+    settle(S, ev);
+  }
+}
+/** Début de manche au lit du soleil : le fer, la cloche, et le prochain mort que le donjon reprend. */
+function curfew(S, ev) {
+  const C = S.combat, b = C.units.find((u) => u.type === 'couvrefeu');
+  if (!b) return;
+  for (const u of C.units) if (u.side === 'soul' && u.ally) hearten(S, u);
+  if (!C.veiled && b.hp <= b.max / 2) { C.veiled = true; ev.push({ t: 'veil' }, { t: 'phase', text: 'Une main de fer se referme sur la lanterne. Il ne reste que la lumière du soleil : ralliez les morts pour l’agrandir.' }); }
+  if (C.round > 1) darken(S, ev, S.heroes.length > 2 ? 2 : 1);
+  C.recall = null;
+  const cost = schemeCost(S, 'rappel'), souls = C.units.filter((u) => u.side === 'soul'), quiet = souls.filter((u) => !u.ally), prey = quiet.length ? quiet : souls;
+  if (S.shadow >= cost && prey.length) { S.shadow -= cost; S.stats.schemes++; C.recall = pick(S, prey).id; ev.push({ t: 'recall', id: C.recall, cost }); }
+  b.guard = ironOf(S); if (b.guard) ev.push({ t: 'guard', id: b.id, n: b.guard });
+  C.knell = null;
+  if (C.veiled || C.round % 2 === 0) { // il sonne en plus de frapper ; la lanterne couverte, à chaque manche
+    const near = C.near = !C.near; C.slam = Array.from({ length: C.w * C.h }, (_, c) => c).filter((c) => !C.walls.includes(c) && (near ? dist(C, c, b.c) <= 2 : dist(C, c, b.c) > 2));
+    C.knell = { ring: near ? 'near' : 'far', dmg: KNELL + S.heroes.length + (grim(S, 6) ? 1 : 0) };
+  }
+}
+/** Fin de manche : le rappel tombe, puis le plein jour brûle le fer. */
+function nightfall(S, ev) {
+  const C = S.combat, u = C.recall && unit(C, C.recall); C.recall = null;
+  if (u?.side === 'soul') { if (u.ally) { turn(S, u, 'calm'); ev.push({ t: 'lose', id: u.id, to: 'calm' }); } else { const f = turn(S, u, 'foe'); f.intent = { act: 'rise', dmg: 0 }; ev.push({ t: 'lose', id: u.id, to: 'foe' }); } }
+  const b = C.units.find((x) => x.type === 'couvrefeu');
+  if (b && C.knell) { ev.push({ t: 'slam', id: b.id, cells: C.slam, ring: C.knell.ring }); for (const h of standing(C)) if (C.slam.includes(h.c)) hurt(S, ev, h, C.knell.dmg, b); settle(S, ev); if (C.over) return; }
+  if (b && day(C) >= SOULS) { ev.push({ t: 'shine', id: b.id }); b.guard = 0; hurt(S, ev, b, 3 * S.heroes.length); settle(S, ev); }
+}
+
 export const nightly = (S, u) => !lit(S, u.c);
 /** Position avantageuse de Nyra : elle est dans le noir, ou un allié touche déjà la cible. */
 export const sly = (S, me, f) => nightly(S, me) || standing(S.combat).some((u) => u !== me && dist(S.combat, u.c, f.c) <= 1);
@@ -89,7 +170,9 @@ function charge(S, ev, u, n) { const r = HEROES[u.cls].res, was = u.res; if (!r)
 const relic = (S, u, id) => S.heroes[u.h].relics.includes(id);
 const fullOf = (S, u, id) => relic(S, u, id) && RELICS[id].aff.includes(u.cls); // effet complet
 
-export const heroBudget = (n, kind, depth = 1) => Math.round(({ fight: 4 * n - 1.8, elite: 4 * n - 1.8, ascent: (depth > 1 ? 2.4 : 2) * n }[kind] ?? 0) * (depth > 1 && n > 2 ? 1.15 : 1) * (depth > 2 ? 1.4 : 1));
+/** Un groupe nombreux se couvre bien mieux qu'un duo : ennemis et gardiens montent plus vite que le nombre de héros. Réglé en simulation, voir l'architecture. */
+const CROWD = [1, 1, 1.12, 1.5, 1.66], BULK = [1, 1, 1.06, 1.28, 1.44];
+export const heroBudget = (n, kind, depth = 1) => Math.round(({ fight: 4 * n - 1.8, elite: 4 * n - 1.8, ascent: (depth > 1 ? 2.4 : 2) * n }[kind] ?? 0) * CROWD[n] * (depth > 2 ? 1.4 : 1));
 
 /** Compose un groupe d'ennemis pour un budget. */
 export function recruit(S, budget, { elite = false } = {}) {
@@ -107,8 +190,8 @@ export function recruit(S, budget, { elite = false } = {}) {
   return out;
 }
 
-export const foeMax = (S, f) => Math.round(baseMax(S, f) * (FOES[f.type].boss && grim(S, 8) ? 1.4 : 1));
-const baseMax = (S, f) => (f.type === 'revenant' ? (16 + 2 * (S.depth ?? 1)) * S.heroes.length + 4 : f.type === 'concierge' ? 41 * S.heroes.length - 21 : f.type === 'allumeur' ? 53 * S.heroes.length - 10 : FOES[f.type].voice ? 17 * S.heroes.length - 4 : Math.round(FOES[f.type].hp * (f.trait ? 1.5 : 1)));
+export const foeMax = (S, f) => Math.round(baseMax(S, f) * (FOES[f.type].boss && f.type !== 'couvrefeu' ? BULK[S.heroes.length] : 1) * (FOES[f.type].boss && grim(S, 8) ? 1.2 : 1));
+const baseMax = (S, f) => (f.type === 'couvrefeu' ? Math.round([0, 92, 184, 336, 482][S.heroes.length] * (1 + (S.heroes.length < 3 ? 0.18 : 0.055) * (S.souls ?? []).filter((s) => !s.elder).length + (S.heroes.length < 3 ? 0.06 : 0) * (S.souls ?? []).filter((s) => s.rested).length)) : f.type === 'revenant' && S.combat?.sun !== undefined ? (f.soul.elder ? 8 * S.heroes.length + 4 : 13 * S.heroes.length + 6) : f.type === 'revenant' ? (16 + 2 * (S.depth ?? 1)) * S.heroes.length + 4 : f.type === 'concierge' ? 41 * S.heroes.length - 21 : f.type === 'allumeur' ? 61 * S.heroes.length - 12 : FOES[f.type].voice ? 17 * S.heroes.length - 4 : Math.round(FOES[f.type].hp * (f.trait ? 1.5 : 1)));
 function addFoe(S, f, c) {
   const C = S.combat, max = foeMax(S, f);
   const u = { ...(f.soul ? { soul: f.soul, draw: [] } : {}), id: `f${C.nextId++}`, side: 'foe', type: f.type, trait: f.trait ?? null, c, hp: f.hp ?? max, max, guard: 0, fire: 0, rift: false, root: false, stun: false, weak: 0, late: false, lure: null, mark: 0, intent: null, seen: !!FOES[f.type].boss, fresh: true };
@@ -125,7 +208,7 @@ export function begin(S, ev, { kind, foes, plan = null, flip = false }) {
     return out;
   };
   const C = S.combat = {
-    id: (S.fights = (S.fights ?? 0) + 1), w, h, kind, round: 0, walls: at('#LR'), burn: at('~').map((c) => ({ c, left: 99 })), posts: at('R').map((c) => ({ c, on: true, marked: false })), lamps: at('LBTS'), exit: at('E'), back: at('X'), units: [], candles: [], traps: [], clouds: [], lantern: null,
+    id: (S.fights = (S.fights ?? 0) + 1), w, h, kind, round: 0, walls: at('#LRO'), burn: at('~').map((c) => ({ c, left: 99 })), posts: at('R').map((c) => ({ c, on: true, marked: false })), lamps: at('LBTS'), exit: at('E'), back: at('X'), units: [], candles: [], traps: [], clouds: [], lantern: null,
     dim: S.curses.courant ? 1 : 0, glow: 0, black: false, bright: false, wall: null,
     last: null, slam: [], doors: kind === 'boss' ? at('D').map((c) => ({ c, state: 'shut' })) : [], reinforce: !!S.curses.renfort, limit: { ascent: 6, boss: 13 }[kind] ?? 9, nextId: 1, over: null,
   };
@@ -139,13 +222,18 @@ export function begin(S, ev, { kind, foes, plan = null, flip = false }) {
       pa: PA, hand: [], draw: shuffle(S, [...H.deck]), disc: [], used: [], ready: false, keep: null, down: false, out: false, veil: false, bonus: 0, passed: false, boosts: 0, relayed: 0, guarded: false, acted: 0 });
   });
   C.lantern = { on: `h${Math.min(S.bearer, S.heroes.length - 1)}` };
+  if (at('O').length) { C.sun = at('O')[0]; C.recall = null; C.veiled = false; }
   const list = foes.slice(0, MAX_FOES);
   if (S.curses.mue && kind !== 'boss') { const f = list.find((x) => !x.trait && x.type !== 'portebraise'); if (f) { f.trait = pick(S, Object.keys(TRAITS)); delete f.hp; } delete S.curses.mue; }
   const nests = shuffle(S, at('f'));
   for (const f of list) {
-    let c = f.type === 'allumeur' ? at('A')[0] : FOES[f.type].voice ? at({ basse: 'B', tenor: 'T', soprano: 'S' }[f.type])[0] : nests.pop();
+    let c = f.type === 'couvrefeu' ? at('C')[0] : f.type === 'allumeur' ? at('A')[0] : FOES[f.type].voice ? at({ basse: 'B', tenor: 'T', soprano: 'S' }[f.type])[0] : nests.pop();
     if (c === undefined) c = Array.from({ length: w * (h - 4) }, (_, i) => i).find((i) => !C.walls.includes(i) && !unitAt(C, i) && !C.exit.includes(i));
     addFoe(S, f, c);
+  }
+  if (C.sun !== undefined) {
+    const seats = at('s'), all = S.souls ?? mourners(S), friend = all.filter((s) => s.rested || s.elder);
+    all.forEach((soul, i) => { const id = `s${i}`; if (friend.includes(soul)) C.units.push(asSoul(id, seats[i], soul, soul.ally)); else { const f = addFoe(S, { type: 'revenant', soul }, seats[i]); Object.assign(f, { id, seen: true }); } });
   }
   ev.push({ t: 'combat', kind });
   startRound(S, ev);
@@ -165,6 +253,7 @@ function startRound(S, ev) {
     for (let i = 0; i < (S.heroes.length > 3 && C.round % 2 === 0 ? 2 : 1) && foesOf(C).length < MAX_FOES; i++) { const c = freeNear(C, pick(S, edge)); if (c >= 0) ev.push({ t: 'spawn', id: addFoe(S, { type: pick(S, FLOORS[S.depth ?? 1].chase) }, c).id }); }
   }
   for (const u of C.units) {
+    if (u.side === 'soul') continue;
     if (u.side === 'foe') { if (u.type === 'forgeur') u.heat = u.sore || u.fresh ? 0 : Math.min(6, (u.heat ?? 0) + 2); Object.assign(u, { weak: 0, late: false, lure: null, stun: false, fresh: false, sore: false }); intend(S, u); continue; }
     if (u.out) continue;
     Object.assign(u, { pa: PA, root: !!u.snared, snared: false, ready: false, keep: null, veil: false, passed: false, acted: 0, guard: 0, thorn: 0, firm: false, undying: false });
@@ -178,7 +267,7 @@ function startRound(S, ev) {
     if (C.round === 1 && relic(S, u, 'psautier')) { drawCards(S, u, 1); if (fullOf(S, u, 'psautier')) u.pa++; }
   }
   if (C.round === 1) for (const u of standing(C).filter((x) => relic(S, x, 'encensoir'))) for (const o of standing(C)) if (o === u || (fullOf(S, u, 'encensoir') && dist(C, o.c, u.c) <= 1)) { o.guard += 4; ev.push({ t: 'guard', id: o.id, n: 4 }); }
-  if (C.kind === 'boss') { bossOmens(S, ev); choir(S, ev); dusk(S, ev); }
+  if (C.kind === 'boss') { bossOmens(S, ev); choir(S, ev); dusk(S, ev); curfew(S, ev); }
   reveal(S);
   ev.push({ t: 'round', n: C.round });
   if (C.round >= (grim(S, 2) ? 5 : NOISE) && C.kind !== 'boss') darken(S, ev, 1); // un combat qui traîne attire l'attention
@@ -197,7 +286,7 @@ function intend(S, u) {
 }
 /** Ce que devient une carte de héros entre les mains d'un Revenant : portée, dégâts, et un effet simple à lire. */
 export function haunting(ref, S) {
-  const k = card(ref), n = values(ref), far = k.to.kind === 'foe', might = 2 + (S.depth ?? 1);
+  const k = card(ref), n = values(ref), far = k.to.kind === 'foe', might = S.combat?.sun !== undefined ? 4 : 2 + (S.depth ?? 1);
   const out = { ref, dmg: 0, range: far ? k.to.range : 1, guard: 0, heal: 0, fire: 0, mv: 3, zone: false, root: false };
   if (far) out.dmg = Math.min(9, n.d ?? 3) + might;
   else if (n.d && k.to.kind === 'none') { out.zone = true; out.dmg = Math.min(6, n.d) + might - 1; } else out.dmg = 1 + might;
@@ -300,6 +389,7 @@ function sing(S, ev, u, song) {
 /** Dégâts annoncés qui ne visent pas un seul héros : zones, cases brûlantes, chaînes. */
 export function threats(S) {
   const C = S.combat, out = {}, add = (h, n) => { out[h.id] = (out[h.id] ?? 0) + n; };
+  if (C.knell) for (const h of standing(C)) if (C.slam.includes(h.c)) add(h, C.knell.dmg);
   for (const h of standing(C)) if (C.burn?.some((k) => k.c === h.c)) add(h, BURN);
   const tied = foesOf(C).flatMap((u) => (u.bind ? [u.bind] : []));
   if (tied.length) for (const u of foesOf(C)) { const p = plan(S, u); for (const b of tied) if (b.includes(p.hit)) { const o = unit(C, b.find((x) => x !== p.hit)); if (o && !o.down && !o.out) add(o, Math.ceil(p.dmg / 2)); } }
@@ -349,6 +439,7 @@ function hurt(S, ev, u, n, src = null, why = null) {
 }
 function kill(S, ev, u) {
   const C = S.combat;
+  if (u.soul && C.sun !== undefined) { turn(S, u, 'calm'); ev.push({ t: 'kneel', id: u.id }); for (const v of standing(C)) if (v.cls === 'vesper') charge(S, ev, v, 1); return; } // au lit du soleil, un mort vaincu se tait, et peut encore vous suivre
   C.units.splice(C.units.indexOf(u), 1);
   S.stats.kills++;
   ev.push({ t: 'die', id: u.id, c: u.c });
@@ -431,7 +522,7 @@ function tools(S, ev, me) {
     steal(n) { const s = Math.min(n, S.shadow); S.shadow -= s; if (s) ev.push({ t: 'note', id: me.id, text: `−${s} ombres` }); return s; },
     ember: (n) => gain(S, ev, n),
     shadow: (n) => darken(S, ev, n),
-    walk(u, c, ghost) { const p = paths(C, u.c, 6, { through: ghost ? () => true : (o) => o.side === 'hero' }).get(c); if (p) place(S, ev, u, p); },
+    walk(u, c, ghost) { const p = paths(C, u.c, 6, { through: ghost ? () => true : (o) => o.side !== 'foe' }).get(c); if (p) place(S, ev, u, p); },
     move(u, c) { const p = paths(C, u.c, 4).get(c); if (p) place(S, ev, u, p, true); },
     /** Repousse en ligne. Renvoie vrai si l'unité a heurté un obstacle. */
     push(u, from, n) {
@@ -451,7 +542,7 @@ function tools(S, ev, me) {
       for (const [c, p] of paths(C, u.c, n)) if (!best || dist(C, c, to) < dist(C, best.at(-1) ?? u.c, to)) best = p;
       place(S, ev, u, best ?? [], true);
     },
-    rush(u, f, n) { const p = [...paths(C, u.c, n, { through: (o) => o.side === 'hero' })].filter(([c]) => dist(C, c, f.c) === 1).sort((a, b) => a[1].length - b[1].length)[0]; if (p) place(S, ev, u, p[1]); },
+    rush(u, f, n) { const p = [...paths(C, u.c, n, { through: (o) => o.side !== 'foe' })].filter(([c]) => dist(C, c, f.c) === 1).sort((a, b) => a[1].length - b[1].length)[0]; if (p) place(S, ev, u, p[1]); },
     candle(c, r) { C.candles = C.candles.filter((x) => x.c !== c); if (C.candles.length >= 3) C.candles.shift(); C.candles.push({ c, r }); ev.push({ t: 'candle', c }); },
   };
   return k;
@@ -466,12 +557,12 @@ export function targets(S, me, ref) {
       const d = dist(C, f.c, me.c);
       if (d <= 1) return true;
       if (d > to.range) return false;
-      if (to.dark) return lit(S, f.c) && [...paths(C, me.c, to.range, { through: (o) => o.side === 'hero' }).keys()].some((c) => dist(C, c, f.c) === 1);
+      if (to.dark) return lit(S, f.c) && [...paths(C, me.c, to.range, { through: (o) => o.side !== 'foe' }).keys()].some((c) => dist(C, c, f.c) === 1);
       return (lit(S, f.c) || me.cls === 'silas') && sees(C, me.c, f.c);
     }).map((f) => f.id);
     case 'ally': return standing(C).filter((u) => (u !== me || to.self) && dist(C, u.c, me.c) <= to.range).map((u) => u.id);
     case 'cell': {
-      if (to.walk) return me.root || me.down ? [] : [...paths(C, me.c, to.range, { through: to.ghost ? () => true : (o) => o.side === 'hero' }).keys()];
+      if (to.walk) return me.root || me.down ? [] : [...paths(C, me.c, to.range, { through: to.ghost ? () => true : (o) => o.side !== 'foe' }).keys()];
       return Array.from({ length: C.w * C.h }, (_, c) => c).filter((c) => dist(C, c, me.c) <= to.range && !C.walls.includes(c) && !C.candles.some((k) => k.c === c) && !(to.free && (unitAt(C, c) || C.traps.some((t) => t.c === c))));
     }
     default: return null;
@@ -479,7 +570,7 @@ export function targets(S, me, ref) {
 }
 /** Second choix des cartes qui déplacent leur cible. */
 export const destinations = (S, ref, u) => [...paths(S.combat, u.c, FOES[u.type]?.boss ? 1 : card(ref).to.steps).keys()].filter((c) => FOES[u.type]?.mv !== 0 || c === u.c);
-export const steps = (S, me) => (me.root || me.down ? [] : [...paths(S.combat, me.c, 2, { through: (o) => o.side === 'hero' }).keys()].filter((c) => c !== me.c));
+export const steps = (S, me) => (me.root || me.down ? [] : [...paths(S.combat, me.c, 2, { through: (o) => o.side !== 'foe' }).keys()].filter((c) => c !== me.c));
 export function relayOn(S, me) {
   const C = S.combat;
   return (C.last !== null && C.last !== me.id) || (relic(S, me, 'diapason') && me.relayed === 0);
@@ -519,7 +610,7 @@ export function act(S, ev, me, a) {
       if (me.down) fail('À terre, on ne se déplace pas.');
       if (me.root) fail('Entravé : impossible de bouger.');
       if (!(a.i in me.hand)) fail('Carte absente.');
-      const p = paths(C, me.c, 2, { through: (o) => o.side === 'hero' }).get(a.cell);
+      const p = paths(C, me.c, 2, { through: (o) => o.side !== 'foe' }).get(a.cell);
       if (!p?.length) fail('Case hors d’atteinte.');
       discard(me, a.i);
       if (me.cls === 'morrigan') charge(S, ev, me, 1);
@@ -555,6 +646,19 @@ export function act(S, ev, me, a) {
       if (S.light < 1) fail('La lanterne est vide.');
       pay(me, 1); spend(S, ev, 1); k.on = true;
       ev.push({ t: 'post', c: k.c, on: true, id: me.id });
+      break;
+    }
+    case 'call': {
+      const u = unit(C, a.to), calm = u?.side === 'soul' && !u.ally;
+      if (C.sun === undefined || !(calm || (u?.soul && u.side === 'foe' && a.ember))) fail('Personne à rallier ici.');
+      if (me.down || dist(C, u.c, me.c) > 1) fail('Il faut être debout, juste à côté.');
+      if (a.ember) { if (S.light < emberOf(u)) fail('Il n’y a pas assez de braises.'); pay(me, 1); spend(S, ev, emberOf(u)); } else {
+        if (me.called === C.round) fail('Une seule fois par héros et par manche.');
+        pay(me, 1); me.called = C.round; u.talk++; ev.push({ t: 'call', id: me.id, to: u.id, n: u.talk, need: needOf(S, u) });
+        if (u.talk < needOf(S, u)) break;
+      }
+      turn(S, u, 'ally'); ev.push({ t: 'rally', id: u.id, by: me.id, ember: !!a.ember, day: day(C) });
+      { const b = C.units.find((x) => x.type === 'couvrefeu'); if (b) b.guard = Math.max(0, b.guard - S.heroes.length - 1); } // le jour gagne aussitôt sur le fer
       break;
     }
     case 'gate': {
@@ -638,10 +742,10 @@ export function plan(S, u) {
   const C = S.combat, F = rulesOf(u), { dmg } = u.intent ?? {};
   let act = u.intent?.act ?? 'none';
   if (u.stun || ['none', 'rise', 'hush'].includes(act)) return { path: [], hit: null, dmg: 0 };
-  const n = Math.max(0, dmg - u.weak + (u.trait === 'enrage' && u.hp <= u.max / 2 ? 2 : 0) + (dmg ? aura(C, u) + (grim(S, 6) ? 1 : 0) : 0) + (u.heat ?? 0) + (u.type === 'allumeur' ? might(C) : 0));
+  const n = Math.max(0, dmg - u.weak + (u.trait === 'enrage' && u.hp <= u.max / 2 ? 2 : 0) + (dmg ? aura(C, u) + (grim(S, 6) ? 1 : 0) : 0) + (u.heat ?? 0) + (u.type === 'allumeur' ? might(C) : 0) + (u.type === 'couvrefeu' && C.veiled ? 2 : 0));
   if (act === 'song') return { path: [], hit: null, dmg: Math.max(...u.intent.songs.map((s) => sung(S, u, s))) };
   if (act === 'slam') return { path: [], hit: null, dmg: n };
-  const reach = u.root ? new Map([[u.c, []]]) : paths(C, u.c, F.mv, { climbs: F.climbs, through: (o) => o.side === 'foe' });
+  const reach = u.root ? new Map([[u.c, []]]) : paths(C, u.c, F.mv, { climbs: F.climbs, through: (o) => o.side !== 'hero' });
   const hot = (c) => (!F.ash && C.burn?.some((k) => k.c === c) ? 2 : 0); // ils évitent de finir sur une case qui brûle
   const toward = (score) => { let best = [], s = score(u.c) + hot(u.c); for (const [c, p] of reach) { const k = score(c) + hot(c) + p.length * 0.01; if (k < s) { s = k; best = p; } } return best; };
   if (act === 'run') { const goal = C.exit[0] ?? 0, far = walkMap(C, goal); return { path: toward((c) => far[c]), hit: null, dmg: 0 }; }
@@ -667,6 +771,7 @@ export function foesTurn(S, ev) {
   const C = S.combat;
   ev.push({ t: 'foes' });
   for (const u of foesOf(C)) u.guard = 0;
+  soulsTurn(S, ev); if (C.over) return; // leurs coups passent sous le fer
   const order = foesOf(C).sort((a, b) => a.late - b.late);
   for (const u of order) {
     if (!C.units.includes(u) || C.over) continue;
@@ -717,12 +822,13 @@ export function foesTurn(S, ev) {
     else if (!u && foesOf(C).length < Math.min(MAX_FOES, 2 + S.heroes.length)) ev.push({ t: 'spawn', id: addFoe(S, { type: 'rampant' }, d.c).id });
   }
   snuffPosts(S, ev);
-  for (const u of [...C.units]) if (!u.out && !u.down && !FOES[u.type]?.ash && C.burn?.some((k) => k.c === u.c)) { ev.push({ t: 'sear', id: u.id }); hurt(S, ev, u, BURN, null, 'les flammes'); }
+  if (C.sun !== undefined) { nightfall(S, ev); if (C.over) return; }
+  for (const u of [...C.units]) if (u.side !== 'soul' && !u.out && !u.down && !FOES[u.type]?.ash && C.burn?.some((k) => k.c === u.c)) { ev.push({ t: 'sear', id: u.id }); hurt(S, ev, u, BURN, null, 'les flammes'); }
   if (C.burn) C.burn = C.burn.filter((k) => k.left > 90 || --k.left > 0);
   for (const k of C.clouds) { for (const u of foesOf(C)) if (dist(C, u.c, k.c) <= 1) hurt(S, ev, u, k.n); k.left--; }
   C.clouds = C.clouds.filter((k) => k.left > 0);
   for (const u of [...C.units]) {
-    if (u.out || u.down) continue;
+    if (u.out || u.down || u.side === 'soul') continue;
     if (u.fire > 0) { hurt(S, ev, u, u.fire, null, 'les flammes'); u.fire--; }
     u.root = false;
   }

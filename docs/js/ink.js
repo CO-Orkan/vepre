@@ -168,6 +168,25 @@ export function molten() {
   });
 }
 
+/** Le jour au sol, autour du soleil : des rayons taillés qui tournent à peine. `uDay` : portée en cases. */
+export function daylight() {
+  return new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3, side: THREE.DoubleSide, uniforms: { uEmber: shared.uEmber, uBone: shared.uBone, uTime: shared.uTime, uDay: { value: 0 }, uFade: { value: 0 } },
+    vertexShader: 'out vec2 vP; out float vZ; void main(){ vP=position.xz; vec4 m=modelViewMatrix*vec4(position,1.); vZ=-m.z; gl_Position=projectionMatrix*m; }',
+    fragmentShader: /* glsl */`
+      precision highp float; layout(location=0) out vec4 oCol; layout(location=1) out vec4 oGeo;
+      in vec2 vP; in float vZ; uniform vec3 uEmber, uBone; uniform float uTime, uDay;
+      ${NOISE}
+      void main(){
+        float r=length(vP), a=atan(vP.y,vP.x), R=.75+uDay*1.02;
+        float n=floor((a+uTime*.025)*13.), h=hash(vec3(n,3.,1.)), c=abs(fract((a+uTime*.025)*13.)-.5)*2.;
+        float ray=step(c,(.62-.5*r/R)*(.55+.6*h))*step(r,R*(.62+.38*h)), rim=step(abs(r-R),.018)*step(.25,fract(a*18.));
+        float k=max(ray,rim*step(.5,uDay)); if(k<.5 || r<.4) discard;
+        oCol=vec4(mix(uBone,uEmber,clamp(r/R*1.1,0.,1.))*(.95-.55*r/R)*(.92+.08*sin(uTime*2.+h*6.)),.35); oGeo=vec4(.5,1.,.5,vZ);
+      }`,
+  });
+}
+
 /** Flaque d'ombre, au bord qui grouille. Nyra y passe d'une case à l'autre. */
 export function pool() {
   return new THREE.ShaderMaterial({

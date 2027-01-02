@@ -6,6 +6,7 @@ Document 2 sur 3. Ce document décrit le jeu complet visé. Le prototype en réa
 
 ```
 Salon → Étage 1 → remonter ou descendre ? → Étage 2 → remonter ou descendre ? → Étage 3 → La Remontée → Registre
+                                                                                          ↘ L'Aube (caché)
 ```
 
 | Profondeur | Durée visée, Remontée comprise |
@@ -179,6 +180,7 @@ Dernier soldat de la garde du Soleil. Avant le départ, les potiers du village o
 | Contrecoup | 1 | rare | Dégâts égaux à ta Garde, +1. |
 | Reforger | 1 | rare | Regagne 1 Plaque, +1 par allié voisin. |
 | Serment | 2 | épique | 6 Garde à tous les héros, où qu’ils soient. |
+| Dernier de la garde | 2 | légendaire | Regagne 3 Plaques et 6 Garde. Cette manche, tous les ennemis te visent et te font moitié moins de dégâts. Une fois par combat. |
 
 **Spécialisations :** Ligne de défense, ou éperonnage : Onde de choc et Contrecoup font de sa Garde une arme.
 
@@ -219,6 +221,7 @@ Renvoyé de l’Académie pour avoir annoncé la chute du soleil, trois ans avan
 | Canalisation | 0 | commune | +2 Mana. Pioche 1 carte. |
 | Stase | 2 | rare | Étourdit un ennemi à 3 cases. 0 dégât. |
 | Tempête arcanique | 3 | épique | 5 dégâts à tous les ennemis éclairés. Embrasé : 8 dégâts. |
+| La chute du soleil | 3 | légendaire | 10 dégâts à 5 cases, 5 à tous les ennemis à 2 cases de la cible. Une fois par combat. Embrasé : et Feu 2 à tous. |
 
 **Spécialisations :** Mana économisé pour de gros sorts, ou contrôle avec Télékinésie et Entrave.
 
@@ -261,6 +264,7 @@ Mineur pendant vingt ans. Il a creusé une partie de ces galeries et attend touj
 | Moulinet | 1 | commune | 3 dégâts à tous les ennemis voisins. Embrasé : 5 dégâts. |
 | Festin | 1 | rare | 5 dégâts. Si la cible meurt, regagne 3 points de vie. |
 | Avalanche | 2 | épique | Frappe 3 fois : 3 dégâts par coup. Ta Rage compte à chaque coup. |
+| Jour de paie | 2 | légendaire | Dépense toute ta Rage : 8 dégâts, +4 par Rage. Une fois par combat. |
 
 **Spécialisations :** Rester blessé pour frapper fort, ou encaisser et riposter.
 
@@ -281,6 +285,7 @@ Guérisseuse du village. Sans soleil, son jardin est mort ; elle cherche en bas 
 | Élixir de pierre | 1 | commune | 5 Garde à un héros à 3 cases. Dosé : 9 Garde. |
 | Panacée | 1 | rare | Rend 5 points de vie à un héros à 3 cases. Une fois par combat. Dosé : 9 points de vie. |
 | Grand Œuvre | 2 | épique | 6 dégâts à 4 cases, et à tous les ennemis à 2 cases de la cible. Dosé : 9 dégâts. |
+| Le jardin revient | 3 | légendaire | Relève les héros à terre, rend 5 points de vie à tous, Entrave les ennemis. Une fois par combat. Dosé : et 1 PA aux autres. |
 
 **Spécialisations :** Poison et explosions, ou intendance : PA, cartes et braises pour le groupe.
 
@@ -301,6 +306,7 @@ Il piste la même bête depuis dix ans. Les dernières traces s’arrêtent à l
 | Collet | 1 | commune | Piège une case libre à 4 cases : 5 dégâts au premier ennemi qui y passe, et il s’arrête net. Relais : pioche 1 carte. |
 | Pluie de flèches | 2 | rare | 3 dégâts à tous les ennemis à 4 cases, éclairés ou non. |
 | Mise à mort | 2 | épique | 6 dégâts à 5 cases ; 12 si la cible est Marquée. |
+| La bête de dix ans | 2 | légendaire | 7 dégâts aux trois ennemis les plus blessés, où qu’ils soient. Une fois par combat. |
 
 **Spécialisations :** Chasse à la Marque avec Mise à mort, ou zone de pièges et tir dans le noir.
 
@@ -320,6 +326,7 @@ Avant la chute du soleil, elle a passé un marché avec le donjon. Elle vient de
 | Sang noir | 0 | commune | Perds 3 points de vie. +1 PA et pioche 2. |
 | Larcin d'ombre | 1 | rare | Vole 2 ombres au donjon. Chacune devient une Âme. Une fois par combat. |
 | Possession | 2 | rare | Un ennemi à 4 cases frappe ses voisins ennemis : ses propres dégâts, +3. Puis il perd 3 dégâts. |
+| Rompre le marché | 2 | épique | Dépense toutes tes Âmes : 5 dégâts à 4 cases, +2 par Âme. Regagne 1 point de vie par Âme. |
 | Les Vêpres | 3 | légendaire | Marque tous les ennemis (+2 dégâts par attaque), puis 5 dégâts à chacun. Le donjon gagne 3 ombres. |
 
 **Spécialisations :** Ruée d'Âmes et de sang, ou malédictions qui renforcent tout le groupe.
@@ -347,7 +354,7 @@ Un héros **déjà verrouillé reste disputable** : le choisir défie son joueur
 - Deck de 10 cartes au départ, 18 à 20 en fin d'expédition. Jamais moins de 8.
 - Après chaque combat, chacun choisit 1 carte parmi 3, ou aucune. Choix privé et simultané : pas d'attente, pas de conflit.
 - Chaque carte a une version **affûtée**.
-- Raretés : commune, rare, épique, légendaire, maudite.
+- Raretés : commune, rare, épique, légendaire, maudite. **Chaque classe a sa carte légendaire et au moins une épique.**
 - Une carte maudite est puissante mais coûte cher au groupe. Elle se prend toujours volontairement.
 
 | Exemple | Classe | Rareté | PA | Effet |
@@ -442,7 +449,16 @@ Leurs grandes attaques sont annoncées une manche à l'avance, cases marquées a
 - *Phase 3, au dernier tiers :* il souffle tout. Les braises dépensées *pendant toute l'expédition* deviennent sa puissance : 1 dégât pour 6 braises, 4 au plus.
 - *Ce qu'il fait :* présenter l'addition de toute la partie.
 
-**L'Aube** est un quatrième niveau caché, à débloquer. Son contenu se décidera une fois les trois premiers étages solides.
+**Le Couvre-feu (L'Aube, quatrième niveau caché).** Une cloche de fer en marche, avec des dizaines de mains dessous. Il couvre le soleil tombé.
+- *L'ouvrir :* éteindre l'Allumeur et remonter. Au Registre, l'exploit annonce une corde dans le trou. À l'expédition suivante, si un seul joueur de la table l'a obtenu, on peut descendre sous l'Allumeur. Descendre rend un tiers de la vie, puis un dernier bivouac. Il n'y a pas de Remontée.
+- *Quatre morts attendent autour du soleil.* D'abord ceux de la table : les morts veillés ou vaincus se tiennent prêts à aider (deux au plus, le premier est déjà avec vous), les abandonnés vous attaquent (deux au plus). Les places vides vont à la première expédition, celle qui n'est jamais remontée. **Le niveau n'est donc jamais vide, même sans aucun mort.**
+- *Rallier :* à côté d'un mort, 1 PA pour lui parler, une fois par héros et par manche. Un mort veillé se lève au premier mot, les autres au deuxième (au troisième à partir de trois héros). Une braise le rallie d'un coup, deux s'il est hostile.
+- *Le jour :* chaque rallié agrandit la lumière du soleil, retire un quart du fer (la Garde que le Couvre-feu regagne à chaque manche) et joue les cartes de son ancien deck. À quatre, le soleil le brûle à chaque fin de manche.
+- *Le Rappel :* quand le donjon a assez d'ombres, il désigne un mort. À la fin de la manche, un silencieux se retourne contre vous, et un allié se tait.
+- *La cloche :* une manche sur deux, elle frappe tout près de lui ou tout le reste du plateau, en alternance.
+- *À la moitié de sa vie :* il couvre la lanterne. Il ne reste que la lumière du soleil, et la cloche sonne à chaque manche.
+- *Victoire :* il fait jour. Tous les morts inscrits au Registre des joueurs rentrent avec eux, et les tombes sont vides.
+- *Ce qu'il fait :* donner un sens aux morts des expéditions passées.
 
 ## 10. Événements
 
@@ -491,10 +507,11 @@ Principe : **de la variété, pas de la puissance**. Un héros débloqué n'est 
   5. Lits froids : 6 points de vie au bivouac au lieu de 10
   6. Lames neuves : +1 dégât par attaque ennemie
   7. Portes muettes : plus d'indice derrière les portes
-  8. Gardiens réveillés : deux cinquièmes de vie en plus
+  8. Gardiens réveillés : un cinquième de vie en plus
   9. Mal remis : chaque héros part avec une Blessure
-  10. Sans lune : la lanterne éclaire 1 case de moins, et le noir coûte 3 dégâts par coup au lieu de 1
-- **Douze exploits**, dont sortir à 0 braise, sans aucune chute, sans Cupidité, veiller un Précédent, vaincre un Revenant, retrouver un de ses propres morts, ramener chacun des huit héros.
+  10. Sans lune : la lanterne éclaire 1 case de moins, et le noir coûte 2 dégâts de plus par coup au lieu de 1
+- **Difficulté visée : 70 à 75 % de réussite** pour une expédition complète de trois étages au palier 0, par un groupe qui lit les intentions ennemies, à deux, trois ou quatre héros. Les paliers descendent ensuite peu à peu, sans jamais rendre la victoire impossible (voir l'architecture pour les mesures).
+- **15 exploits**, dont trois liés à L'Aube restent cachés tant que le trou n'est pas connu. Parmi les autres : sortir à 0 braise, sans aucune chute, sans Cupidité, veiller un Précédent, vaincre un Revenant, retrouver un de ses propres morts, ramener chacun des huit héros.
 
 Sans compte, cette progression vit dans le navigateur, avec un code d'export pour la sauvegarder ou changer d'appareil. Tricher ne rapporte rien, puisque rien ne rend plus fort.
 

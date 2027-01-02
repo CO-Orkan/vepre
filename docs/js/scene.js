@@ -1,7 +1,7 @@
 // La scène : le plateau, les figurines, la lanterne, et la mise en mouvement des événements.
 import * as THREE from '../vendor/three.js';
 import { Fog } from './fog.js';
-import { BONE, DANGER, EMBER, Plate, VERDIGRIS, chasm, marker, painted, scratch, shared, pool, molten } from './ink.js';
+import { BONE, DANGER, EMBER, Plate, VERDIGRIS, chasm, marker, painted, scratch, shared, pool, molten, daylight } from './ink.js';
 import { figure, lantern, slab, prop } from './sculpt.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -13,8 +13,8 @@ const MARKS = { go: [VERDIGRIS, 0], foe: [BONE, 1], danger: [DANGER, 2], door: [
 
 // Hauteur des figurines dessinées, en cases. Tant que l'image n'est pas là, ou si elle manque, la figurine sculptée la remplace.
 const TALL = { aldric: 1.46, nyra: 1.4, ezekiel: 1.52, seraphine: 1.46, brom: 1.42, morrigan: 1.46, silas: 1.46, vesper: 1.5, rampant: 0.82, veilleur: 1.62, mouchette: 1.2, arbaletrier: 1.28, portebraise: 1.34, concierge: 2.1, choriste: 1.4, penitent: 1.5, reliquaire: 1.35, bedeau: 1.66, ossuaire: 1.6, basse: 1.72, tenor: 1.78, soprano: 2, coulee: 1.45, forgeur: 1.75, aveugle: 1, chainier: 1.5, mineur: 1.3, allumeur: 2.35, enclume: 1.05, fourneau: 1.3, creuset: 0.95, reverbere: 1.95, eteint: 1.95, pilier: 1.2, colonne: 1.35, eboulis: 0.8, cierge: 0.5 };
-const INKS = { 1: VERDIGRIS, 2: '#a678b8', 3: '#6c93bd' }; // l'encre de chaque étage
-const BLOCKS = { colonne: 'colonne', eboulis: 'eboulis', pilier: 'pilier', bancs: 'bancs', lustre: 'lustre', enclume: 'enclume', fourneau: 'fourneau', creuset: 'creuset', reverbere: 'reverbere', eteint: 'eteint' };
+const INKS = { 1: VERDIGRIS, 2: '#a678b8', 3: '#6c93bd', 4: '#c98f93' }; // l'encre de chaque étage
+const BLOCKS = { colonne: 'colonne', eboulis: 'eboulis', pilier: 'pilier', bancs: 'bancs', lustre: 'lustre', enclume: 'enclume', fourneau: 'fourneau', creuset: 'creuset', reverbere: 'reverbere', eteint: 'eteint', soleil: 'soleil' };
 const LIT = new Set(['portebraise', 'cierge', 'basse', 'tenor', 'soprano', 'coulee', 'forgeur', 'mineur', 'creuset', 'reverbere', 'allumeur']); // leurs flammes éclairent même dans le noir
 const lift = ({ done, need }) => 1.32 * Math.min(1, done / need); // hauteur de la herse
 const LEAN = -0.36; // penchées en arrière, vers la caméra
@@ -68,17 +68,19 @@ export class Stage {
     this.w = o.w; this.h = o.h;
     for (const k of this.blocks ?? []) this.scene.remove(k.mesh);
     shared.uHue.value.set(INKS[this.depth] ?? VERDIGRIS);
-    this.ground = new THREE.Mesh(slab({ ...o, nave: this.depth === 2, forge: this.depth > 2 }), scratch());
+    this.ground = new THREE.Mesh(slab({ ...o, nave: this.depth === 2, forge: this.depth === 3, bed: this.depth === 4 }), scratch());
     this.scene.add(this.ground);
     shared.uBoard.value.set(o.w, o.h);
     for (const m of this.burns?.values() ?? []) this.scene.remove(m);
     for (const l of this.links ?? []) for (const m of l.rings) this.scene.remove(m);
     this.burns = new Map(); this.links = [];
+    if (this.sun) { this.scene.remove(this.sun.halo); this.sun = null; }
     const posts = new Set(o.posts ?? []), rough = { 1: (r) => (r % 9 < 4 ? 'colonne' : 'eboulis'), 2: (r) => (r % 9 < 5 ? 'pilier' : 'bancs'), 3: (r) => (r % 9 < 5 ? 'enclume' : 'fourneau') }[this.depth] ?? (() => 'eboulis');
     this.blocks = o.walls.map((c) => { // le même plan donne toujours le même décor
       const r = (o.seed * 31 + c * 47) % 97, k = { mesh: new THREE.Mesh(), size: posts.has(c) ? 1 : 0.92 + (r % 7) * 0.03, c };
-      this.#skin(k, posts.has(c) ? 'reverbere' : o.lamps?.includes(c) ? (this.depth > 2 ? 'creuset' : 'lustre') : rough(r), posts.has(c) ? 0 : r % 2); k.mesh.position.copy(this.at(c)); this.scene.add(k.mesh); return k;
+      this.#skin(k, c === o.sun ? 'soleil' : posts.has(c) ? 'reverbere' : o.lamps?.includes(c) ? (this.depth > 2 ? 'creuset' : 'lustre') : rough(r), posts.has(c) ? 0 : r % 2); k.mesh.position.copy(this.at(c)); this.scene.add(k.mesh); return k;
     });
+    if (o.sun !== undefined) { const halo = new THREE.Mesh(new THREE.PlaneGeometry(14, 14).rotateX(-Math.PI / 2), daylight()); halo.position.copy(this.at(o.sun)).setY(0.008); this.scene.add(halo); this.sun = { halo, block: this.blocks.find((k) => k.c === o.sun), day: 0, to: 0, at: this.at(o.sun) }; }
     shared.uMask.value?.dispose();
     this.mask = new Float32Array(o.w * o.h); this.maskTo = new Float32Array(o.w * o.h);
     this.maskBytes = new Uint8Array(o.w * o.h * 4);
@@ -114,7 +116,7 @@ export class Stage {
     this.key = key; this.mode = 'board'; this.lampHome = null; this.power = 1;
     this.goal.zoom = this.view.zoom = 1; this.goal.pan.set(0, 0, 0); this.view.pan.set(0, 0, 0); // l'angle choisi reste d'un combat à l'autre
     this.#clear();
-    this.#board({ w: C.w, h: C.h, walls: C.walls, lamps: C.lamps, posts: C.posts?.map((k) => k.c), doors: C.doors.map((d) => d.c), seed: 1 + C.walls.reduce((s, c) => s * 7 + c, 3) % 9999 });
+    this.#board({ w: C.w, h: C.h, walls: C.walls, lamps: C.lamps, posts: C.posts?.map((k) => k.c), sun: C.sun, doors: C.doors.map((d) => d.c), seed: 1 + C.walls.reduce((s, c) => s * 7 + c, 3) % 9999 });
     this.sync(C, true);
     this.resize();
   }
@@ -138,9 +140,10 @@ export class Stage {
     const look = u.side === 'hero' ? u.cls : u.hidden ? 'inconnu' : u.soul?.cls ?? u.type;
     let k = this.units.get(u.id);
     if (k && k.look !== look) this.#skin(k, look);
+    if (k && k.ghost !== (!!u.soul && !u.ally)) { k.ghost = !!u.soul && !u.ally; const g = k.mesh.material.uniforms.uGhost; if (g) g.value = k.ghost ? 1 : 0; }
     if (!k) {
       const mesh = new THREE.Mesh();
-      k = { mesh, c: u.c, ghost: !!u.soul, size: ['concierge', 'basse', 'tenor', 'soprano', 'allumeur'].includes(u.type) ? 1.1 : u.trait ? 1.36 : 1.2 }; this.#skin(k, look);
+      k = { mesh, c: u.c, ghost: !!u.soul && !u.ally, size: ['concierge', 'basse', 'tenor', 'soprano', 'allumeur', 'couvrefeu'].includes(u.type) ? 1.1 : u.trait ? 1.36 : 1.2 }; this.#skin(k, look);
       mesh.position.copy(this.at(u.c)); k.turn = u.side === 'hero' ? 3 : 0;
       this.scene.add(mesh);
       this.units.set(u.id, k);
@@ -177,6 +180,7 @@ export class Stage {
     for (const k of C.clouds) { const id = `toxic${k.c}`; mist.add(id); this.cloud('toxic', k.c, 0.55 + 0.15 * Math.min(3, k.left)); }
     for (const u of C.units) if (u.veil && !u.out) { mist.add(`veil${u.id}`); this.cloud('veil', u.id); }
     this.fog.keep(mist);
+    if (this.sun) { this.sun.to = C.day ?? 0; this.veiled = !!C.veiled; if (now) this.sun.day = this.sun.to; } else this.veiled = false;
     this.lampOn = C.lantern.on; this.lampAt = C.lantern.at;
     this.lampMesh.material.uniforms.uShade.value = 0;
   }
@@ -328,7 +332,7 @@ export class Stage {
           await this.#tween(130, (t) => at(-0.22 * smooth(t))); await this.#tween(210, (t) => at(-0.22 + (reach + 0.22) * t, Math.sin(t * Math.PI) * 0.75));
           this.#tween(260, (t) => at(reach * (1 - t), Math.sin(t * Math.PI) * 0.35)); return;
         }
-        if (['veilleur', 'concierge', 'ossuaire', 'basse', 'forgeur', 'allumeur'].includes(e.type)) { // lent à lever, lourd à tomber
+        if (['veilleur', 'concierge', 'ossuaire', 'basse', 'forgeur', 'allumeur', 'couvrefeu'].includes(e.type)) { // lent à lever, lourd à tomber
           await this.#tween(290, (t) => at(-0.2 * smooth(t), 0.3 * smooth(t))); await this.#tween(95, (t) => at(-0.2 + 0.72 * t, 0.3 * (1 - t))); this.shake = 0.4; back(320, 0.52); return;
         }
         if (e.type === 'mouchette') { await this.#tween(240, (t) => at(0.6 * t, 0.12 * Math.abs(Math.sin(t * 9)), 0.24 * Math.sin(t * Math.PI * 3) * (1 - t))); back(170, 0.6); return; }
@@ -358,12 +362,17 @@ export class Stage {
       case 'ember': this.flicker = 1.6; return;
       case 'leave': if (k) { await this.#tween(260, (t) => { f.uFade.value = t; }); this.scene.remove(k.mesh); this.units.delete(e.id); } return;
       case 'foes': return wait(180 * this.pace);
+      case 'rally': { if (k) { k.ghost = false; if (f.uGhost) f.uGhost.value = 0; this.#tween(700, (t) => { f.uFlash.value = (1 - t) * 0.95; }); } if (this.sun) this.sun.to = e.day; this.flicker = 1.7; return wait(260 * this.pace); }
+      case 'lose': if (k) { k.ghost = true; if (f.uGhost) f.uGhost.value = 1; this.#tween(420, (t) => { f.uShade.value = Math.sin(t * Math.PI); }); } if (this.sun) this.sun.to = Math.max(0, this.sun.to - (e.to === 'calm' ? 1 : 0)); return wait(300 * this.pace);
+      case 'veil': this.flicker = 0.1; this.veiled = true; this.shake = 0.5; return wait(500 * this.pace);
+      case 'shine': this.flicker = 2.4; this.shake = 0.6; return wait(300 * this.pace);
     }
   }
 
   // --- Image ------------------------------------------------------------------------------------
   #frame(now) {
     const dt = Math.min(60, now - this.last); this.last = now;
+    if (this.asleep) return; // l'accueil a sa propre toile
     // Trop lent plusieurs secondes de suite : on réduit la définition plutôt que la fluidité.
     this.slow = this.onShow ? 0 : document.visibilityState === 'visible' && dt > 34 ? this.slow + 1 : Math.max(0, this.slow - 2);
     if (this.slow > 70 && this.quality > 0.65) { this.quality *= 0.8; this.slow = 0; this.resize(); }
@@ -388,7 +397,9 @@ export class Stage {
     }
     this.flicker += (1 - this.flicker) * Math.min(1, dt / 260);
     const gust = calm.matches ? 1 : 1 + Math.sin(s * 7.1) * 0.025 + Math.sin(s * 11.7) * 0.02;
-    shared.uLamp.value.set(this.lampMesh.position.x, this.lampMesh.position.y + 0.75, this.lampMesh.position.z + 0.1, this.flicker * gust * this.power);
+    if (this.sun) { const S = this.sun; S.day += (S.to - S.day) * Math.min(1, dt / 420); S.halo.material.uniforms.uDay.value = S.day; if (S.block) { const z = 0.92 + S.day * 0.1 + (calm.matches ? 0 : Math.sin(s * 1.6) * 0.012); S.block.mesh.scale.setScalar(z); } }
+    if (this.sun && this.veiled) shared.uLamp.value.set(this.sun.at.x, 1.3, this.sun.at.z, (0.55 + this.sun.day * 0.16) * this.flicker * this.power); // la lanterne couverte, c'est le soleil qui éclaire
+    else shared.uLamp.value.set(this.lampMesh.position.x, this.lampMesh.position.y + 0.75, this.lampMesh.position.z + 0.1, this.flicker * gust * this.power);
     const ease = Math.min(1, dt / 170);
     for (let c = 0; c < this.mask.length; c++) { this.mask[c] += (this.maskTo[c] - this.mask[c]) * ease; this.maskBytes[c * 4] = this.maskBytes[c * 4 + 3] = Math.round(this.mask[c] * 255); }
     shared.uMask.value.needsUpdate = true;

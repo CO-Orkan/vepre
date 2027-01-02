@@ -176,6 +176,10 @@ const SOUNDS = {
   appel: () => { for (let i = 0; i < 3; i++) struck(220, [[1, 1, 2], [1.19, 0.5, 1.6], [2.4, 0.3, 1]], { vol: 0.2, wet: 1, at: i * 0.26 }); hit('creak', { vol: 0.5, rate: 0.6, at: 0.5, wet: 0.7 }); },
   cri: () => { air(0.7, { from: 900, to: 5200, dur: 0.5, q: 5 }); struck(932, [[1, 1, 1.1], [1.06, 0.9, 1], [1.5, 0.5, 0.8], [2.1, 0.4, 0.5]], { vol: 0.24, wet: 1 }); hit('glass', { vol: 0.5, rate: 1.3, at: 0.3, wet: 0.8 }); },
   choke: () => { air(0.5, { from: 2400, to: 130, dur: 0.3, swell: false, q: 2 }); hit('glass', { vol: 0.5, rate: 0.6, wet: 0.6 }); hit('cloth', { vol: 0.5, at: 0.05 }); },
+  // Le lit du soleil
+  call: () => { for (let i = 0; i < 3; i++) struck(196 * [1, 1.189, 1.5][i], [[1, 1, 0.8], [2, 0.3, 0.5]], { vol: 0.13, wet: 0.9, at: i * 0.13 }); air(0.2, { from: 500, to: 1300, dur: 0.5, q: 4 }); },
+  rally: () => { strum(['D3', 'A3', 'D4', 'F4', 'A4'], 0.06, { vol: 0.32, wet: 0.9 }); air(0.5, { from: 200, to: 3000, dur: 0.6 }); hit('bell', { vol: 0.35, rate: 1.2, at: 0.25, wet: 1 }); sub(0.7, { from: 50, to: 90, dur: 0.8 }); },
+  iron: () => { hit('creak', { vol: 0.7, rate: 0.4, wet: 0.7 }); hit('plate', { vol: 0.9, rate: 0.35, at: 0.55, wet: 0.9 }); hit('stone', { vol: 0.9, rate: 0.45, at: 0.55 }); sub(1, { from: 90, to: 24, dur: 1.8, at: 0.55 }); air(0.6, { from: 2600, to: 90, dur: 1, swell: false, at: 0.5 }); },
   // La Forge
   anvil: () => { struck(620, [[1, 1, 1.1], [2.76, 0.6, 0.8], [5.4, 0.35, 0.5], [8.9, 0.2, 0.3]], { vol: 0.2, wet: 0.7 }); hit('plate', { vol: 0.5, rate: 0.8 }); sub(0.5, { from: 90, to: 40, dur: 0.3 }); },
   sear: () => { air(0.45, { from: 5200, to: 1500, dur: 0.55, swell: false, q: 0.7 }); hit('cloth', { vol: 0.2, rate: 1.6 }); },
@@ -206,8 +210,8 @@ addEventListener('pointerdown', () => { try { boot(); } catch { /* pas de son */
 let pad = null, warmth = 1, tune = null;
 // Morceaux : plusieurs versions qui s'enchaînent en fondu, lues au fil de l'eau pour ménager la mémoire des téléphones.
 const TUNES = { accueil: ['accueil'], exploration: ['exploration'], combat: ['combat1', 'combat2'], concierge: ['concierge'],
-  nef: ['nef'], choeur: ['choeur'], forge: ['forge'], allumeur: ['allumeur'], remontee: ['remontee'], victoire: ['victoire'], defaite: ['defaite'] }, FADE = 5;
-const ONCE = { victoire: 'accueil', defaite: null }; // joués une fois jusqu'à la dernière note, puis ce qui suit
+  nef: ['nef'], choeur: ['choeur'], forge: ['forge'], allumeur: ['allumeur'], couvrefeu: ['allumeur'], aube: ['victoire'], remontee: ['remontee'], victoire: ['victoire'], defaite: ['defaite'] }, FADE = 5;
+const ONCE = { victoire: 'accueil', aube: 'accueil', defaite: null }; // joués une fois jusqu'à la dernière note, puis ce qui suit
 const paused = {}; // ces morceaux reprennent là où un combat les a coupés, au lieu de toujours rejouer leur début
 let deck = null;
 function cue(name) {

@@ -291,6 +291,16 @@ const FIGURES = {
     k.add(rod(0.02, 0.024, 2.5, 8), { at: [0.45, 1.25, 0.36], lift: 0.15 }); k.add(limb([[0.45, 2.48, 0.36], [0.45, 2.62, 0.36], [0.33, 2.68, 0.38], [0.27, 2.56, 0.4]], 0.022), { lift: 0.4 }); k.add(turned([[0.075, 0], [0.06, 0.09], [0.001, 0.16]]), { at: [0.27, 2.42, 0.4], lift: 0.3 }); flame(k, [0.45, 2.52, 0.36], 1.2); // la perche, avec son éteignoir
     k.add(ring(0.07, 0.014), { at: [-0.37, 0.76, 0.38], lift: 0.4 }); for (let i = 0; i < 4; i++) k.add(ball(0.035), { at: [-0.42 + i * 0.035, 0.64 - (i % 2) * 0.04, 0.38], kind: FLAME }); // les braises volées
   },
+  couvrefeu(k) { // un couvercle de fer grand comme une cloche, et les bras qui le portent
+    base(k, 0.44);
+    k.add(turned([[0.56, 0], [0.575, 0.06], [0.52, 0.14], [0.49, 0.36], [0.4, 0.62], [0.23, 0.78], [0.1, 0.83]], { seg: 64, smooth: false }), { at: [0, 1.18, 0], lift: -0.62, fine: 20 });
+    for (const [y, r] of [[1.24, 0.565], [1.52, 0.5], [1.78, 0.41]]) k.add(ring(r, 0.022), { at: [0, y, 0], rot: [Math.PI / 2, 0, 0], lift: 0.3, fine: 30 });
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * TAU; k.add(ball(0.026, 8, 6), { at: [Math.cos(a) * 0.53, 1.34, Math.sin(a) * 0.53], lift: 0.55 }); if (i % 2) k.add(ball(0.022, 8, 6), { at: [Math.cos(a) * 0.47, 1.66, Math.sin(a) * 0.47], lift: 0.5 }); }
+    k.add(ring(0.12, 0.03), { at: [0, 2.1, 0], lift: 0.4 }); k.add(rod(0.05, 0.07, 0.08, 10), { at: [0, 2.01, 0], lift: 0.2 });
+    k.add(rod(0.5, 0.5, 0.02, 32), { at: [0, 1.17, 0], lift: -0.98 }); k.add(rod(0.016, 0.016, 0.34, 6), { at: [0, 1.02, 0], lift: 0.3 }); k.add(ball(0.08), { at: [0, 0.83, 0], scale: [1, 1.2, 1], lift: 0.35 }); // le battant
+    for (let i = 0; i < 3; i++) k.add(box(0.15, 0.028, 0.02), { at: [(i - 1) * 0.17, 1.44 + (i % 2) * 0.03, 0.5 - Math.abs(i - 1) * 0.045], rot: [-0.14, (i - 1) * 0.36, (i - 1) * -0.1], kind: FLAME }); // le jour passe par les fentes
+    for (let i = 0; i < 13; i++) { const a = (i / 13) * TAU + 0.15, c = Math.cos(a), s = Math.sin(a), R = 0.1 + (i % 3) * 0.05, e = 0.36 + ((i * 7) % 5) * 0.075, h = 0.42 + ((i * 5) % 4) * 0.1, w = ((i * 3) % 5 - 2) * 0.16, b = a + w; k.add(limb([[Math.cos(a - w) * R, 0.08, Math.sin(a - w) * R], [Math.cos(b) * e, h, Math.sin(b) * e], [Math.cos(a + w * 0.3) * 0.36, h + 0.34, Math.sin(a + w * 0.3) * 0.36], [c * 0.52, 1.17, s * 0.52]], 0.046, (t) => 1.2 - Math.abs(t - 0.45) * 0.9), { lift: -0.2, fine: 26 }); k.add(ball(0.05, 10, 8), { at: [Math.cos(b) * e, h, Math.sin(b) * e], lift: 0 }); k.add(ball(0.055, 10, 8), { at: [c * 0.53, 1.18, s * 0.53], scale: [1, 0.8, 1], lift: 0.25 }); for (const d of [-0.08, 0, 0.08]) k.add(limb([[Math.cos(a + d) * 0.55, 1.17, Math.sin(a + d) * 0.55], [Math.cos(a + d) * 0.61, 1.22, Math.sin(a + d) * 0.61], [Math.cos(a + d) * 0.57, 1.3, Math.sin(a + d) * 0.57]], 0.014, () => 1, 5), { lift: 0.4 }); }
+  },
   inconnu(k) { k.add(turned([[0.27, 0], [0.24, 0.3], [0.14, 0.6], [0.16, 0.78], [0.001, 0.92]], { folds: 0.16, count: 5 }), { lift: -0.4 }); for (const s of [-1, 1]) k.add(ball(0.035), { at: [s * 0.07, 0.72, 0.15], kind: EYE }); },
 };
 const made = new Map();
@@ -319,6 +329,12 @@ const PROPS = {
   creuset(k) { k.add(turned([[0.2, 0.02], [0.34, 0.16], [0.42, 0.42], [0.38, 0.58]], { smooth: true }), { lift: 0.02, fine: 18 }); k.add(ring(0.38, 0.045), { at: [0, 0.58, 0], rot: [Math.PI / 2, 0, 0], lift: 0.35 }); k.add(rod(0.35, 0.35, 0.03, 24), { at: [0, 0.55, 0], kind: FLAME }); for (const s of [-1, 1]) { k.add(ring(0.08, 0.025), { at: [s * 0.45, 0.44, 0], rot: [0, 0, 0], lift: 0.4 }); k.add(limb([[s * 0.1, 0.57, 0.36], [s * 0.13, 0.4, 0.42], [s * 0.12, 0.2, 0.37]], 0.03, (t) => 1.2 - t), { kind: FLAME }); } for (let i = 0; i < 3; i++) { const a = (i * TAU) / 3 + 0.5; k.add(limb([[Math.cos(a) * 0.3, 0.2, Math.sin(a) * 0.3], [Math.cos(a) * 0.42, 0.1, Math.sin(a) * 0.42], [Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4]], 0.04), { lift: 0.2 }); } },
   reverbere(k) { post(k); flame(k, [0, 1.32, 0], 1.9); k.add(ball(0.07), { at: [0, 1.42, 0], kind: FLAME }); },
   eteint(k) { post(k); k.add(limb([[0, 1.5, 0], [0.05, 1.62, 0.02], [-0.03, 1.78, 0]], 0.02, point), { lift: -0.4 }); },
+  // Le soleil, à moitié pris dans la pierre, percé d'un trou par expédition.
+  soleil(k) {
+    k.add(ball(0.46, 36, 22), { at: [0, 0.16, 0], kind: FLAME });
+    for (let i = 0; i < 26; i++) { const y = 0.1 + 0.84 * (((i * 7) % 26) / 26), a = i * 2.4, r = Math.sqrt(1 - y * y); k.add(ball(0.035 + (i % 3) * 0.013, 9, 7), { at: [Math.cos(a) * r * 0.45, 0.16 + y * 0.45, Math.sin(a) * r * 0.45], lift: -0.98 }); }
+    for (let i = 0; i < 11; i++) { const a = (i / 11) * TAU + (i % 2) * 0.12, h = 0.16 + ((i * 5) % 4) * 0.05; k.add(box(0.26, h, 0.15), { at: [Math.cos(a) * 0.46, h / 2 - 0.02, Math.sin(a) * 0.46], rot: [0.12, Math.PI / 2 - a, 0.1 * ((i % 3) - 1)], fine: 17, lift: 0.02 }); }
+  },
   maillon(k) { k.add(new THREE.TorusGeometry(0.06, 0.02, 6, 12), { lift: 0.55 }); },
   // La sortie de la Remontée : un porche large de trois cases, et la herse qui s'y lève.
   porche(k) { for (const x of [-1.55, 1.55]) { k.add(box(0.3, 1.75, 0.34), { at: [x, 0.87, 0], fine: 15 }); k.add(box(0.42, 0.14, 0.46), { at: [x, 0.07, 0], lift: 0.1, fine: 15 }); k.add(box(0.4, 0.12, 0.44), { at: [x, 1.72, 0], lift: 0.15, fine: 15 }); } k.add(box(3.5, 0.24, 0.3), { at: [0, 1.88, 0], lift: 0.05, fine: 15 }); },
@@ -332,7 +348,7 @@ const PROPS = {
 export function prop(name) { const k = new Kit(); PROPS[name](k); return k.build(); }
 
 /** Le plateau : dalles inégales, et dessous la ville bâtie à l'envers. */
-export function slab({ w, h, doors = [], seed = 1, nave = false, forge = false }) {
+export function slab({ w, h, doors = [], seed = 1, nave = false, forge = false, bed = false }) {
   let s = seed; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
   const k = new Kit(), X = (c) => (c % w) - (w - 1) / 2, Z = (c) => Math.floor(c / w) - (h - 1) / 2;
   for (let c = 0; c < w * h; c++) k.add(box(0.965, 0.16, 0.965), { at: [X(c), -0.08 - rnd() * 0.025, Z(c)], rot: [0, (rnd() - 0.5) * 0.02, 0], kind: FLOOR, fine: 7.5 });
@@ -344,6 +360,10 @@ export function slab({ w, h, doors = [], seed = 1, nave = false, forge = false }
   // Façades renversées, accrochées sous les quatre bords : la caméra tourne autour.
   for (const [n, half, turn] of [[w, h / 2, 0], [h, w / 2, Math.PI / 2], [w, h / 2, Math.PI], [h, w / 2, -Math.PI / 2]]) for (let i = 0; i < n; i++) {
     const x = i - (n - 1) / 2, H = 0.9 + rnd() * 1.3, z = half - 0.35 - rnd() * 0.2, at = (a, y, b) => [a * Math.cos(turn) + b * Math.sin(turn), y, b * Math.cos(turn) - a * Math.sin(turn)];
+    if (bed) { // sous le lit du soleil, des racines de pierre, et rien d'autre
+      for (let j = 0; j < 3; j++) { const q = x + (j - 1) * 0.32, L = H * (0.8 + rnd()) + 0.5; k.add(limb([at(q, -0.1, z), at(q + (rnd() - 0.5) * 0.3, -L * 0.45, z + 0.06), at(q + (rnd() - 0.5) * 0.6, -L, z - 0.1)], 0.13 + rnd() * 0.07, (t) => 1.1 - t, 7), { lift: -0.25, kind: 3, fine: 11 }); }
+      continue;
+    }
     if (forge) { // sous la Forge, des cheminées la gueule en bas, et des enclumes au bout de leurs chaînes
       const L = H + 0.7, r = i % 2 ? 0.2 : 0.34;
       k.add(rod(r * 1.15, r, L, 14), { at: at(x, -0.18 - L / 2, z), kind: 3, lift: -0.1, fine: 11 }); k.add(rod(r * 1.05, r * 1.35, 0.14, 14), { at: at(x, -0.2 - L, z), kind: 3, lift: 0.1, fine: 11 }); k.add(rod(r * 0.8, r * 0.8, 0.03, 14), { at: at(x, -0.28 - L, z), kind: FLAME });
