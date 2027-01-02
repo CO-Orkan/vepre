@@ -356,7 +356,7 @@ Un héros **déjà verrouillé reste disputable** : le choisir défie son joueur
 - Deck de 10 cartes au départ, 18 à 20 en fin d'expédition. Jamais moins de 8.
 - Après chaque combat, chacun choisit 1 carte parmi 3, ou aucune. Choix privé et simultané : pas d'attente, pas de conflit.
 - Chaque carte a une version **affûtée**.
-- Raretés : commune, rare, épique, légendaire, maudite. **Chaque classe a sa carte légendaire et au moins une épique.**
+- Raretés : commune (cadre blanc), rare (bleu), épique (violet), légendaire (orange), maudite (rouge). Les cartes de départ gardent un cadre gris. **Chaque classe a sa carte légendaire et au moins une épique.**
 - Une carte maudite est puissante mais coûte cher au groupe. Elle se prend toujours volontairement.
 
 | Exemple | Classe | Rareté | PA | Effet |

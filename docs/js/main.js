@@ -106,7 +106,7 @@ const heart = () => ({ x: innerWidth / 2, y: innerHeight * 0.45 });
 /** La carte choisie rejoint le deck de son héros. */
 function keepCard(el, h) {
   const a = middle(el), b = middle($(`.party [data-hero="${h}"] .bust`)); if (!a || !b || fx.calm.matches) return;
-  const box = document.createElement('div'), r = el.getBoundingClientRect(), K = card(el.dataset.ref), c = K.rar === 'legendaire' ? '#fff0c4' : '#a5efdb'; box.className = 'keep'; box.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`; box.append(el.cloneNode(true)); document.body.append(box); el.style.visibility = 'hidden';
+  const box = document.createElement('div'), r = el.getBoundingClientRect(), K = card(el.dataset.ref), c = HUE[K.rar] ?? '#f1e7d0'; box.className = 'keep'; box.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`; box.append(el.cloneNode(true)); document.body.append(box); el.style.visibility = 'hidden';
   fx.pace = 1; fx.wave(a, c, r.width * 1.3, 500); fx.sparks(a, c, GRAND.has(K.rar) ? 46 : 20, { s: GRAND.has(K.rar) ? 2 : 1.2, ms: 700 });
   box.animate([{ transform: 'none' }, { transform: 'scale(1.12) rotate(-2deg)', offset: 0.35, easing: 'cubic-bezier(.6,0,.9,.4)' }, { transform: `translate(${b.x - a.x}px,${b.y - a.y}px) scale(.12) rotate(12deg)`, opacity: 0.3 }], { duration: 620, easing: 'cubic-bezier(.2,.8,.3,1)' }).finished.finally(() => { box.remove(); fx.sparks(b, c, 14, { s: 0.7 }); });
 }
@@ -121,7 +121,7 @@ async function throwCard(e, K, C) {
   if (GRAND.has(K.rar) && !fx.calm.matches && !document.hidden) { // épique ou légendaire : toute la table regarde
     if (el) el.style.visibility = 'hidden';
     const spot = (id) => ({ ...chest(id), foot: stage.project(id, 0) }), ids = [...stage.units.keys()], foes = ids.filter((id) => id[0] !== 'h'), on = (e.touched ?? []).filter((id) => stage.units.has(id)), struck = on.filter((id) => id[0] !== 'h'), here = unitOf(e.id, C)?.c;
-    await spectacle({ K, html: cardHtml(e.card, { tag: 'div' }), name: esc(first(G()?.heroes[h]?.name ?? '')), rarity: RAR[K.rar], cls: K.cls, from: a, me: caster, foot: stage.project(e.id, 0), target: typeof e.to === 'string' ? spot(e.to) : null, foes: (struck.length || e.touched ? struck : foes).map(spot), allies: (K.id === 'absolution' ? [...new Set([e.id, ...on.filter((id) => id[0] === 'h')])] : ids.filter((id) => id[0] === 'h')).map(spot), cells: (C?.traps ?? []).filter((t) => here !== undefined && dist(C, t.c, here) === 1).map((t) => stage.project(t.c, 0)), dread: middle($('.dread .drops')), s, hot: e.boost }, { fx, stage, sound });
+    await spectacle({ K, html: cardHtml(e.card, { tag: 'div' }), name: esc(first(G()?.heroes[h]?.name ?? '')), rarity: `<i class="${K.rar}">${RAR[K.rar]}</i>`, cls: K.cls, from: a, me: caster, foot: stage.project(e.id, 0), target: typeof e.to === 'string' ? spot(e.to) : null, foes: (struck.length || e.touched ? struck : foes).map(spot), allies: (K.id === 'absolution' ? [...new Set([e.id, ...on.filter((id) => id[0] === 'h')])] : ids.filter((id) => id[0] === 'h')).map(spot), cells: (C?.traps ?? []).filter((t) => here !== undefined && dist(C, t.c, here) === 1).map((t) => stage.project(t.c, 0)), dread: middle($('.dread .drops')), s, hot: e.boost }, { fx, stage, sound });
     return K.to?.walk ? undefined : motion(e, K, near);
   }
   if (a && !fx.calm.matches && !document.hidden) {
@@ -324,6 +324,8 @@ const shadeLead = (name, html) => `<div class="lead body">${pic(name, 'shade')}<
 const lead = (name, html) => `<div class="lead">${name ? pic(name) : ''}<div>${html}</div></div>`;
 
 // --- Cartes ---------------------------------------------------------------------------------
+/** Couleur de chaque rareté, la même que dans style.css (`--rar`). */
+const HUE = { commune: '#f6f4ee', rare: '#4d9bff', epique: '#b366ff', legendaire: '#ff9422', maudite: '#ff6079' };
 const RAR = { base: 'de départ', commune: 'commune', rare: 'rare', epique: 'épique', legendaire: 'légendaire', maudite: 'maudite', wound: 'blessure' };
 function cardText(ref) { const K = card(ref), line = (k, n) => (K[k] ? `<span class="l ${k}">${icon(n.icon)}<span><b>${n.name} :</b> ${strong(fill(ref, K[k]))}</span></span>` : ''); return `<span class="t">${strong(fill(ref, K.text))}</span>${Object.entries(LINES).map(([k, n]) => line(k, n)).join('')}`; }
 /** Les chiffres d'une carte se lisent en premier. */
@@ -657,7 +659,7 @@ const panel = (title, body, cls = '') => { const g = G(), key = `${g.seed}|${g.p
 /** Ce qu'un écran montre en s'ouvrant : l'éclat des cartes rares, d'un objet, ou de la fin. */
 function reveal(g) {
   if (fx.calm.matches) return; fx.pace = 1;
-  if (g.phase === 'reward') document.querySelectorAll('.panel .cards .card').forEach((el, i) => { const K = card(el.dataset.ref); if (GRAND.has(K.rar)) setTimeout(() => { const p = middle(el); if (!p) return; const c = K.rar === 'legendaire' ? '#fff0c4' : '#f1e7d0'; fx.sparks(p, c, K.rar === 'legendaire' ? 54 : 26, { s: 2, ms: 900 }); fx.wave(p, c, p.w * 1.6, 800); fx.motes({ x: p.x, y: p.y + p.w * 0.5 }, c, 24, p.w / 60); sound(K.rar === 'legendaire' ? 'rally' : 'guard'); }, 420 + i * 130); });
+  if (g.phase === 'reward') document.querySelectorAll('.panel .cards .card').forEach((el, i) => { const K = card(el.dataset.ref); if (GRAND.has(K.rar)) setTimeout(() => { const p = middle(el); if (!p) return; const c = HUE[K.rar]; fx.sparks(p, c, K.rar === 'legendaire' ? 54 : 26, { s: 2, ms: 900 }); fx.wave(p, c, p.w * 1.6, 800); fx.motes({ x: p.x, y: p.y + p.w * 0.5 }, c, 24, p.w / 60); sound(K.rar === 'legendaire' ? 'rally' : 'guard'); }, 420 + i * 130); });
   if (g.phase === 'loot') setTimeout(() => { const p = middle($('.panel .relic .pic')); if (p) { fx.motes({ x: p.x, y: p.y + 20 }, '#fff0c4', 26, p.w / 50); fx.sparks(p, '#fff0c4', 24, { s: 1.3, ms: 700 }); } }, 380);
   if (g.phase === 'end' && !g.ended.dawn) setTimeout(() => { const p = middle($('.finale .pic')) ?? heart(); if (g.ended.won) { fx.daybreak(p, 2600); fx.motes(p, '#ffcf8f', 40, 3); } else { fx.choke('#0b0a0d', 2600, 1); fx.smoke(p, '#8d8470', 2.4); } }, 300);
 }

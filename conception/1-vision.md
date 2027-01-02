@@ -78,7 +78,7 @@ Cette règle remplace à elle seule la lumière, la menace, le mana et la monnai
 
 King's End est une gravure à l'encre sur papier clair. Ici, c'est l'inverse : une **plaque noire où la lumière gratte le dessin**. Ce que la lanterne éclaire apparaît en tailles fines couleur os ; le reste est du noir pur. Le style *est* la règle du jeu : un joueur voit littéralement ce que sa lumière lui apporte.
 
-- Le cuivre vif est réservé aux braises, et à elles seules. Un point cuivré à l'écran est toujours une ressource.
+- Le cuivre vif est réservé aux braises, et à elles seules. Un point cuivré à l'écran est toujours une ressource. Seule exception : le cadre orange des cartes légendaires.
 - Une encre par étage : vert-de-gris, lie-de-vin, bleu soufre.
 - L'architecture est à l'envers : escaliers au plafond, cloches dressées, portes dont le seuil est en haut.
 - Les héros et les monstres sont des figurines sculptées par le code, sur un plateau vu de trois quarts.
