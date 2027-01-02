@@ -21,10 +21,11 @@ float hatch(float c, float d){
 export const shared = {
   uLamp: { value: new THREE.Vector4(0, 1.2, 0, 1) }, uMask: { value: null }, uBoard: { value: new THREE.Vector2(7, 9) },
   uHue: { value: new THREE.Color(VERDIGRIS) }, uBone: { value: new THREE.Color(BONE) }, uEmber: { value: new THREE.Color(EMBER) }, uTime: { value: 0 },
-  uPave: { value: null }, uWall: { value: null }, uCut: { value: 0 }, // gravures des dalles et des façades, une fois chargées
+  uPave: { value: null }, uRelief: { value: null }, uWall: { value: null }, uFace: { value: null }, uCut: { value: 0 }, // gravures des dalles, de la maçonnerie et des façades, une fois chargées
+  uFeet: { value: Array.from({ length: 30 }, () => new THREE.Vector3()) }, uFeetN: { value: 0 }, // ce qui fait de l'ombre au sol : x, z, largeur
 };
 
-/** Chaque sommet porte aInk = (clarté propre, nature, finesse). Nature : 0 matière, 0.3 œil qui luit dans le noir, 1 flamme, 2 sol, 3 façade. */
+/** Chaque sommet porte aInk = (clarté propre, nature, finesse). Nature : 0 matière, 0.3 œil qui luit dans le noir, 1 flamme, 2 sol, 3 façade, 4 tranche du plateau. Finesse sous 21.5 : de la pierre. */
 export function scratch() {
   return new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
@@ -37,13 +38,22 @@ export function scratch() {
       precision highp float;
       layout(location=0) out vec4 oCol; layout(location=1) out vec4 oGeo;
       in vec3 vL, vN, vW, vInk; in float vZ;
-      uniform vec4 uLamp; uniform sampler2D uMask; uniform vec2 uBoard; uniform vec3 uHue, uBone, uEmber; uniform float uTime, uFade, uFlash, uShade, uCut; uniform sampler2D uPave, uWall;
+      uniform vec4 uLamp; uniform sampler2D uMask; uniform vec2 uBoard; uniform vec3 uHue, uBone, uEmber; uniform float uTime, uFade, uFlash, uShade, uCut; uniform sampler2D uPave, uRelief, uWall, uFace; uniform vec3 uFeet[30]; uniform int uFeetN;
       ${NOISE}
       ${HATCH}
       void main(){
         if(uFade>0. && noise(vL*9.)*.7+noise(vL*27.)*.3 < uFade) discard;
-        vec3 N=normalize(vN), V=normalize(cameraPosition-vW); if(dot(N,V)<0.) N=-N;
-        float wallK=step(2.5,vInk.y), floorK=step(1.5,vInk.y)*(1.-wallK), flame=step(.5,vInk.y)*(1.-floorK)*(1.-wallK);
+        vec3 N=normalize(vN), V=normalize(cameraPosition-vW), G; bool inner=dot(N,V)<0.; if(inner) N=-N; G=N;
+        float faceK=step(3.5,vInk.y), wallK=step(2.5,vInk.y), floorK=step(1.5,vInk.y)*(1.-wallK), flame=step(.5,vInk.y)*(1.-floorK)*(1.-wallK);
+        float stone=0., cut=uCut*max(floorK,max(wallK,step(vInk.y,.1)*step(vInk.z,22.5)*step(vInk.x,.16)));
+        // Le sol : une dalle sculptée par case, tournée au hasard. Sa pente accroche la lanterne.
+        if(floorK*cut>.5){
+          vec2 g=vW.xz+uBoard*.5, id=floor(g), f=g-id-.5; float k=hash(vec3(id+.37,uBoard.x)), j=hash(vec3(id+7.1,uBoard.y));
+          vec2 sg=vec2(k<.5?1.:-1.,fract(k*2.)<.5?1.:-1.); bool turn=fract(k*4.)<.5;
+          vec2 q=(turn?f.yx:f)*sg, gx=(turn?dFdx(g).yx:dFdx(g))*sg/3., gy=(turn?dFdy(g).yx:dFdy(g))*sg/3.; float n=j<.62?floor(j/.62*5.):5.+floor((j-.62)/.38*4.);
+          vec2 uv=(vec2(mod(n,3.),floor(n/3.))+q+.5)/3.; uv.y=1.-uv.y; gx.y=-gx.y; gy.y=-gy.y;
+          stone=textureGrad(uPave,uv,gx,gy).r; vec2 s=(textureGrad(uRelief,uv,gx,gy).rg-.5)*2.*sg; if(turn) s=s.yx; N=normalize(vec3(s.x,.9,s.y));
+        }
         // Le bord de la lumière suit exactement les cases, avec une lisière grattée à la main.
         vec2 jit=(vec2(noise(vW*5.),noise(vW*5.+9.))-.5)*.34;
         float mask=texture(uMask,(vW.xz+jit*floorK+uBoard*.5)/uBoard).r;
@@ -65,21 +75,30 @@ export function scratch() {
           ink=max(ink, smoothstep(1.05,1.3,b));
         }
         // Pierre gravée : les dalles au sol, la maçonnerie en façade. La lumière tombe en cercles, plus discrets.
-        float stone=0., cut=uCut*max(floorK,wallK);
         if(cut>.5){
-          stone=floorK>.5 ? texture(uPave,vW.xz*.27+.13).r : texture(uWall,vec2(vW.x+vW.z,vW.y)*.34).r;
-          ink=stone*(floorK>.5 ? clamp(b*1.25,0.,1.05)+ink*.3 : clamp(b*1.1,0.,.8));
+          if(faceK>.5){ // la tranche : corniche, puis ce qui pend dessous, quatre cases par image
+            bool side=abs(G.x)>.5; float a=(side?vW.z+uBoard.y*.5:vW.x+uBoard.x*.5)+(side?1.:0.)+(G.x+G.z<0.?2.:0.); vec4 t=texture(uFace,vec2(a*.25,1.+vW.y/3.2));
+            if(t.a<.5||vW.y<-3.15) discard; stone=t.g*1.25; ink=stone*mask*uLamp.w*.8*smoothstep(-3.6,-.1,vW.y); if(inner){ stone*=.25; ink*=.2; }
+            if(t.r-t.b>.35){ stone=0.; flame=1.; }
+          } else if(floorK>.5){
+            float shadow=1.; // figurines et décor : un creux sous le socle, puis une ombre qui fuit la lanterne
+            for(int i=0;i<uFeetN;i++){ vec3 p=uFeet[i]; vec2 o=vW.xz-p.xy, w=p.xy-uLamp.xz; float far=length(w); w/=max(far,.01); float l=min(1.25,.35+far*.45), t=clamp(dot(o,w),0.,l), d=length(o-w*t)/(p.z*(1.+t*.25)); shadow=min(shadow,1.-(1.-smoothstep(.55,1.15,d))*mix(.82,0.,smoothstep(0.,1.,t/l))*smoothstep(0.,.5,far+.25)); }
+            float glow=.5+1.15/(1.+D*D*.42); ink=stone*clamp(b*1.55*glow,0.,1.15)*shadow; stone*=mix(1.,shadow,.6);
+          } else {
+            vec3 w=abs(G); w/=w.x+w.y+w.z; vec3 P=wallK>.5?vW:vL; float z=vInk.y>2.5?.34:.52;
+            stone=texture(uWall,P.zy*z).r*w.x+texture(uWall,P.xz*z).r*w.y+texture(uWall,P.xy*z).r*w.z; ink=stone*clamp(b*1.5,0.,1.);
+          }
         }
-        vec3 col=uBone*ink;
+        vec3 col=mix(uBone,uEmber,cut*floorK*.34*exp(-D*D*.3))*ink;
         // Hors de la lumière : quelques traits rares, dans l'encre de l'étage.
         float dim=(1.-mask)*(.1+.22*key);
         float far=floorK>.5 ? hatch((vW.x+vW.z)*fr*.55+wob, dim*.35) : hatch((vL.y*.8+vL.x*.4)*fr*.7+wob, dim*1.1+rim*.3*(1.-mask));
-        if(cut>.5) far=stone*(floorK>.5?.42:.5)*(1.-mask);
+        if(cut>.5) far=stone*(floorK>.5?.3+.3*max(dot(N,normalize(vec3(-.5,.7,.5))),0.):.3+.35*key)*(1.-mask);
         col+=uHue*far*.62;
         if(flame>.5) col=mix(uEmber,uBone,smoothstep(.55,1.,dot(N,V))*.35)*(.9+.1*sin(uTime*9.+vW.x*7.));
         if(vInk.y>.2&&vInk.y<.4) col=uBone*.95;
         col=mix(col,uBone,uFlash);
-        oCol=vec4(col, max(mask,flame)*(floorK>.5?.45:1.)); oGeo=vec4(N*.5+.5,vZ);
+        oCol=vec4(col, max(mask,flame)*(floorK>.5?.45:1.)); oGeo=vec4(mix(G,vec3(0.,1.,0.),faceK)*.5+.5,vZ);
       }`,
   });
 }
@@ -107,7 +126,7 @@ export function painted(tex, hot) {
         float D=distance(uLamp.xz,vO.xz), b=uLamp.w*(.5+.75/(1.+D*D*.06));
         // Les ombres sont gravées, les clairs restent pleins.
         float cut=hatch((vL.y+vL.x*.4)*24.+(noise(vL*3.)-.5),clamp(l*1.7,0.,1.));
-        vec3 day=uBone*l*b*mix(.45+.75*cut,1.08,smoothstep(.3,.62,l));
+        vec3 day=uBone*l*b*mix(.72+.38*cut,1.08,smoothstep(.2,.5,l));
         vec3 night=uHue*(l*.34+cut*l*.3);
         vec3 col=mix(night,day,mask);
         if(uGhost>.5) col=uHue*(l*1.25+cut*l*.5)*(.82+.18*sin(uTime*2.3+vL.y*5.))*mix(.75,1.15,mask);
@@ -222,7 +241,7 @@ export class Plate {
           vec4 c=texture(tGeo,uv), a=texture(tGeo,uv+vec2(px.x*r,0.)), b=texture(tGeo,uv-vec2(px.x*r,0.)), d=texture(tGeo,uv+vec2(0.,px.y*r)), e=texture(tGeo,uv-vec2(0.,px.y*r));
           float here=step(.001,max(c.a,max(max(a.a,b.a),max(d.a,e.a))));
           float z=max(abs(a.a+b.a-2.*c.a),abs(d.a+e.a-2.*c.a))/max(c.a,.1), n=max(distance(a.rgb,b.rgb),distance(d.rgb,e.rgb));
-          float edge=max(smoothstep(.006,.014,z),smoothstep(.45,.8,n)*.8)*here;
+          float edge=max(smoothstep(.006,.014,z),smoothstep(.4,.62,n)*.8)*here;
           vec4 k=texture(tCol,uv);
           vec3 col=uBack+k.rgb;
           col=mix(col, mix(uHue*.62,uBone,k.a), edge*mix(.75,.95,k.a));

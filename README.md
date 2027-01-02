@@ -22,6 +22,7 @@ Sur GitHub : **Settings → Pages → Deploy from a branch**, branche `main`, do
 | `npm run stamp` | Versionne les fichiers, à lancer avant chaque publication |
 | `python tools/art.py` | Découpe les planches de `assets/` vers `docs/art/` (plusieurs minutes) |
 | `python tools/porte.py` | Le portail de l'entrée, après `tools/art.py` |
+| `python tools/plateau.py` | Dalles du plateau et façades sous les étages ; `dalles`, `1`, `2`, `3` ou `4` pour n'en refaire qu'une partie |
 | `python tools/compose.py` | Images provisoires, en attendant les vraies planches |
 | `npm run vendor` | Régénère `docs/vendor/` |
 

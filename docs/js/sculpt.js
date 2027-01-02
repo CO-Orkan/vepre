@@ -7,7 +7,7 @@ export const MATTER = 0, EYE = 0.3, FLAME = 1, FLOOR = 2;
 /** Assemble des morceaux en une seule géométrie. */
 class Kit {
   parts = [];
-  add(geo, { at = [0, 0, 0], rot = [0, 0, 0], scale = 1, lift = 0, kind = MATTER, fine = 22 } = {}) {
+  add(geo, { at = [0, 0, 0], rot = [0, 0, 0], scale = 1, lift = 0, kind = MATTER, fine = 23 } = {}) {
     const s = typeof scale === 'number' ? [scale, scale, scale] : scale;
     this.parts.push({ geo: geo.applyMatrix4(new THREE.Matrix4().compose(V(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), V(...s))), ink: [lift, kind, fine] });
     return this;
@@ -347,38 +347,16 @@ const PROPS = {
 };
 export function prop(name) { const k = new Kit(); PROPS[name](k); return k.build(); }
 
-/** Le plateau : dalles inégales, et dessous la ville bâtie à l'envers. */
-export function slab({ w, h, doors = [], seed = 1, nave = false, forge = false, bed = false }) {
-  let s = seed; const rnd = () => { s = (s * 16807) % 2147483647; return s / 2147483647; };
+/** Le plateau : le sol, ses portes, et dessous la ville bâtie à l'envers. */
+export function slab({ w, h, doors = [] }) {
   const k = new Kit(), X = (c) => (c % w) - (w - 1) / 2, Z = (c) => Math.floor(c / w) - (h - 1) / 2;
-  for (let c = 0; c < w * h; c++) k.add(box(0.965, 0.16, 0.965), { at: [X(c), -0.08 - rnd() * 0.025, Z(c)], rot: [0, (rnd() - 0.5) * 0.02, 0], kind: FLOOR, fine: 7.5 });
+  k.add(new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2), { kind: FLOOR, fine: 7.5 });
   for (const c of doors) {
     const x = X(c), z = Z(c), side = Math.abs(x) > Math.abs(z) || z === 0, ox = side ? Math.sign(x) * 0.62 : 0, oz = side ? 0 : Math.sign(z) * 0.62, r = [0, side ? Math.PI / 2 : 0, 0];
     for (const d of [-1, 1]) k.add(box(0.16, 1.15, 0.18), { at: [x + ox + (side ? 0 : d * 0.5), 0.5, z + oz + (side ? d * 0.5 : 0)], rot: r, fine: 15 });
     k.add(box(1.2, 0.18, 0.22), { at: [x + ox, 1.14, z + oz], rot: r, fine: 15 });
   }
-  // Façades renversées, accrochées sous les quatre bords : la caméra tourne autour.
-  for (const [n, half, turn] of [[w, h / 2, 0], [h, w / 2, Math.PI / 2], [w, h / 2, Math.PI], [h, w / 2, -Math.PI / 2]]) for (let i = 0; i < n; i++) {
-    const x = i - (n - 1) / 2, H = 0.9 + rnd() * 1.3, z = half - 0.35 - rnd() * 0.2, at = (a, y, b) => [a * Math.cos(turn) + b * Math.sin(turn), y, b * Math.cos(turn) - a * Math.sin(turn)];
-    if (bed) { // sous le lit du soleil, des racines de pierre, et rien d'autre
-      for (let j = 0; j < 3; j++) { const q = x + (j - 1) * 0.32, L = H * (0.8 + rnd()) + 0.5; k.add(limb([at(q, -0.1, z), at(q + (rnd() - 0.5) * 0.3, -L * 0.45, z + 0.06), at(q + (rnd() - 0.5) * 0.6, -L, z - 0.1)], 0.13 + rnd() * 0.07, (t) => 1.1 - t, 7), { lift: -0.25, kind: 3, fine: 11 }); }
-      continue;
-    }
-    if (forge) { // sous la Forge, des cheminées la gueule en bas, et des enclumes au bout de leurs chaînes
-      const L = H + 0.7, r = i % 2 ? 0.2 : 0.34;
-      k.add(rod(r * 1.15, r, L, 14), { at: at(x, -0.18 - L / 2, z), kind: 3, lift: -0.1, fine: 11 }); k.add(rod(r * 1.05, r * 1.35, 0.14, 14), { at: at(x, -0.2 - L, z), kind: 3, lift: 0.1, fine: 11 }); k.add(rod(r * 0.8, r * 0.8, 0.03, 14), { at: at(x, -0.28 - L, z), kind: FLAME });
-      for (let j = 1; j < L / 0.45; j++) k.add(ring(r * 1.1, 0.02), { at: at(x, -0.18 - j * 0.45, z), rot: [Math.PI / 2, 0, 0], lift: 0.2 });
-      if (i % 2) { const n = 7 + Math.floor(rnd() * 8); for (let j = 0; j < n; j++) k.add(ring(0.05, 0.015), { at: at(x + 0.5, -0.22 - j * 0.085, z + 0.1), rot: [0, turn + (j % 2) * Math.PI / 2, 0], lift: 0.35 }); k.add(box(0.34, 0.12, 0.18), { at: at(x + 0.5, -0.3 - n * 0.085, z + 0.1), rot: [0, turn, 0], lift: 0.1 }); k.add(box(0.16, 0.14, 0.14), { at: at(x + 0.5, -0.43 - n * 0.085, z + 0.1), rot: [0, turn, 0], lift: 0 }); }
-      continue;
-    }
-    if (nave) { // sous la Nef, des clochers la pointe en bas, et leurs fenêtres en ogive
-      const L = H + 0.5, tip = 1.1 + rnd() * 0.9, slim = i % 2 ? 0.5 : 0.78;
-      k.add(box(slim, L, slim * 0.72), { at: at(x, -0.18 - L / 2, z), rot: [0, turn, 0], kind: 3, lift: -0.1, fine: 11 }); k.add(cone(slim * 0.62, tip, 8), { at: at(x, -0.18 - L - tip / 2, z), rot: [Math.PI, 0, 0], kind: 3, lift: 0, fine: 11 });
-      for (let j = 0; j < Math.floor(L / 0.6); j++) { const y = -0.5 - j * 0.6, f = z + slim * 0.36 + 0.005; k.add(box(0.13, 0.26, 0.02), { at: at(x, y, f), rot: [0, turn, 0], lift: -0.9 }); k.add(cone(0.092, 0.13, 4), { at: at(x, y - 0.19, f - 0.055), rot: [Math.PI, turn + Math.PI / 4, 0], lift: -0.9 }); }
-      continue;
-    }
-    k.add(box(0.86, H, 0.6), { at: at(x, -0.18 - H / 2, z), rot: [0, turn, 0], kind: 3, lift: -0.1, fine: 11 }); k.add(cone(0.62, 0.55, 4), { at: at(x, -0.18 - H - 0.27, z), rot: [Math.PI, Math.PI / 4, 0], scale: [1, 1, 0.72], kind: 3, lift: -0.1, fine: 11 });
-    for (let j = 0; j < Math.floor(H / 0.5); j++) if (rnd() < 0.8) k.add(box(0.16, 0.24, 0.02), { at: at(x + (rnd() - 0.5) * 0.35, -0.45 - j * 0.48, z + 0.305), rot: [0, turn, 0], lift: -0.9 });
-  }
+  // La tranche : une corniche, et la ville bâtie à l'envers qui pend dessous, gravée sur quatre pans (voir tools/plateau.py).
+  for (const [n, half, turn] of [[w, h / 2, 0], [h, w / 2, Math.PI / 2], [w, h / 2, Math.PI], [h, w / 2, -Math.PI / 2]]) k.add(new THREE.PlaneGeometry(n, 3.2), { at: [Math.sin(turn) * half, -1.6, Math.cos(turn) * half], rot: [0, turn, 0], kind: 4 });
   return k.build();
 }
