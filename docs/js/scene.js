@@ -3,6 +3,8 @@ import * as THREE from '../vendor/three.js';
 import { Fog } from './fog.js';
 import { BONE, DANGER, EMBER, Plate, VERDIGRIS, chasm, marker, painted, scratch, shared, pool, molten, daylight } from './ink.js';
 import { figure, lantern, slab, prop } from './sculpt.js';
+import { REST, curve, gesture, recoil } from './moves.js';
+import { RIGS } from './rigs.js';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -20,11 +22,27 @@ const lift = ({ done, need }) => 1.32 * Math.min(1, done / need); // hauteur de 
 const LEAN = -0.36; // penchées en arrière, vers la caméra
 const drawings = new Map();
 const picture = (name, ready) => { const img = new Image(); img.onload = () => { const t = new THREE.Texture(img); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = 4; t.needsUpdate = true; ready(t, img); }; img.onerror = () => ready(null); img.src = new URL(`../art/${name}.webp`, import.meta.url); };
+/** Le corps en grille souple, puis chaque morceau mobile posé devant. */
+function puppet(W, H, rig = { body: [1, 1], parts: [] }) {
+  const pos = [], uv = [], part = [], nor = [], idx = [], X = (x) => (x - 0.5) * W, Y = (y) => (1 - y) * H;
+  const sheet = ([x0, y0, x1, y1], [u0, v0, u1, v1], nx, ny, z, at, n) => {
+    const from = pos.length / 3;
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const a = i / nx, b = j / ny; pos.push(X(x0 + (x1 - x0) * a), Y(y0 + (y1 - y0) * b), z); uv.push(u0 + (u1 - u0) * a, 1 - v0 - (v1 - v0) * b); nor.push(0, 0, 1); part.push(at ? X(at[0]) : 0, at ? Y(at[1]) : 0, n); }
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const a = from + j * (nx + 1) + i, b = a + nx + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+  };
+  sheet([0, 0, 1, 1], [0, 0, ...rig.body], 10, 18, 0.3, null, 0);
+  rig.parts.forEach((p, i) => sheet(p.box, p.uv, 1, 1, 0.33 - i * 0.012, p.at, i + 1));
+  const g = new THREE.BufferGeometry(), F = (a, n) => new THREE.BufferAttribute(new Float32Array(a), n);
+  g.setAttribute('position', F(pos, 3)); g.setAttribute('uv', F(uv, 2)); g.setAttribute('normal', F(nor, 3)); g.setAttribute('aPart', F(part, 3)); g.setIndex(idx);
+  g.userData = { W, H, low: H * 0.1, tips: rig.parts.map((p) => ({ at: [X(p.at[0]), Y(p.at[1])], tip: [X(p.tip[0]), Y(p.tip[1])] })) };
+  return g;
+}
 function drawing(name) {
   if (!TALL[name]) return null;
   if (!drawings.has(name)) {
     const d = {}; drawings.set(name, d);
-    d.wait = new Promise((ok) => picture(`f-${name}`, (t, img) => { if (t) { d.tex = t; d.geo = new THREE.PlaneGeometry((TALL[name] * img.width) / img.height, TALL[name]).translate(0, TALL[name] / 2, 0.3); } ok(); }));
+    const rig = RIGS[name], flat = (ok) => picture(`f-${name}`, (t, img) => { if (t) { d.tex = t; d.geo = puppet(TALL[name] * img.width / img.height, TALL[name]); } ok(); });
+    d.wait = new Promise((ok) => (rig ? picture(`g-${name}`, (t) => { if (!t) return flat(ok); d.tex = t; d.geo = puppet(TALL[name] * rig.w / rig.h, TALL[name], rig); ok(); }) : flat(ok)));
   }
   return drawings.get(name);
 }
@@ -110,7 +128,7 @@ export class Stage {
     this.#clear();
     this.#board({ w: 7, h: 5, walls: [0, 6, 7], seed: 77 });
     const spots = team.length === 2 ? [[-1, 0.1, 0.75], [1, 0.1, -0.75]] : team.length === 3 ? [[-1.35, 0.1, 0.9], [0, -1, 0], [1.35, 0.1, -0.9]] : [[-1.75, 0.35, 1], [-0.72, -0.75, 0.4], [0.72, -0.75, -0.4], [1.75, 0.35, -1]];
-    team.forEach((cls, i) => { const m = new THREE.Mesh(), k = { mesh: m, turn: spots[i][2], size: 1 }; this.#skin(k, cls); m.position.set(spots[i][0], 0, spots[i][1]); m.rotation.y = k.turn; this.scene.add(m); this.units.set(`home${i}`, k); });
+    team.forEach((cls, i) => { const m = new THREE.Mesh(), k = { mesh: m, turn: spots[i][2], size: 1 }; this.#skin(k, cls); m.position.set(spots[i][0], 0, spots[i][1]); k.home = m.position.clone(); m.rotation.y = k.turn; this.scene.add(m); this.units.set(`home${i}`, k); });
     this.lampMesh.position.set(0, 0, 0.75); this.lampHome = this.lampMesh.position;
     this.maskTo.fill(1); this.mask.fill(0.0);
     for (let c = 0; c < 35; c++) { const d = Math.hypot((c % 7) - 3, Math.floor(c / 7) - 2.6); this.maskTo[c] = d < 2.7 ? 1 : 0; }
@@ -136,7 +154,7 @@ export class Stage {
       if (k.look !== look) return;
       const old = k.mesh.material.uniforms; k.flat = !!d?.tex;
       k.mesh.geometry = k.flat ? d.geo : BLOCKS[look] ? prop(look) : look === 'cierge' ? prop('taper') : figure(look); k.mesh.material = k.flat ? painted(d.tex, LIT.has(look)) : scratch();
-      if (k.flat) k.mesh.material.uniforms.uGhost.value = k.ghost ? 1 : 0;
+      if (k.flat) { const u = k.mesh.material.uniforms, g = d.geo.userData; u.uGhost.value = k.ghost ? 1 : 0; if (g.H) u.uSize.value.set(g.low, g.H); k.mesh.frustumCulled = false; }
       if (old?.uFade) k.mesh.material.uniforms.uFade.value = old.uFade.value;
       k.mesh.rotation.order = 'YXZ'; k.mesh.userData.flat = k.flat; k.mesh.scale.setScalar(k.size); if (flip && k.flat) k.mesh.scale.x *= -1; if (!k.down) k.mesh.rotation.x = this.#lean(k);
     };
@@ -151,7 +169,7 @@ export class Stage {
     if (!k) {
       const mesh = new THREE.Mesh();
       k = { mesh, c: u.c, ghost: !!u.soul && !u.ally, size: ['concierge', 'basse', 'tenor', 'soprano', 'allumeur', 'couvrefeu'].includes(u.type) ? 1.1 : u.trait ? 1.36 : 1.2 }; this.#skin(k, look);
-      mesh.position.copy(this.at(u.c)); k.turn = u.side === 'hero' ? 3 : 0;
+      mesh.position.copy(this.at(u.c)); k.home = mesh.position.clone(); k.turn = u.side === 'hero' ? 3 : 0;
       this.scene.add(mesh);
       this.units.set(u.id, k);
     }
@@ -164,8 +182,8 @@ export class Stage {
     for (const u of C.units) {
       if (u.out) continue;
       const k = this.#unit(u), to = this.at(u.c);
-      if (k.c !== u.c || k.mesh.position.distanceTo(to) > 0.01) { k.c = u.c; if (now) k.mesh.position.copy(to); else this.#tween(160, (t) => k.mesh.position.lerp(to, t)); }
-      k.down = u.down; k.mesh.rotation.x = u.down ? -Math.PI / 2.15 : this.#lean(k); k.mesh.position.y = u.down ? 0.16 : 0;
+      if (k.c !== u.c || k.home.distanceTo(to) > 0.01) { k.c = u.c; if (now) k.home.copy(to); else this.#tween(160, (t) => k.home.lerp(to, t)); }
+      k.down = u.down; k.lie = u.down ? 1 : 0; k.worn = u.side === 'hero' && !u.down && u.hp <= u.max / 3;
       k.mesh.material.uniforms.uFade.value = 0;
       if (u.side === 'hero' && !u.down) this.#face(k, u, C);
     }
@@ -291,6 +309,7 @@ export class Stage {
   }
   /** Position à l'écran d'un point au-dessus d'une case ou d'une unité. */
   project(c, y = 0) { const p = (typeof c === 'number' ? this.at(c) : this.units.get(c)?.mesh.position.clone().setY(0) ?? new THREE.Vector3()); p.y = y; p.project(this.camera); return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight }; }
+  spot(at) { const p = at.clone().setY(0.02).project(this.camera); return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight }; }
   height(id) { const k = this.units.get(id); if (!k) return 1; k.mesh.geometry.boundingBox ?? k.mesh.geometry.computeBoundingBox(); return k.down ? 0.4 : k.mesh.geometry.boundingBox.max.y * k.mesh.scale.y + (k.flat ? 0.24 : 0); }
   /** Case sous le pointeur ; les figurines comptent, pas seulement le sol. */
   pick(x, y) {
@@ -309,7 +328,7 @@ export class Stage {
   /** Joue un événement du moteur. Renvoie une promesse tenue quand la suite peut commencer. */
   /** Pas de l'ombre : elle fond dans le sol, file en flaque sous les pieds des ennemis, et se relève ailleurs. */
   async #slip(k, cell) {
-    const m = k.mesh, u = m.material.uniforms, a = m.position.clone().setY(0), b = this.at(cell), d = b.clone().sub(a), far = d.length(), spot = new THREE.Mesh(this.markGeo, pool()), size = spot.material.uniforms.uSize;
+    const m = k.mesh, u = m.material.uniforms, a = k.home.clone(), b = this.at(cell), d = b.clone().sub(a), far = d.length(), spot = new THREE.Mesh(this.markGeo, pool()), size = spot.material.uniforms.uSize;
     k.turn = Math.atan2(d.x, d.z); spot.position.copy(a).setY(0.03); spot.rotation.order = 'YXZ'; spot.rotation.y = -Math.atan2(d.z, d.x); spot.scale.set(1.7, 1, 1.7); this.scene.add(spot);
     try {
       this.#tween(170, (t) => { size.value = smooth(t); });
@@ -317,12 +336,72 @@ export class Stage {
       this.fog.burst('shade', a, 0.35);
       await this.#tween(230, (t) => { const q = t * t; m.scale.y = k.size * (1 + 0.16 * Math.sin(Math.min(1, t * 2.4) * Math.PI) - 0.97 * q); u.uFade.value = Math.max(0, t - 0.55) * 1.5; });
       m.visible = false;
-      await this.#tween(170 + far * 75, (t) => { const q = smooth(t), run = Math.sin(t * Math.PI); m.position.lerpVectors(a, b, q); spot.position.copy(m.position).setY(0.03); spot.scale.set(1.7 + run * 1.5, 1, 1.7 - run * 0.75); });
-      m.position.copy(b); k.c = cell; m.visible = true; this.fog.burst('shade', b, 0.5);
+      await this.#tween(170 + far * 75, (t) => { const q = smooth(t), run = Math.sin(t * Math.PI); k.home.lerpVectors(a, b, q); spot.position.copy(k.home).setY(0.03); spot.scale.set(1.7 + run * 1.5, 1, 1.7 - run * 0.75); });
+      k.home.copy(b); k.c = cell; m.visible = true; this.fog.burst('shade', b, 0.5);
       await this.#tween(260, (t) => { const q = 1 - (1 - t) ** 3; m.scale.y = k.size * (0.03 + q * 0.97 + 0.22 * Math.sin(t * Math.PI)); u.uFade.value = Math.max(0, 0.6 - t * 1.4); });
       this.#tween(300, (t) => { size.value = 1 - t; }).then(() => { this.scene.remove(spot); spot.material.dispose(); });
       await this.#tween(260, (t) => { u.uShade.value = 1 - t; });
-    } finally { m.visible = true; m.scale.y = k.size; m.position.copy(b); u.uFade.value = u.uShade.value = 0; }
+    } finally { m.visible = true; m.scale.y = k.size; k.home.copy(b); u.uFade.value = u.uShade.value = 0; }
+  }
+  /** Fond une pose dans la suivante. `cue` : le coup porte ; `done` : la figurine est revenue à elle. */
+  #run(k, clip, { dir = null, reach = 0, trail = null } = {}) {
+    let cue; const my = k.stir = (k.stir ?? 0) + 1, hit = new Promise((ok) => { cue = ok; }); k.pose ??= { ...REST }; k.dir = dir ?? k.dir;
+    const go = async () => {
+      for (const [ms, to, c, o] of clip) {
+        if (k.stir !== my) break;
+        const a = { ...k.pose }, b = { ...REST, ...to }, e = curve(c); if (b.g) { b.f = b.g * reach; b.g = 0; }
+        if (o?.trail && trail) trail(o.trail, ms);
+        await this.#tween(ms, (t) => { if (k.stir === my) for (const n in b) k.pose[n] = a[n] + (b[n] - a[n]) * e(t); });
+        if (o?.hit) cue();
+      }
+      cue();
+    };
+    return { hit, done: go() };
+  }
+  /** Un geste, vers une unité ou une case s'il y a une cible. Tenu quand le coup porte. */
+  gesture(id, kind, to = null) {
+    const k = this.units.get(id); if (!k || k.down) return Promise.resolve();
+    const o = typeof to === 'number' ? this.at(to) : to && to !== id ? this.units.get(to)?.home : null, d = o ? o.clone().sub(k.home).setY(0) : null, far = d?.length() ?? 0;
+    if (d && far > 0.05) { k.turn = Math.atan2(d.x, d.z); d.normalize(); }
+    return this.#run(k, gesture(k.look, kind), { dir: far > 0.05 ? d : null, reach: Math.max(0.2, far - 0.62), trail: (n, ms) => this.onTrail?.(id, n, ms) }).hit;
+  }
+  /** Encaisse : repoussée à l'opposé du coup. */
+  #struck(k, e) {
+    const o = this.units.get(e.by), d = o && o !== k ? k.home.clone().sub(o.home).setY(0) : new THREE.Vector3(Math.sin(k.turn ?? 0), 0, Math.cos(k.turn ?? 0)).negate(); if (d.lengthSq() < 0.01) d.set(0, 0, 1); d.normalize();
+    const x = d.x * Math.cos(this.yaw) - d.z * Math.sin(this.yaw), s = Math.abs(x) < 0.25 ? 1 : Math.sign(-x) * ((k.side ?? 1) < 0 ? -1 : 1); k.from = s; k.away = d;
+    if (!e.n) { this.gesture(e.id, 'guard'); return; }
+    this.#run(k, recoil(Math.min(1, e.n / 10), s), { dir: d });
+  }
+  /** Marche d'une traite, le socle qui balance d'un pied sur l'autre. */
+  async #walk(k, path, forced) {
+    const pts = [k.home.clone(), ...path.map((c) => this.at(c))], n = path.length, quick = ['rampant', 'aveugle', 'mouchette', 'portebraise'].includes(k.look), my = k.stir = (k.stir ?? 0) + 1; k.pose ??= { ...REST }; let last = -1;
+    if (forced) { await this.#tween(70 + n * 60, (t) => { const q = (1 - (1 - t) ** 3) * n, i = Math.min(n - 1, Math.floor(q)); k.home.lerpVectors(pts[i], pts[i + 1], q - i); k.pose.bend = -0.3 * Math.sin(t * Math.PI); k.pose.f = 0; }); return; }
+    await this.#tween(90 + n * (quick ? 115 : 165), (t) => {
+      const q = (t < 0.5 ? t : t) * n, i = Math.min(n - 1, Math.floor(q)), a = pts[i], b = pts[i + 1], u = q - i; k.home.lerpVectors(a, b, u); k.turn = Math.atan2(b.x - a.x, b.z - a.z);
+      if (k.stir !== my) return;
+      const two = q * 2, hop = Math.abs(Math.sin(two * Math.PI / 2 * (quick ? 2 : 1))), fade = Math.min(1, t * 6, (1 - t) * 6); Object.assign(k.pose, REST, { y: hop * (quick ? 0.06 : 0.1), tilt: Math.sin(two * Math.PI / 2) * (quick ? 0.06 : 0.1) * fade, bend: 0.12 * fade, sq: 1 + (hop - 0.55) * 0.09 * fade, a: Math.sin(two * Math.PI) * (quick ? 0.35 : 0.12) * fade, b: -Math.sin(two * Math.PI) * (quick ? 0.35 : 0.12) * fade });
+      if (i !== last) { last = i; if (i) this.onStep?.(k.home); }
+    });
+    if (k.stir === my) { this.onStep?.(k.home); this.#run(k, [[60, { sq: 0.9 }, 'out'], [130, {}, 'back']]); }
+  }
+  /** Pose et respiration, appliquées à chaque image. */
+  #pose(k, s) {
+    if (!k.home) return; const p = k.pose ??= { ...REST }, m = k.mesh, u = m.material.uniforms, lie = k.lie ?? 0, still = calm.matches || k.down; k.beat ??= Math.random() * 9; const t = s + k.beat, br = still ? 0 : Math.sin(t * (k.worn ? 3.1 : 1.9)), d = k.dir;
+    m.position.copy(k.home); m.position.y = p.y * k.size + lie * 0.16; if (this.mode !== 'home') m.rotation.x = this.#lean(k) * (1 - lie) - lie * Math.PI / 2.15;
+    if (d && p.f) m.position.addScaledVector(d, p.f); if (d && p.w) { m.position.x -= d.z * p.w; m.position.z += d.x * p.w; }
+    if (!k.flat) { m.rotation.z = -p.tilt - p.bend * 0.6; if (m.visible && !k.flat) m.scale.y = k.size * p.sq; return; }
+    if (this.spot1 && k === this.units.get(this.spot1)) { u.uFlash.value = 0.16 + 0.1 * Math.sin(s * 6); k.lit1 = true; } else if (k.lit1) { k.lit1 = false; u.uFlash.value = 0; }
+    if (!u.uBody) return;
+    u.uArmA.value.set(p.a + br * 0.025, p.ax * k.size, p.ay * k.size, 0); u.uArmB.value.set(p.b - br * 0.025, p.bx * k.size, p.by * k.size, 0);
+    u.uBody.value.set(p.bend + br * 0.012 + (k.worn ? 0.09 : 0), p.sq * (1 + br * (k.worn ? 0.02 : 0.011)) * (k.worn ? 0.975 : 1), p.tilt, still ? 0 : 1);
+  }
+  /** Où est la pointe de l'arme, à l'écran. `part` : 'a' ou 'b' ; `q` : de l'épaule (0) à la pointe (1). */
+  tip(id, part = 'a', q = 1) {
+    const k = this.units.get(id), g = k?.mesh.geometry.userData, T = k?.flat && g?.tips?.[part === 'b' ? 1 : 0]; if (!T) return this.project(id, this.height(id) * 0.6);
+    const u = k.mesh.material.uniforms, A = (part === 'b' ? u.uArmB : u.uArmA).value, B = u.uBody.value, L = u.uSize.value, rot = (x, y, a) => [x * Math.cos(a) + y * Math.sin(a), y * Math.cos(a) - x * Math.sin(a)];
+    let [x, y] = rot((T.tip[0] - T.at[0]) * q, (T.tip[1] - T.at[1]) * q, A.x); x += T.at[0] + A.y; y += T.at[1] + A.z; const h = Math.min(1, Math.max(0, (T.at[1] - L.x) / (L.y - L.x)));
+    [x, y] = rot(x, y - L.x, B.x * h * (2 - h)); [x, y] = rot(x / Math.sqrt(B.y), L.x + y * B.y, B.z);
+    const p = new THREE.Vector3(x, y, 0.33); k.mesh.updateMatrixWorld(); p.applyMatrix4(k.mesh.matrixWorld).project(this.camera); return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight };
   }
   async play(e, C) {
     const k = this.units.get(e.id), f = k?.mesh.material.uniforms;
@@ -330,50 +409,39 @@ export class Stage {
       case 'move': {
         if (!k) return;
         if (e.shade && !calm.matches) return this.#slip(k, e.path.at(-1));
-        for (const c of e.path) { const a = k.mesh.position.clone(), b = this.at(c); if (!e.forced) k.turn = Math.atan2(b.x - a.x, b.z - a.z); await this.#tween(e.forced ? 90 : 125, (t) => { k.mesh.position.lerpVectors(a, b, smooth(t)); k.mesh.position.y = e.forced ? 0 : Math.sin(t * Math.PI) * 0.12; }); }
+        await this.#walk(k, e.path, e.forced);
         k.c = e.path.at(-1);
         return;
       }
-      case 'strike': {
-        const o = this.units.get(e.to);
-        if (!k || !o) return;
-        const a = k.mesh.position.clone(), d = o.mesh.position.clone().sub(a), P = k.mesh.position, side = new THREE.Vector3(-d.z, 0, d.x).normalize(), far = d.length(); k.turn = Math.atan2(d.x, d.z); d.normalize();
-        const at = (f, y = 0, w = 0) => { P.copy(a).addScaledVector(d, f).addScaledVector(side, w); P.y = a.y + y; }, back = (ms, f) => this.#tween(ms, (t) => at(f * (1 - smooth(t))));
-        if (['shoot', 'chant', 'hook', 'bind'].includes(e.act)) { await this.#tween(70, (t) => at(-0.24 * t)); back(260, -0.24); return; } // recul de l'arbalète
-        if (e.type === 'rampant' || e.type === 'aveugle') { // se ramasse, bondit, retombe chez lui
-          const reach = Math.max(0.3, far - 0.45);
-          await this.#tween(130, (t) => at(-0.22 * smooth(t))); await this.#tween(210, (t) => at(-0.22 + (reach + 0.22) * t, Math.sin(t * Math.PI) * 0.75));
-          this.#tween(260, (t) => at(reach * (1 - t), Math.sin(t * Math.PI) * 0.35)); return;
-        }
-        if (['veilleur', 'concierge', 'ossuaire', 'basse', 'forgeur', 'allumeur', 'couvrefeu'].includes(e.type)) { // lent à lever, lourd à tomber
-          await this.#tween(290, (t) => at(-0.2 * smooth(t), 0.3 * smooth(t))); await this.#tween(95, (t) => at(-0.2 + 0.72 * t, 0.3 * (1 - t))); this.shake = 0.4; back(320, 0.52); return;
-        }
-        if (e.type === 'mouchette') { await this.#tween(240, (t) => at(0.6 * t, 0.12 * Math.abs(Math.sin(t * 9)), 0.24 * Math.sin(t * Math.PI * 3) * (1 - t))); back(170, 0.6); return; }
-        await this.#tween(230, (t) => at(t < 0.6 ? -0.15 * smooth(t / 0.6) : -0.15 + 0.57 * ((t - 0.6) / 0.4))); back(200, 0.42);
-        return;
-      }
-      case 'gate': { const m = this.gate?.[1], a = m?.position.y, b = lift(e); this.shake = 0.25; if (m) await this.#tween(380, (t) => { m.position.y = a + (b - a) * (1 - (1 - t) ** 3); }); return; }
+      case 'strike': return this.gesture(e.id, ['shoot', 'chant', 'hook', 'bind', 'cast'].includes(e.act) ? 'far' : 'hit', e.to);
+      case 'gate': { if (k) this.gesture(e.id, 'bless'); const m = this.gate?.[1], a = m?.position.y, b = lift(e); this.shake = 0.25; if (m) await this.#tween(380, (t) => { m.position.y = a + (b - a) * (1 - (1 - t) ** 3); }); return; }
       case 'post': this.#post(e.c, e.on); return wait(260 * this.pace);
-      case 'slam': this.shake = 0.5; this.mark({ danger: e.cells }); return wait(260 * this.pace);
-      case 'play': {
-        const t = typeof e.to === 'string' ? this.units.get(e.to) : null;
-        if (k && t && t !== k) { const a = k.mesh.position.clone(), d = t.mesh.position.clone().sub(a); k.turn = Math.atan2(d.x, d.z); d.normalize().multiplyScalar(0.25); await this.#tween(120, (q) => k.mesh.position.copy(a).addScaledVector(d, smooth(q))); this.#tween(160, (q) => k.mesh.position.copy(a).addScaledVector(d, 1 - smooth(q))); }
-        return;
-      }
+      case 'slam': this.shake = 0.5; this.hold = 50; this.mark({ danger: e.cells }); return wait(260 * this.pace);
       case 'hit': {
         if (!k) return;
-        if (e.n > 0) { this.shake = Math.max(this.shake ?? 0, Math.min(0.5, e.n * 0.035)); if (e.id[0] === 'h') this.#tween(500, (t) => { this.plate.post.uniforms.uHurt.value = 1 - t; }); }
-        this.#tween(260, (t) => { f.uFlash.value = (1 - t) * (e.n ? 0.95 : 0.35); });
+        if (!k.down) this.#struck(k, e);
+        if (e.n > 0) { this.shake = Math.max(this.shake ?? 0, Math.min(0.6, e.n * 0.045)); this.hold = Math.min(130, 45 + e.n * 8); this.punch = { at: k.home.clone(), k: Math.min(1, 0.25 + e.n / 14) }; if (e.id[0] === 'h') this.#tween(500, (t) => { this.plate.post.uniforms.uHurt.value = 1 - t; }); }
+        this.#tween(260, (t) => { f.uFlash.value = (1 - t) ** 2 * (e.n ? 0.85 : 0.3); });
         return wait(150 * this.pace);
       }
-      case 'die': case 'gone': if (k) { await this.#tween(330, (t) => { f.uFade.value = t; k.mesh.rotation.z = t * 0.5; k.mesh.position.y = -t * 0.25; }); this.scene.remove(k.mesh); this.units.delete(e.id); } return;
-      case 'fall': if (k) { k.down = true; return this.#tween(380, (t) => { k.mesh.rotation.x = -smooth(t) * Math.PI / 2.15; k.mesh.position.y = smooth(t) * 0.16; }); } return;
-      case 'lift': if (k) { k.down = false; return this.#tween(300, (t) => { k.mesh.rotation.x = -(1 - smooth(t)) * Math.PI / 2.15 + smooth(t) * this.#lean(k); k.mesh.position.y = (1 - t) * 0.16; }); } return;
-      case 'spawn': { const u = C?.units.find((x) => x.id === e.id); if (!u) return; const n = this.#unit(u), g = n.mesh.material.uniforms; return this.#tween(320, (t) => { g.uFade.value = 1 - t; }); }
+      case 'gone': if (k) { await this.#tween(420, (t) => { f.uFade.value = t; }); this.scene.remove(k.mesh); this.units.delete(e.id); } return;
+      case 'die': { // le coup de trop : soulevée, renversée, puis elle part en cendres
+        if (!k) return; const s = k.from ?? 1, P = (k.pose = { ...k.pose }), a = { ...P }, d = (k.away ?? new THREE.Vector3()).clone(), h = k.home.clone(); k.stir = (k.stir ?? 0) + 1;
+        await this.#tween(520, (t) => { const q = 1 - (1 - t) ** 2; P.tilt = a.tilt - s * 1.25 * q * q; P.bend = a.bend - s * 0.3 * Math.sin(t * Math.PI); P.a = a.a - s * 1.4 * q; P.b = a.b - s * 0.9 * q; P.y = Math.sin(Math.min(1, t * 1.5) * Math.PI) * 0.26; P.f = 0; k.home.copy(h).addScaledVector(d, 0.42 * q); f.uFade.value = Math.max(0, t - 0.34) * 1.52; });
+        this.scene.remove(k.mesh); this.units.delete(e.id); return;
+      }
+      case 'fall': if (k) { await this.#run(k, [[170, { sq: 0.8, bend: 0.3, a: 0.6, b: -0.3 }, 'out'], [160, { sq: 0.72, bend: 0.42, a: 0.9, b: -0.4 }, 'lin']]).done; k.down = true; const p = { ...k.pose }; await this.#tween(300, (t) => { const q = t * t; k.lie = q; for (const c in REST) k.pose[c] = p[c] + (REST[c] - p[c]) * q; }); this.shake = 0.5; } return;
+      case 'lift': if (k) { await this.#tween(380, (t) => { k.lie = 1 - smooth(t); }); k.down = false; this.gesture(e.id, 'bless'); } return;
+      case 'guard': if (k && !k.down) this.gesture(e.id, 'guard'); return;
+      case 'heal': if (k && !k.down) this.gesture(e.id, 'bless'); return;
+      case 'spawn': { // elle sort du sol, d'un coup d'épaule
+        const u = C?.units.find((x) => x.id === e.id); if (!u) return; const n = this.#unit(u), g = n.mesh.material.uniforms; n.pose ??= { ...REST }; this.shake = 0.25;
+        await this.#tween(430, (t) => { const q = 1 - (1 - t) ** 3; g.uFade.value = Math.max(0, 0.7 - t * 1.5); n.pose.y = -1.1 * (1 - q); n.pose.tilt = 0.25 * Math.sin(t * 9) * (1 - t); n.pose.sq = 1 + 0.14 * Math.sin(t * Math.PI); }); Object.assign(n.pose, REST); return;
+      }
       case 'trap': { this.shake = 0.3; const id = `jaws${e.c}`, m = this.props.get(id); if (m) { this.scene.remove(m); this.props.delete(id); } return wait(160 * this.pace); }
       case 'spend': this.flicker = 0.45; return;
       case 'ember': this.flicker = 1.6; return;
-      case 'leave': if (k) { await this.#tween(260, (t) => { f.uFade.value = t; }); this.scene.remove(k.mesh); this.units.delete(e.id); } return;
+      case 'leave': if (k) { const a = k.home.clone(); await this.#tween(340, (t) => { f.uFade.value = t * t; k.home.copy(a).add(new THREE.Vector3(0, 0, -0.7 * t)); k.pose.y = Math.abs(Math.sin(t * 9)) * 0.08; }); this.scene.remove(k.mesh); this.units.delete(e.id); } return;
       case 'foes': return wait(180 * this.pace);
       case 'rally': { if (k) { k.ghost = false; if (f.uGhost) f.uGhost.value = 0; this.#tween(700, (t) => { f.uFlash.value = (1 - t) * 0.95; }); } if (this.sun) this.sun.to = e.day; this.flicker = 1.7; return wait(260 * this.pace); }
       case 'lose': if (k) { k.ghost = true; if (f.uGhost) f.uGhost.value = 1; this.#tween(420, (t) => { f.uShade.value = Math.sin(t * Math.PI); }); } if (this.sun) this.sun.to = Math.max(0, this.sun.to - (e.to === 'calm' ? 1 : 0)); return wait(300 * this.pace);
@@ -389,7 +457,8 @@ export class Stage {
     // Trop lent plusieurs secondes de suite : on réduit la définition plutôt que la fluidité.
     this.slow = this.onShow ? 0 : document.visibilityState === 'visible' && dt > 34 ? this.slow + 1 : Math.max(0, this.slow - 2);
     if (this.slow > 70 && this.quality > 0.65) { this.quality *= 0.8; this.slow = 0; this.resize(); }
-    for (const t of this.tweens) { t.t += dt; const p = Math.min(1, t.t / t.ms); t.fn(p); if (p === 1) { this.tweens.delete(t); t.done(); } }
+    const beat = this.hold > 0 ? dt * 0.06 : dt; this.hold = Math.max(0, (this.hold ?? 0) - dt); // au contact, tout se fige un instant
+    for (const t of this.tweens) { t.t += beat; const p = Math.min(1, t.t / t.ms); t.fn(p); if (p === 1) { this.tweens.delete(t); t.done(); } }
     this.#glide(dt);
     const s = now / 1000; shared.uTime.value = s;
     for (const k of this.blocks) if (k.flat) k.mesh.rotation.y = this.yaw;
@@ -403,6 +472,7 @@ export class Stage {
       }
       let d = front(k.turn, this.yaw) - k.mesh.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); k.mesh.rotation.y += d * Math.min(1, dt / 110);
     }
+    for (const k of this.units.values()) this.#pose(k, s);
     this.#sag(); this.#shadows();
     if (this.lampFlat) this.lampMesh.rotation.y = this.yaw;
     if (this.mode === 'board') {
@@ -420,6 +490,7 @@ export class Stage {
     this.shake = (this.shake ?? 0) * Math.exp(-dt / 90);
     const j = calm.matches ? 0 : this.shake * 0.3, sway = this.mode === 'home' && !calm.matches ? Math.sin(s * 0.25) * 0.35 : 0;
     this.camera.position.set(this.eye.x + sway + (Math.random() - 0.5) * j, this.eye.y + (Math.random() - 0.5) * j, this.eye.z);
+    if (this.punch && !calm.matches) { const p = this.punch; p.k *= Math.exp(-dt / 130); if (p.k > 0.01) this.camera.position.lerp(p.at, p.k * 0.07); else this.punch = null; }
     if (this.mode === 'home') this.camera.lookAt(this.lookAt);
     if (!this.lazy || (this.beat = ((this.beat ?? 0) + 1) % 3) === 0) { // presque caché par une grande carte : une image sur trois suffit
       this.plate.print(this.scene, this.camera, { w: this.canvas.width, h: this.canvas.height, px: this.dpr * 1.05 });

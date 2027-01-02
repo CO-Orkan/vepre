@@ -84,8 +84,12 @@ function onMap(S, ev, a, mine, seat) {
 function menace(S, ev) {
   while (S.shadow >= schemeCost(S, S.scheme) && !S.curses[S.scheme]) {
     S.shadow -= schemeCost(S, S.scheme);
-    S.curses[S.scheme] = true; S.stats.schemes++;
-    ev.push({ t: 'scheme', id: S.scheme, cost: schemeCost(S, S.scheme) });
+    S.stats.schemes++; S.wrath = (S.wrath ?? 0) + 1;
+    if (!SCHEMES[S.scheme].now) S.curses[S.scheme] = true;
+    ev.push({ t: 'scheme', id: S.scheme, cost: schemeCost(S, S.scheme), wrath: S.wrath });
+    if (S.scheme === 'froid') for (const h of S.heroes) h.hp = Math.max(1, h.hp - 4);
+    if (S.scheme === 'fievre') for (const h of S.heroes) if (h.wounds < 3) { h.wounds++; h.deck.push('blessure'); }
+    if (S.scheme === 'faim') S.light = Math.max(0, S.light - 2);
     S.scheme = S.next; S.next = scheme(S);
     if (S.curses[S.scheme]) S.scheme = scheme(S);
   }
@@ -99,8 +103,8 @@ function fight(S, ev, r, kind) {
   begin(S, ev, { kind, foes, plan: r.plan, flip: r.flip });
 }
 function enter(S, ev, r) {
-  if (S.curses.embuscade && ['brasero', 'evenement', 'coffre'].includes(r.type)) {
-    delete S.curses.embuscade; S.todo = [{ k: 'room' }];
+  if (S.curses.embuscade && ['brasero', 'evenement', 'coffre', 'bivouac'].includes(r.type)) {
+    delete S.curses.embuscade; S.caught = true; S.todo = [{ k: 'room' }];
     ev.push({ t: 'tale', title: 'Embuscade', text: 'La porte claque derrière vous. Ils attendaient, cachés entre les piliers.' });
     return fight(S, ev, r, 'fight');
   }
@@ -287,10 +291,10 @@ function onEvent(S, ev, a, mine) {
   if (S.step.id === 'table') {
     const l = who('manger'), j = who('jeuner');
     for (const i of l) heal(S.heroes[i], 8);
-    if (!j.length) { darken(S, ev, 3); tale('Tout le monde mange. Quand vous relevez la tête, la moitié des bougies sont éteintes. Le donjon gagne 3 ombres.'); } else if (j.length === 1) { gain(S, ev, 1); tale(`${names(j)} ne touche à rien et soulève son assiette. Dessous, une braise encore rouge.`); } else tale(l.length ? `${names(l)} ${l.length > 1 ? 'mangent et reprennent' : 'mange et reprend'} des forces. Les autres surveillent la porte.` : 'Personne ne mange. Vous repartez le ventre vide.');
+    if (!j.length) { darken(S, ev, 4); tale('Tout le monde mange. Quand vous relevez la tête, la moitié des bougies sont éteintes. Le donjon gagne 4 ombres.'); } else if (j.length === 1) { gain(S, ev, 1); tale(`${names(j)} ne touche à rien et soulève son assiette. Dessous, une braise encore rouge.`); } else tale(l.length ? `${names(l)} ${l.length > 1 ? 'mangent et reprennent' : 'mange et reprend'} des forces. Les autres surveillent la porte.` : 'Personne ne mange. Vous repartez le ventre vide.');
   }
   if (S.step.id === 'morts') {
-    if (a.v === 'fouiller') { darken(S, ev, 2); S.todo.unshift({ k: 'loot' }); tale('Au fond d’un sac, un objet enveloppé dans un linge. Le donjon gagne 2 ombres.'); } else {
+    if (a.v === 'fouiller') { darken(S, ev, 3); S.todo.unshift({ k: 'loot' }); tale('Au fond d’un sac, un objet enveloppé dans un linge. Le donjon gagne 3 ombres.'); } else {
       for (const h of S.heroes) { const j = h.deck.indexOf('blessure'); if (j >= 0) { h.deck.splice(j, 1); h.wounds--; } else heal(h, 5); }
       tale('Vous leur fermez les yeux et vous lisez leurs noms dans le carnet. Puis vous dormez un peu, à côté d’eux.');
     }
@@ -298,14 +302,14 @@ function onEvent(S, ev, a, mine) {
   if (S.step.id === 'confession') {
     const l = who('avouer'), told = [];
     for (const i of l) { const h = S.heroes[i], c = shuffle(S, h.deck.flatMap((r, k) => (r.endsWith('+') || card(r).dead ? [] : [k])))[0]; h.hp = Math.max(1, h.hp - 4); if (c !== undefined) { told.push(`${h.name.split(' ')[0]} affûte ${card(h.deck[c]).name}`); h.deck[c] += '+'; } }
-    if (!l.length) darken(S, ev, 3);
-    tale(l.length ? `Le volet se referme. ${told.join(', ')}.` : 'Vous vous taisez. Derrière la grille, une plume gratte longtemps. Le donjon gagne 3 ombres.');
+    if (!l.length) darken(S, ev, 4);
+    tale(l.length ? `Le volet se referme. ${told.join(', ')}.` : 'Vous vous taisez. Derrière la grille, une plume gratte longtemps. Le donjon gagne 4 ombres.');
   }
   if (S.step.id === 'tronc') {
-    if (a.v === 'donner') { if (S.light < 2) fail('Il faut 2 braises.'); spend(S, ev, 2); S.todo.unshift({ k: 'reward', title: 'La main s’ouvre', picks: S.heroes.map((h) => offer(S, h.cls, ['rare', 'epique', 'legendaire'])) }); tale('Les deux braises disparaissent dans la fente. Le bronze grince, et la paume se retourne.'); } else { darken(S, ev, 3); S.todo.unshift({ k: 'loot' }); tale('Le couvercle cède au troisième coup. Les doigts de bronze se referment une seconde trop tard. Le donjon gagne 3 ombres.'); }
+    if (a.v === 'donner') { if (S.light < 2) fail('Il faut 2 braises.'); spend(S, ev, 2); S.todo.unshift({ k: 'reward', title: 'La main s’ouvre', picks: S.heroes.map((h) => offer(S, h.cls, ['rare', 'epique', 'legendaire'])) }); tale('Les deux braises disparaissent dans la fente. Le bronze grince, et la paume se retourne.'); } else { darken(S, ev, 4); S.todo.unshift({ k: 'loot' }); tale('Le couvercle cède au troisième coup. Les doigts de bronze se referment une seconde trop tard. Le donjon gagne 4 ombres.'); }
   }
   if (S.step.id === 'enfant') {
-    if (a.v === 'prendre') { gain(S, ev, 4); darken(S, ev, 2); tale('Il ne se débat pas. Quand vous vous retournez, le banc est vide. La lanterne gagne 4 braises, le donjon 2 ombres.'); } else {
+    if (a.v === 'prendre') { gain(S, ev, 4); darken(S, ev, 3); tale('Il ne se débat pas. Quand vous vous retournez, le banc est vide. La lanterne gagne 4 braises, le donjon 3 ombres.'); } else {
       for (const h of S.heroes) heal(h, 6);
       for (const r of S.floor.rooms) r.seen = r.known = true;
       tale('Il marche devant vous, dit ce qu’il y a derrière chaque porte, et partage son pain. Au dernier pilier, il souffle sa bougie et s’en va.');
@@ -321,11 +325,11 @@ function onEvent(S, ev, a, mine) {
   if (S.step.id === 'creuset') {
     const l = who('tremper'), told = [];
     for (const i of l) { const h = S.heroes[i]; h.hp = Math.max(1, h.hp - 5); for (const c of shuffle(S, h.deck.flatMap((r, k) => (r.endsWith('+') || card(r).dead ? [] : [k]))).slice(0, 2)) { told.push(card(h.deck[c]).name); h.deck[c] += '+'; } }
-    if (l.length === S.heroes.length) darken(S, ev, 3);
-    tale(!l.length ? 'Personne n’approche. La surface se ride encore un moment, puis elle se calme.' : `${names(l)} ${l.length > 1 ? 'plongent leurs armes' : 'plonge ses armes'} dans le métal. Affûtées : ${told.join(', ')}.${l.length === S.heroes.length ? ' Personne ne tenait le creuset, et il a débordé. Le donjon gagne 3 ombres.' : ''}`);
+    if (l.length === S.heroes.length) darken(S, ev, 4);
+    tale(!l.length ? 'Personne n’approche. La surface se ride encore un moment, puis elle se calme.' : `${names(l)} ${l.length > 1 ? 'plongent leurs armes' : 'plonge ses armes'} dans le métal. Affûtées : ${told.join(', ')}.${l.length === S.heroes.length ? ' Personne ne tenait le creuset, et il a débordé. Le donjon gagne 4 ombres.' : ''}`);
   }
   if (S.step.id === 'cloche') {
-    if (a.v === 'sonner') { S.shadow = 0; S.curses.embuscade = true; tale('Le son descend très bas. Les coups de marteau s’arrêtent partout à la fois. Puis des sabots se mettent en marche. Le donjon n’a plus une ombre en réserve.'); } else { for (const h of S.heroes) heal(h, 8); darken(S, ev, 2); tale('Les draps sentent le savon. À votre réveil, quelqu’un a aligné vos chaussures avec les sabots. Le donjon gagne 2 ombres.'); }
+    if (a.v === 'sonner') { S.shadow = 0; S.curses.embuscade = true; tale('Le son descend très bas. Les coups de marteau s’arrêtent partout à la fois. Puis des sabots se mettent en marche. Le donjon n’a plus une ombre en réserve.'); } else { for (const h of S.heroes) heal(h, 8); darken(S, ev, 3); tale('Les draps sentent le savon. À votre réveil, quelqu’un a aligné vos chaussures avec les sabots. Le donjon gagne 3 ombres.'); }
   }
   next(S, ev);
 }
@@ -347,8 +351,8 @@ function onGrave(S, ev, a, mine) {
   if (a.v === 'prendre') {
     const H = S.heroes[a.to], ref = st.cards[a.i];
     if (!H) fail('Héros inconnu.'); if (!ref) fail('Carte inconnue.');
-    H.deck.push(ref); sign(S, H, ref, st.i); T.robbed = true; r.done = true; darken(S, ev, 2);
-    ev.push({ t: 'tale', title: 'Une carte en moins', cls: T.cls, text: `Il faut desserrer les doigts un par un. ${H.name.split(' ')[0]} range « ${card(ref).name} » avec les siennes. Le donjon gagne 2 ombres.` });
+    H.deck.push(ref); sign(S, H, ref, st.i); T.robbed = true; r.done = true; darken(S, ev, 3);
+    ev.push({ t: 'tale', title: 'Une carte en moins', cls: T.cls, text: `Il faut desserrer les doigts un par un. ${H.name.split(' ')[0]} range « ${card(ref).name} » avec les siennes. Le donjon gagne 3 ombres.` });
     return next(S, ev);
   }
   if (a.v === 'veiller') {
@@ -398,7 +402,7 @@ function onClimb(S, ev, a, mine) {
 }
 /** Un étage plus bas. Celui qu'on quitte reste en l'état : on y repassera en remontant. */
 function descend(S, ev) {
-  S.floors.push(S.floor); S.depth++; S.deepest = S.depth - 1; S.floor = haunt(S, makeFloor(S)); S.events = shuffle(S, [...FLOORS[S.depth].events]);
+  S.floors.push(S.floor); S.depth++; S.wrath = 0; S.deepest = S.depth - 1; S.floor = haunt(S, makeFloor(S)); S.events = shuffle(S, [...FLOORS[S.depth].events]);
   for (const h of S.heroes) h.hp = Math.min(h.max, h.hp + Math.ceil(h.max / 3));
   S.step = S.wishes = null; S.phase = 'map';
   ev.push({ t: 'tale', title: FLOORS[S.depth].name, text: FLOORS[S.depth].arrive });

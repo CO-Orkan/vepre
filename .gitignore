@@ -4,3 +4,4 @@ node_modules/
 
 # Images et musiques d origine, lourdes : tools/art.py en tire docs/art
 assets/
+__pycache__/

@@ -3,7 +3,7 @@ import { Net, local, savedGame } from './net.js';
 import { Stage } from './scene.js';
 import { EMOTES, SIGNS } from './room.js';
 import { atGate, campHeal, canPlay, schemeCost, destinations, dist, boostCost, opened, steps, targets, unit, emberOf } from './combat.js';
-import { CARDS, card, fill } from './cards.js';
+import { CARDS, card, fill, values } from './cards.js';
 import { EVENTS, FLOORS, FOES, GLOOM, HEROES, PACKS, RELICS, SCHEMES, SONGS, TRAITS, lair, starter } from './content.js';
 import { icon, RELIC_ICON, ROOM_ICON } from './icons.js';
 import { ambience, enter, levels, play as sound, setVolume } from './audio.js';
@@ -73,7 +73,7 @@ async function show(m) {
   const C = m.game?.combat, was = G()?.combat; shady = null;
   for (const [i, e] of (m.events ?? []).entries()) {
     if (e.t === 'play') { const rest = m.events.slice(i + 1), end = rest.findIndex((x) => ['play', 'foes', 'round'].includes(x.t)); e.touched = [...new Set((end < 0 ? rest : rest.slice(0, end)).filter((x) => ['hit', 'heal'].includes(x.t)).map((x) => x.id))]; } // qui la carte va toucher, pour viser juste
-    if (e.t === 'combat') { if (!m.events.some((x) => x.t === 'enter')) await portal(); M = { ...m, events: [] }; sel = null; keep = {}; stage.arena(C, `c${C?.id}`, m.game.depth); if (e.kind === 'boss') scenes.push({ kind: 'tale', title: FLOORS[m.game.depth].bossName, text: FLOORS[m.game.depth].tale }); render(); continue; }
+    if (e.t === 'combat') { if (!m.events.some((x) => x.t === 'enter')) await portal(m.game.depth); M = { ...m, events: [] }; sel = null; keep = {}; stage.arena(C, `c${C?.id}`, m.game.depth); if (e.kind === 'boss') scenes.push({ kind: 'tale', title: FLOORS[m.game.depth].bossName, text: FLOORS[m.game.depth].tale }); render(); continue; }
     if (e.t === 'tale' || e.t === 'loot') { scenes.push({ kind: e.t, ...e, names: m.game.heroes.map((h) => h.name) }); sound(e.t === 'loot' ? 'loot' : 'door'); continue; }
     await animate(e, C);
   }
@@ -87,8 +87,19 @@ async function show(m) {
 }
 // --- Animation des cartes : elle quitte la main, se montre, puis son effet part vers la cible --------------------------------
 const fx = new Fx($('#fx'));
-/** Les portes claquent : le décor change pendant qu'elles sont fermées. */
-const portal = async () => { if (fx.calm.matches || document.hidden) return; fx.pace = 1; fx.doors(); await wait(330); };
+/** La porte de la salle se dresse devant vous, s'ouvre, et vous avancez. Le décor change pendant qu'elle est fermée. */
+const portal = async (depth = G()?.depth ?? 1) => {
+  if (fx.calm.matches || document.hidden) return;
+  const old = $('#porch'), n = Math.min(4, Math.max(1, depth)), d = document.createElement('div'); if (old) return;
+  d.id = 'porch'; d.className = 'room'; d.style.cssText = `--leaf:url(${new URL(`art/salle-${n}.webp`, document.baseURI)});--fire:url(${new URL(`art/salle-feu-${n}.webp`, document.baseURI)})`;
+  d.innerHTML = '<div class="scene"><i class="wall"></i><i class="floor"></i><i class="hole"></i><div class="doors"><i class="leaf"></i><i class="leaf"></i></div><i class="frame"></i><i class="hung"></i><i class="hung"></i><i class="veil-in"></i><i class="sunlit"></i></div>';
+  await Promise.race([Promise.all([`salle-${n}`, `salle-feu-${n}`, 'portail', 'maconnerie', 'lanterne'].map((x) => { const i = new Image(); i.src = `art/${x}.webp`; return i.decode().catch(() => {}); })), wait(900)]);
+  for (let i = 0; i < 10; i++) { const e = document.createElement('em'), r = Math.random; e.style.cssText = `--x:${(r() - 0.5) * 46};--y:${46 + r() * 44};--t:${3 + r() * 3}s;--w:${-r() * 6}s;--d:${(r() - 0.5) * 90}`; d.firstChild.append(e); }
+  const leave = () => d.remove(), skip = () => { d.style.pointerEvents = 'none'; d.style.transition = 'opacity .2s'; d.style.opacity = 0; setTimeout(leave, 220); };
+  d.addEventListener('pointerdown', skip, { once: true }); document.body.append(d); void d.offsetWidth; d.classList.add('lit');
+  setTimeout(() => d.classList.add('open'), 780); setTimeout(leave, 2750);
+  await wait(560); // fermée : on peut changer de salle derrière
+};
 /** Un bandeau qui passe au milieu de l'écran. `cls` : foe, turn, won, lost. */
 function banner(text, cls = '', ms = 950, img = '') { if (fx.calm.matches || document.hidden) return; for (const o of document.querySelectorAll('.omen')) o.remove(); const d = document.createElement('div'); d.className = `omen ${cls}`; d.style.animationDuration = `${ms}ms`; d.innerHTML = `${img ? pic(img) : ''}<span>${text}</span>`; document.body.append(d); setTimeout(() => d.remove(), ms); }
 const heart = () => ({ x: innerWidth / 2, y: innerHeight * 0.45 });
@@ -111,7 +122,7 @@ async function throwCard(e, K, C) {
     if (el) el.style.visibility = 'hidden';
     const spot = (id) => ({ ...chest(id), foot: stage.project(id, 0) }), ids = [...stage.units.keys()], foes = ids.filter((id) => id[0] !== 'h'), on = (e.touched ?? []).filter((id) => stage.units.has(id)), struck = on.filter((id) => id[0] !== 'h'), here = unitOf(e.id, C)?.c;
     await spectacle({ K, html: cardHtml(e.card, { tag: 'div' }), name: esc(first(G()?.heroes[h]?.name ?? '')), rarity: RAR[K.rar], cls: K.cls, from: a, me: caster, foot: stage.project(e.id, 0), target: typeof e.to === 'string' ? spot(e.to) : null, foes: (struck.length || e.touched ? struck : foes).map(spot), allies: (K.id === 'absolution' ? [...new Set([e.id, ...on.filter((id) => id[0] === 'h')])] : ids.filter((id) => id[0] === 'h')).map(spot), cells: (C?.traps ?? []).filter((t) => here !== undefined && dist(C, t.c, here) === 1).map((t) => stage.project(t.c, 0)), dread: middle($('.dread .drops')), s, hot: e.boost }, { fx, stage, sound });
-    return;
+    return K.to?.walk ? undefined : motion(e, K, near);
   }
   if (a && !fx.calm.matches && !document.hidden) {
     if (el) el.style.visibility = 'hidden';
@@ -125,9 +136,20 @@ async function throwCard(e, K, C) {
   }
   if (shady && K.to?.walk) return; // l'ombre suffit : voir Stage.#slip
   if (K.id === 'fumee') { sound('smoke'); stage.cloud('veil', e.id); }
-  await Promise.race([fx.cast(K, { a: caster, b: e.to === null ? null : b, foot: stage.project(e.id, 0), near, s, boost: e.boost }), wait(900)]);
+  await motion(e, K, near);
+  await Promise.race([fx.cast(K, { a: typeof e.to === 'string' && e.to !== e.id ? stage.tip(e.id) : caster, b: e.to === null ? null : b, foot: stage.project(e.id, 0), near, s, boost: e.boost }), wait(900)]);
   if (K.id === 'nuage') { sound('smoke'); stage.cloud('toxic', e.to); await wait(fx.calm.matches ? 0 : 420 * stage.pace); }
 }
+/** Le héros fait le geste de sa carte. Rend la main quand le coup porte, ou quand le trait part. */
+let turnabout = 0;
+function motion(e, K, near) {
+  const n = values(e.card), foe = typeof e.to === 'string' && e.to[0] !== 'h', st = styleOf(K), blade = ['steel', 'shadow'].includes(st) || (st === 'fire' && ['aldric', 'brom', 'nyra'].includes(K.cls));
+  const kind = foe ? (near && (blade || !n.d) ? (n.g || turnabout++ % 3 === 2 ? 'alt' : 'hit') : 'far') : typeof e.to === 'number' ? 'far' : e.to && e.to !== e.id ? 'bless' : n.d ? 'far' : n.g ? 'guard' : 'bless';
+  return Promise.race([stage.gesture(e.id, kind, e.to), wait(1200)]);
+}
+const TRAILS = { aldric: '#fffaf0', nyra: '#7fd0bd', ezekiel: '#a5efdb', seraphine: '#fff6dc', brom: '#f1e7d0', morrigan: '#8fe3c4', silas: '#f1e7d0', vesper: '#ff6079' };
+stage.onTrail = (id, part, ms) => { const k = stage.units.get(id), hero = id[0] === 'h'; if (k) fx.trail(() => stage.tip(id, part), () => stage.tip(id, part, 0.5), hero ? (style === 'fire' ? '#ff8b3d' : TRAILS[k.look] ?? '#f1e7d0') : k.look === 'allumeur' || k.look === 'forgeur' ? '#ff8b3d' : '#ff6079', ms, scaleOf(id)); };
+stage.onStep = (at) => { const p = stage.spot(at); fx.dust(p, 0.9); };
 /** Le Revenant montre la carte qu'il tire de son ancien deck. */
 async function hauntCard(e) {
   const a = chest(e.id), s = scaleOf(e.id); sound('card'); fx.eyes({ x: a.x, y: a.y - 12 * s }, 1.2 * s, e.ally ? '#ff8b3d' : undefined);
@@ -146,22 +168,20 @@ async function foeStrike(e, C) {
   const type = unitOf(e.id, C)?.type, a = chest(e.id), b = chest(e.to), s = scaleOf(e.to), blow = { ...e, type };
   fx.pace = stage.pace; foeStyle = FOE_STYLE[type] ?? 'claw';
   if (!e.ally) fx.eyes({ x: a.x, y: a.y - 8 * s }, s);
-  if (e.act === 'card') { const far = Math.hypot(a.x - b.x, a.y - b.y) > 120 * s, hue = e.ally ? '#fff1d6' : '#ffa3b1', deep = e.ally ? '#ff8b3d' : '#ff6079'; if (e.ally) foeStyle = 'holy'; if (far) { if (!e.ally) await fx.aim(a, b); sound(e.ally ? 'beam' : 'cri'); stage.play(blow, C); fx.bolt(a, b, hue, 360); await fx.orb(a, b, hue, { r: 9 }); fx.wave(b, deep, 60 * s, 360); } else { sound('heave'); await stage.play(blow, C); fx.slash(b, deep, 1.4 * s, 0.6); fx.slash(b, '#f1e7d0', 1.1 * s, -0.5, 80); } return; }
-  if (e.act === 'shoot') { await fx.aim(a, b); sound('arrow'); stage.play(blow, C); await fx.arrow(a, b, '#ffa3b1'); return; }
-  if (e.act === 'chant') { sound('cri'); fx.wave(a, '#ff6079', 70 * s, 380); stage.play(blow, C); await fx.orb(a, b, '#ffa3b1', { r: 9 }); fx.wave(b, '#ff6079', 60 * s, 360); return; }
-  if (e.act === 'hook' || e.act === 'bind') { sound('chain'); stage.play(blow, C); await fx.chain(a, b, s); return; }
+  if (e.act === 'card') { const far = Math.hypot(a.x - b.x, a.y - b.y) > 120 * s, hue = e.ally ? '#fff1d6' : '#ffa3b1', deep = e.ally ? '#ff8b3d' : '#ff6079'; if (e.ally) foeStyle = 'holy'; if (far) { const go = stage.gesture(e.id, 'far', e.to); if (!e.ally) fx.aim(a, b); await go; sound(e.ally ? 'beam' : 'cri'); fx.bolt(a, b, hue, 360); await fx.orb(a, b, hue, { r: 9 }); fx.wave(b, deep, 60 * s, 360); } else { sound('heave'); await stage.play(blow, C); fx.slash(b, deep, 1.1 * s, 0.6); } return; }
+  if (e.act === 'shoot') { const go = stage.play(blow, C); fx.aim(a, b); await go; sound('arrow'); await fx.arrow(stage.tip(e.id), b, '#ffa3b1'); return; }
+  if (e.act === 'chant') { sound('cri'); fx.wave(a, '#ff6079', 70 * s, 380); await stage.play(blow, C); fx.wave(a, '#ffa3b1', 90 * s, 300); await fx.orb(a, b, '#ffa3b1', { r: 9 }); fx.wave(b, '#ff6079', 60 * s, 360); return; }
+  if (e.act === 'hook' || e.act === 'bind') { await stage.play(blow, C); sound('chain'); await fx.chain(stage.tip(e.id), b, s); return; }
   if (type === 'rampant' || type === 'mouchette' || type === 'reliquaire' || type === 'aveugle' || type === 'coulee') sound('leap'); else if (type) sound('heave');
   if (e.act === 'snuff' || type === 'allumeur') thief = e.id;
   await stage.play(blow, C);
   if (type === 'veilleur') fx.crush(b, stage.project(e.to, 0), s);
-  if (type === 'penitent') { fx.slash(b, '#ff6079', 1.25 * s, -0.5); fx.slash(b, '#ffa3b1', 1.1 * s, 0.6, 90); }
   if (type === 'ossuaire') { fx.crush(b, stage.project(e.to, 0), s); fx.sparks(b, '#f1e7d0', 16, { s: 1.2 * s, up: 120 }); }
   if (type === 'forgeur') { fx.crush(b, stage.project(e.to, 0), 1.1 * s); fx.sparks(b, '#ff8b3d', 22, { s: 1.2 * s, up: 170 }); sound('anvil'); }
-  if (type === 'aveugle') fx.slash(b, '#ff6079', 1.2 * s, 0.9, 40);
-  if (type === 'mineur') { fx.slash(b, '#f1e7d0', s, -1); sound('anvil'); }
+  if (type === 'mineur') sound('anvil');
   if (type === 'couvrefeu') { fx.crush(b, stage.project(e.to, 0), 1.5 * s); fx.cracks(stage.project(e.to, 0), '#ff6079', 90 * s); fx.sigil({ x: b.x, y: b.y - 30 * s }, 'bell', '#ff6079', 1.6 * s); sound('toll', 0); }
-  if (type === 'allumeur') { fx.slash(b, '#ff8b3d', 1.7 * s, 0.35); fx.slash(b, '#fff1d6', 1.3 * s, 0.5, 70); fx.flames(b, 16, 1.2 * s); }
-  if (type === 'concierge') { fx.sigil({ x: b.x, y: b.y - 20 * s }, 'key', '#ff6079', 1.3 * s); fx.slash(b, '#ff6079', 1.5 * s, 0.5); fx.slash(b, '#f1e7d0', 1.2 * s, 0.8, 60); }
+  if (type === 'allumeur') { fx.flames(b, 16, 1.2 * s); }
+  if (type === 'concierge') { fx.sigil({ x: b.x, y: b.y - 20 * s }, 'key', '#ff6079', 1.3 * s); fx.crush(b, stage.project(e.to, 0), 1.2 * s); }
 }
 /** Les braises dépensées volent de la lanterne à la réserve du donjon. */
 function feed(n) {
@@ -195,19 +215,21 @@ async function animate(e, C) {
     if (e.on) { const l = middle($('.lamp .pic')); if (l) await fx.orb(l, p, '#ff8b3d', { arc: 40, r: 8, ms: 420 }); fx.flames(p, 18, 1.2 * s); fx.sparks(p, '#fff1d6', 14, { s, up: 80 }); } else { fx.smoke(p, '#8d8470', s); fx.wave(p, '#6c93bd', 80 * s, 420); }
   }
   if (e.t === 'slam' && unitOf(e.id, C)?.type === 'allumeur' && stage.mode === 'board') { // la perche balaie la croix
-    foeStyle = 'fire'; fx.pace = stage.pace; sound('sweep'); const s = scaleOf(e.id); stage.play(e, C);
+    foeStyle = 'fire'; fx.pace = stage.pace; await stage.gesture(e.id, 'hit'); sound('sweep'); const s = scaleOf(e.id); stage.play(e, C);
     e.cells.forEach((c, i) => setTimeout(() => { const q = stage.project(c, 0.05); fx.flames(q, 9, s); if (i % 3 === 0) fx.cracks(q, '#ff8b3d', 44 * s); }, fx.calm.matches ? 0 : i * 24 * stage.pace));
     return wait((fx.calm.matches ? 60 : 620) * stage.pace);
   }
   if (stage.mode === 'board' && SUN[e.t]) { const go = await SUN[e.t](e, C); await stage.play(e, C); return go; }
   if (e.t === 'slam' && e.ring && stage.mode === 'board') { // la cloche du Couvre-feu : trois ondes, et le fer tombe sur les cases marquées
-    foeStyle = 'crush'; fx.pace = stage.pace; const s = scaleOf(e.id), p = chest(e.id), cells = e.cells.filter((c) => !G()?.combat?.walls.includes(c)); sound('toll', 1); sound('slam'); stage.play(e, C);
+    foeStyle = 'crush'; fx.pace = stage.pace; const s = scaleOf(e.id), p = chest(e.id), cells = e.cells.filter((c) => !G()?.combat?.walls.includes(c)); await stage.gesture(e.id, 'hit'); sound('toll', 1); sound('slam'); stage.play(e, C);
     fx.sigil({ x: p.x, y: p.y - 60 * s }, 'bell', '#ff6079', 2.6 * s); for (let i = 0; i < 3; i++) fx.wave(stage.project(e.id, 0), i ? '#ff6079' : '#f1e7d0', (e.ring === 'near' ? 190 : 420 + i * 120) * s, 620 + i * 140);
     cells.forEach((c, i) => setTimeout(() => { const q = stage.project(c, 0); fx.cracks(q, '#ff6079', 42 * s); if (i % 3 === 0) fx.sparks(q, '#a99c80', 7, { s: 0.8 * s, up: 150, wide: Math.PI, from: -Math.PI / 2 }); }, fx.calm.matches ? 0 : 120 + i * 11));
     return wait((fx.calm.matches ? 60 : 620) * stage.pace);
   }
+  if (e.t === 'slam' && e.id && stage.mode === 'board') { const go = stage.gesture(e.id, 'hit'); if (!fx.calm.matches) await go; }
   if (e.t === 'slam' && stage.mode === 'board') { foeStyle = 'crush'; fx.pace = stage.pace; setTimeout(() => sound('slam'), fx.calm.matches ? 0 : 210 * stage.pace); const s = scaleOf(e.id), cells = e.cells.filter((c) => !G()?.combat?.walls.includes(c)); await Promise.race([Promise.all(cells.map((c, i) => fx.keyfall(stage.project(c, 0), 0.75 * s, i * 28))), wait(900)]); }
   if (e.t === 'song' && stage.mode === 'board') {
+    await stage.gesture(e.id, 'far');
     const s = scaleOf(e.id), p = chest(e.id); sound(e.song); foeStyle = e.song === 'grondement' ? 'crush' : 'quarrel'; fx.pace = stage.pace; float(e.id, SONGS[e.song].name, 'dmg');
     for (let i = 0; i < 3; i++) setTimeout(() => fx.wave(p, '#ff6079', (e.song === 'cri' ? 190 + i * 130 : 110 + i * 45) * s, 620), i * 130);
     if (e.song === 'grondement') { stage.play({ t: 'slam', cells: e.cells }, C); e.cells.forEach((c, i) => setTimeout(() => { const q = stage.project(c, 0); fx.cracks(q, '#ff6079', 46 * s); if (i % 2) fx.sparks(q, '#a99c80', 6, { s: 0.7 * s, up: 130, wide: Math.PI, from: -Math.PI / 2 }); }, 160 + i * 14)); }
@@ -219,7 +241,7 @@ async function animate(e, C) {
   if (e.t === 'hush') { sound('choke'); const s = scaleOf(e.id), p = chest(e.id); fx.pace = stage.pace; fx.cut(p, '#fff6dc', -0.5); fx.sigil({ x: p.x, y: p.y - 30 * s }, 'wind', '#f1e7d0', 1.3 * s); fx.sparks(p, '#fffaf0', 22, { s: 1.3 * s }); float(e.id, 'Chant brisé', 'good'); return wait((fx.calm.matches ? 60 : 380) * stage.pace); }
   if (e.id && stage.mode === 'board' && stage.units.has(e.id)) {
     const s = scaleOf(e.id), p = chest(e.id);
-    if (e.t === 'hit') { if (e.n) fx.impact(!e.by ? blameless(e, C) : e.by[0] === 'h' ? style : foeStyle, p, e.n, e.by?.[0] === 'h' ? s * force : s); else fx.sigil(p, 'shield', '#f1e7d0', s); if (e.plate) fx.sparks(p, '#fffaf0', 18, { s, up: 90 }); }
+    if (e.t === 'hit') { if (e.n && e.by && stage.units.has(e.by)) { const o = chest(e.by); fx.burst(p, e.by[0] === 'h' ? '#f1e7d0' : '#ff6079', Math.atan2(p.y - o.y, p.x - o.x), s * Math.min(1.5, 0.6 + e.n * 0.07) * (e.by[0] === 'h' ? force : 1)); } if (e.n) fx.impact(!e.by ? blameless(e, C) : e.by[0] === 'h' ? style : foeStyle, p, e.n, e.by?.[0] === 'h' ? s * force : s); else fx.sigil(p, 'shield', '#f1e7d0', s); if (e.plate) fx.sparks(p, '#fffaf0', 18, { s, up: 90 }); }
     if (e.t === 'guard') fx.sigil(p, 'shield', '#a5efdb', s);
     if (e.t === 'heal' || e.t === 'lift') fx.motes(p, '#c9f5e9', 18, s);
     if (e.t === 'burn') fx.flames(stage.project(e.id, 0.1), 12, s);
@@ -228,13 +250,14 @@ async function animate(e, C) {
   if (e.t === 'move' && shady === e.id && !e.forced) { e.shade = true; sound('slip'); setTimeout(() => stage.units.has(e.id) && fx.eyes(chest(e.id), 1.2 * scaleOf(e.id), '#a5efdb'), (700 + e.path.length * 75) * stage.pace); } else if (e.t === 'move') sound('step');
   if (e.t === 'hit') { sound(e.n ? 'hit' : 'block', e); if (e.plate) sound('plate'); float(e.id, e.n ? `−${e.n}` : 'Paré', e.n ? 'dmg' : 'word'); setHp(e.id, e.hp); }
   if (e.t === 'heal') { float(e.id, `+${e.n}`, 'good'); setHp(e.id, e.hp); }
-  if (e.t === 'guard') float(e.id, `+${e.n} Garde`, 'word');
+  if (e.t === 'guard') { float(e.id, `+${e.n} Garde`, 'word'); addGuard(e.id, e.n); }
+  if (e.t === 'die' || e.t === 'gone') row(e.id)?.classList.add('dead');
   if (e.t === 'note') float(e.id, e.text, 'word');
   if (e.t === 'dark') float(e.id, 'Obscurité', 'dmg');
   if (e.t === 'spawn') { sound('door'); const up = stage.play(e, C); if (stage.mode === 'board' && stage.units.has(e.id)) { const p = chest(e.id), s = scaleOf(e.id); fx.smoke(stage.project(e.id, 0.2), '#58b09c', 1.1 * s); setTimeout(() => stage.units.has(e.id) && fx.eyes(p, 1.3 * s), 260); } return up; }
   if (e.t === 'dark' && stage.mode === 'board') fx.smoke(chest(e.id), '#ff6079', scaleOf(e.id));
   if (e.t === 'phase' && (fx.calm.matches || document.hidden)) toast(e.text, 'bad');
-  if (e.t === 'scheme') scenes.push({ kind: 'tale', dark: true, title: SCHEMES[e.id].name, text: `Le donjon dépense ${e.cost ?? SCHEMES[e.id].cost} ombres. ${SCHEMES[e.id].text}` });
+  if (e.t === 'scheme') scenes.push({ kind: 'tale', dark: true, title: SCHEMES[e.id].name, text: `Le donjon dépense ${e.cost ?? SCHEMES[e.id].cost} ombres. ${SCHEMES[e.id].text}${e.wrath ? ' Le gardien de l’étage gagne 3 % de vie.' : ''}` });
   if (e.t === 'fall') toast(`${first(nameOf(e.id))} est à terre.`, 'bad');
   if (e.t === 'end' && !levels.music) sound(e.won ? 'won' : 'lost'); // avec la musique, le morceau de fin suffit
   await stage.play(e, C);
@@ -252,7 +275,8 @@ const MOMENTS = {
     const u = unitOf(e.id, C) ?? unitOf(e.id); if (stage.mode !== 'board' || !FOES[u?.type]?.boss) return; const p = chest(e.id), f = stage.project(e.id, 0), s = scaleOf(e.id); sound('boom'); sound('toll', 0); fx.pace = 1; stage.shake = 1.4; fx.flash('#fff3dc', 0.7, 520); fx.daybreak(p, 1500); fx.cracks(f, '#f1e7d0', 210 * s); for (const d of [0, 1, 2]) fx.wave(f, d ? '#f1e7d0' : '#ff6079', (150 + d * 130) * s, 700 + d * 200); fx.smoke(p, '#8d8470', 2 * s); fx.sparks(p, '#fff1d6', 50, { s: 2.4, up: 120, ms: 1000 }); return wait(fx.calm.matches ? 60 : 760); },
   phase(e, C) { const b = (C ?? G()?.combat)?.units.find((u) => FOES[u.type]?.boss && stage.units.has(u.id)); banner(esc(e.text), 'phase', 3400, b ? `f-${b.type}` : ''); sound('toll', 1); fx.pace = 1; stage.shake = 1; fx.choke('#8f1f35', 1500); if (b && stage.mode === 'board') { const p = chest(b.id), f = stage.project(b.id, 0), s = scaleOf(b.id); fx.eyes(p, 2 * s); fx.cracks(f, '#ff6079', 170 * s); for (const d of [0, 1, 2]) fx.wave(f, '#ff6079', (140 + d * 120) * s, 640 + d * 170); fx.smoke(p, '#ff6079', 1.6 * s); } return wait(fx.calm.matches ? 60 : 1300); },
   over(e) { if (e.how !== 'won' || stage.mode !== 'board') return; fx.pace = 1; stage.flicker = 1.8; const boss = G()?.combat?.kind === 'boss', out = G()?.combat?.kind === 'ascent'; banner(out ? 'Vous passez la herse' : boss ? 'La voie est libre' : 'Plus rien ne bouge', 'won', 1500); sound('rally'); for (const id of stage.units.keys()) if (id[0] === 'h') { const s = scaleOf(id); fx.wave(stage.project(id, 0), '#ffb367', 120 * s, 760); fx.motes(chest(id), '#fff1d6', 16, 1.2 * s); } },
-  scheme() { const a = middle($('.dread .drops')), b = heart(); fx.pace = 1; fx.choke('#1f5a4c', 1500, 0.9); if (a) for (let i = 0; i < 6; i++) setTimeout(() => fx.orb(a, b, '#a5efdb', { arc: 40 - i * 26, r: 9, ms: 520 }), i * 70); for (let i = 0; i < 9; i++) setTimeout(() => fx.eyes({ x: innerWidth * (0.08 + Math.random() * 0.84), y: innerHeight * (0.15 + Math.random() * 0.7) }, 0.7 + Math.random() * 1.3, '#a5efdb'), 250 + i * 60); return wait(fx.calm.matches ? 0 : 820); },
+  scheme(e) { const all = e.id === 'froid' || e.id === 'fievre'; if (all) setTimeout(() => G()?.heroes.forEach((h, i) => { const p = middle($(`.party [data-hero="${i}"] .bust`)); jolt(`h${i}`, 'struck'); if (p) { fx.smoke(p, e.id === 'froid' ? '#a5efdb' : '#ff6079', 0.8); fx.sparks(p, e.id === 'froid' ? '#a5efdb' : '#ff6079', 14, { s: 0.8 }); } }), 620); if (e.id === 'faim') setTimeout(() => { const p = middle($('.lamp .pic')); if (p) { fx.smoke(p, '#8d8470', 0.9); sound('snuff'); } }, 620);
+    const a = middle($('.dread .drops')), b = heart(); fx.pace = 1; fx.choke('#1f5a4c', 1500, 0.9); if (a) for (let i = 0; i < 6; i++) setTimeout(() => fx.orb(a, b, '#a5efdb', { arc: 40 - i * 26, r: 9, ms: 520 }), i * 70); for (let i = 0; i < 9; i++) setTimeout(() => fx.eyes({ x: innerWidth * (0.08 + Math.random() * 0.84), y: innerHeight * (0.15 + Math.random() * 0.7) }, 0.7 + Math.random() * 1.3, '#a5efdb'), 250 + i * 60); return wait(fx.calm.matches ? 0 : 820); },
   camp(e) {
     const p = middle($('.panel .lead .pic')) ?? heart(), to = middle($(`.party [data-hero="${e.h}"] .bust`)); fx.pace = 1;
     if (e.what === 'rest') { sound('heal'); fx.flames({ x: p.x, y: p.y + 30 }, 20, 1.6); fx.motes(p, '#c9f5e9', 24, 1.5); } else if (e.what === 'hone') { sound('anvil'); for (const i of [0, 1, 2]) setTimeout(() => { fx.sparks(p, i % 2 ? '#fff1d6' : '#ff8b3d', 24, { s: 1.5, up: 90 }); fx.slash(p, '#fff1d6', 1.5, -0.5 + i * 0.5); }, i * 170); } else if (e.what === 'forget') { sound('sear'); fx.flames({ x: p.x, y: p.y + 40 }, 30, 2); fx.smoke({ x: p.x, y: p.y - 20 }, '#8d8470', 1.5); } else if (e.what === 'watch') { sound('hush'); for (let i = 0; i < 6; i++) setTimeout(() => fx.eyes({ x: p.x + (i - 2.5) * 46, y: p.y - 30 + (i % 2) * 50 }, 1.1, '#a5efdb'), i * 80); } else return;
@@ -280,7 +304,11 @@ const nameOf = (id) => { const u = G()?.combat && unit(G().combat, id); return i
 // --- Petits messages ---------------------------------------------------------------------
 function toast(text, cls = '') { const d = document.createElement('div'); d.className = `toast ${cls}`; d.textContent = text; $('#toasts').append(d); setTimeout(() => d.remove(), 4200); while ($('#toasts').children.length > 3) $('#toasts').firstChild.remove(); }
 function float(id, text, cls) { const d = document.createElement('div'), p = stage.project(id, stage.height(id) + 0.1); d.className = `float ${cls}`; d.textContent = text; d.style.left = `${p.x}px`; d.style.top = `${p.y}px`; tags.append(d); setTimeout(() => d.remove(), 1100); }
-function setHp(id, hp) { const t = $(`[data-foot="${id}"]`, tags); if (!t) return; $('b', t) && ($('b', t).textContent = hp); const bar = $('i', t); if (bar) bar.style.width = `${(100 * hp) / t.dataset.max}%`; }
+/** Le portrait d'une unité : héros à gauche, ennemi à droite. */
+const row = (id) => $(id[0] === 'h' ? `.party [data-hero="${id.slice(1)}"]` : `.foes [data-foe="${id}"]`, app);
+function jolt(id, cls) { const r = row(id); if (!r) return; r.classList.remove('struck', 'shielded'); void r.offsetWidth; r.classList.add(cls); }
+function addGuard(id, n) { const g = row(id)?.querySelector('.gd'), b = g?.querySelector('b'); if (!b) return; b.textContent = Math.max(0, +b.textContent + n); g.classList.toggle('none', !+b.textContent); jolt(id, 'shielded'); }
+function setHp(id, hp) { const r = row(id), u = unitOf(id), now = r?.querySelector('.hp em'), line = r?.querySelector('.hp i'); if (now) { const old = parseInt(now.textContent, 10); now.firstChild.textContent = hp; line.style.width = `${(100 * hp) / (u?.max ?? r.max ?? hp)}%`; r.querySelector('.loss')?.remove(); if (hp < old) jolt(id, 'struck'); } const t = $(`[data-foot="${id}"]`, tags); if (!t) return; $('b', t) && ($('b', t).textContent = hp); const bar = $('i', t); if (bar) bar.style.width = `${(100 * hp) / t.dataset.max}%`; }
 function bubble(by, text) { const row = $(`[data-seat="${by}"]`, app); sound('alert'); if (!row) return toast(`${M?.seats[by]?.name} : ${text}`); const r = row.getBoundingClientRect(), d = document.createElement('div'); d.className = 'bubble'; d.textContent = text; d.style.left = `${Math.min(innerWidth - 170, r.left + 20)}px`; d.style.top = `${r.bottom - 6}px`; document.body.append(d); setTimeout(() => d.remove(), 3200); }
 function ping(by, cell) { if (stage.mode !== 'board') return; const p = stage.project(cell, 0), d = document.createElement('div'); d.className = 'ping'; d.textContent = M?.seats[by]?.name ?? ''; d.style.left = `${p.x}px`; d.style.top = `${p.y}px`; tags.append(d); sound('tap'); setTimeout(() => d.remove(), 1600); }
 
@@ -289,7 +317,8 @@ const pic = (name, cls = '') => `<img class="pic ${cls}" src="art/${name}.webp" 
 const ROOM_PIC = { entree: 'x-entree', combat: 's-renfort', elite: 's-mue', brasero: 'x-brasero', coffre: 'x-coffre', bivouac: 'x-bivouac', gardien: 'x-gardien', precedent: 'x-precedent' };
 const roomPic = (t) => (t === 'gardien' && G()?.depth > 1 ? ['x-choeur', 'x-allumeur', 'x-couvrefeu'][G().depth - 2] : ROOM_PIC[t]);
 /** Illustration d'un récit, retrouvée par son titre. */
-const TALE_PIC = { 'Un pas familier': 'x-revenant', Debout: 'x-revenant', 'La veillée': 'x-veillee', Brasero: 'x-brasero', 'Double fond': 'x-coffre', 'La Concierge': 'x-gardien', 'Le Chœur': 'x-choeur', 'La Nef inverse': 'x-nef', 'L’Allumeur': 'x-allumeur', 'La Forge du couchant': 'x-forge', 'La Remontée': 'x-remontee', 'Le Couvre-feu': 'x-couvrefeu', 'Le lit du soleil': 'x-lit', ...Object.fromEntries([...Object.entries(SCHEMES).map(([k, s]) => [s.name, `s-${k}`]), ...Object.entries(EVENTS).map(([k, e]) => [e.name, `e-${k}`])]) };
+const schemePic = (k) => SCHEMES[k].art ?? `s-${k}`;
+const TALE_PIC = { 'Un pas familier': 'x-revenant', Debout: 'x-revenant', 'La veillée': 'x-veillee', Brasero: 'x-brasero', 'Double fond': 'x-coffre', 'La Concierge': 'x-gardien', 'Le Chœur': 'x-choeur', 'La Nef inverse': 'x-nef', 'L’Allumeur': 'x-allumeur', 'La Forge du couchant': 'x-forge', 'La Remontée': 'x-remontee', 'Le Couvre-feu': 'x-couvrefeu', 'Le lit du soleil': 'x-lit', ...Object.fromEntries([...Object.entries(SCHEMES).map(([k, s]) => [s.name, schemePic(k)]), ...Object.entries(EVENTS).map(([k, e]) => [e.name, `e-${k}`])]) };
 const shadeLead = (name, html) => `<div class="lead body">${pic(name, 'shade')}<div>${html}</div></div>`;
 const lead = (name, html) => `<div class="lead">${name ? pic(name) : ''}<div>${html}</div></div>`;
 
@@ -394,7 +423,7 @@ function topbar(title) {
   seenLight = lastLight; lastLight = g.light;
   return `<header class="hud"><div class="lamp ${g.light <= 2 ? 'low' : ''}" style="--lit:${g.light / 10}" title="Braises de la lanterne">${pic('lanterne')}<div><span class="cap"><b>${g.light}</b> braise${g.light > 1 ? 's' : ''}</span><span class="flames">${Array.from({ length: 10 }, (_, i) => `<i class="${i < g.light ? 'on' : i < seenLight ? 'out' : ''}"></i>`).join('')}</span></div></div>
     <div class="where">${title}</div>
-    <button class="dread ${n >= s.cost - 1 ? 'near' : ''}" data-do="scheme" title="${esc(s.text)}"><div><span class="lab">Le donjon prépare</span><b>${esc(s.name)}</b><span class="drops" aria-label="${n} ombres sur ${s.cost}">${Array.from({ length: s.cost }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span></div>${pic(`s-${g.scheme}`)}</button>
+    <button class="dread ${n >= s.cost - 1 ? 'near' : ''}" data-do="scheme" title="${esc(s.text)}"><div><span class="lab">Le donjon prépare</span><b>${esc(s.name)}</b><span class="drops" aria-label="${n} ombres sur ${s.cost}">${Array.from({ length: s.cost }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</span>${g.curses.length ? `<span class="omens">À l’œuvre : ${g.curses.map((c) => SCHEMES[c].name).join(', ')}</span>` : ''}</div>${pic(schemePic(g.scheme))}</button>
     <button data-do="menu" class="menu" aria-label="Menu">☰</button></header>`;
 }
 /** Réserve propre au héros : les Plaques d'Aldric, ou sa ressource. */
@@ -419,12 +448,37 @@ function effectsPanel() {
   const still = fxShown === fxOpen; fxShown = fxOpen;
   return `<aside class="effects ${still ? 'still' : ''}" aria-label="Effets actifs sur ${esc(first(h.name))}"><header><h3>${esc(first(h.name))}</h3><button data-effects="${fxOpen}" aria-label="Fermer">✕</button></header>${list('L’aident', 'good', E.good)}${list('Le gênent', 'bad', E.bad)}${E.good.length + E.bad.length ? '' : '<p class="none">Rien de particulier en ce moment.</p>'}${list('Toujours', 'base', E.base)}</aside>`;
 }
+/** L'écu de la Garde, posé sur un portrait. */
+const guardOf = (u) => `<span class="gd ${u?.guard ? '' : 'none'}" title="Garde : absorbe ${u?.guard ?? 0} dégâts, jusqu’à la prochaine manche">${icon('shield')}<b>${u?.guard ?? 0}</b></span>`;
+/** Dégâts annoncés sur chaque unité. */
+function threatsOn(C) { const hits = {}; for (const u of C.units) if (u.intent?.hit) hits[u.intent.hit] = (hits[u.intent.hit] ?? 0) + u.intent.dmg; for (const [id, n] of Object.entries(C.threat ?? {})) hits[id] = (hits[id] ?? 0) + n; return hits; }
+/** Un coup annoncé rogne déjà la barre de vie, Garde déduite. */
+const lossOf = (u, n) => { const real = Math.min(u.hp, Math.max(0, (n ?? 0) - (u.guard ?? 0))); return real ? `<i class="loss" style="left:${(100 * (u.hp - real)) / u.max}%;width:${(100 * real) / u.max}%"></i>` : ''; };
+// Où regarder le visage de chaque ennemi, en pour cent du dessin.
+const FACE = { rampant: '37% 46%', veilleur: '51% 9%', mouchette: '54% 54%', arbaletrier: '46% 11%', portebraise: '76% 42%', concierge: '56% 18%', choriste: '49% 10%', penitent: '64% 13%', reliquaire: '50% 40%', bedeau: '47% 9%', ossuaire: '56% 17%', basse: '50% 12%', tenor: '50% 8%', soprano: '51% 10%', coulee: '57% 9%', forgeur: '54% 15%', aveugle: '50% 42%', chainier: '56% 18%', mineur: '60% 54%', allumeur: '50% 13%', couvrefeu: '50% 48%' };
+/** Ce qu'un ennemi s'apprête à faire. */
+function aimOf(u) {
+  const it = u.intent, who = it?.aim ? esc(first(nameOf(it.aim))) : ''; if (!it) return '<span class="do">Dans le noir</span>';
+  if (STILL[it.act]) return `<span class="do">${STILL[it.act]}</span>`;
+  if (it.act === 'song') return `<span class="do hot">${it.songs.map((x) => icon(SONGS[x].icon)).join('')}${it.dmg || ''}${it.need ? ` <em>briser ${it.took}/${it.need}</em>` : ''}</span>`;
+  return `<span class="do ${it.hit || it.act === 'slam' ? 'hot' : ''}">${icon(ACTS[it.act])}${it.dmg ? `<b>${it.dmg}</b>` : ''}${it.hit ? who : it.aim ? `vers ${who}` : it.act === 'slam' ? 'zone' : ''}</span>`;
+}
+/** Les adversaires, à droite : un portrait, sa vie, sa Garde, et ce qu'il prépare. */
+function foesList(C) {
+  const l = C.units.filter((u) => u.side === 'foe').sort((a, b) => !!a.hidden - !!b.hidden || !!FOES[b.type]?.boss - !!FOES[a.type]?.boss || !!b.trait - !!a.trait); if (!l.length) return '';
+  const can = new Set(choices()?.units ?? []);
+  return `<ul class="foes ${l.length > 4 ? 'many' : ''}" aria-label="Adversaires">${l.map((u) => {
+    if (u.hidden) return `<li data-foe="${u.id}" class="lurk ${can.has(u.id) ? 'aim' : ''}"><span class="bust">?</span><div><b>Silhouette</b><span class="do">Éclaire-la</span></div></li>`;
+    const F = FOES[u.type], st = [u.fire && `<span class="f">Feu ${u.fire}</span>`, u.heat && `<span class="f">+${u.heat}</span>`, u.mark && `<span>Marqué ${u.mark}</span>`, u.root && '<span>Entravé</span>', u.rift && '<span>Faille</span>', u.weak && `<span>Affaibli ${u.weak}</span>`].filter(Boolean).join('');
+    return `<li data-foe="${u.id}" class="${F.boss ? 'boss' : ''} ${u.trait ? 'elite' : ''} ${u.dark ? 'dark' : ''} ${can.has(u.id) ? 'aim' : ''}"><span class="bust"><i class="face ${u.soul ? 'shade' : ''}" style="background-image:url(art/${u.soul ? `h-${u.soul.cls}` : `f-${u.type}`}.webp);background-position:${u.soul ? '50% 0' : FACE[u.type] ?? '50% 10%'}${u.soul ? ';background-size:cover' : ''}"></i>${guardOf(u)}</span><div><b>${u.soul ? esc(first(u.soul.name)) : F.name}</b>${u.trait ? `<small>${TRAITS[u.trait].name}</small>` : u.soul ? '<small>Revenant</small>' : ''}<span class="hp"><i style="width:${(100 * u.hp) / u.max}%"></i><em>${u.hp}<small>/${u.max}</small></em></span><span class="ln">${aimOf(u)}${st}</span></div></li>`;
+  }).join('')}</ul>`;
+}
 function party() {
-  const g = G(), C = g.combat;
+  const g = G(), C = g.combat, hits = C ? threatsOn(C) : {};
   return `${effectsPanel()}<ul class="party">${g.heroes.map((h, i) => {
     const u = C && unit(C, `h${i}`), s = M.seats[h.seat], hp = u ? u.hp : h.hp, bearer = C ? C.lantern.on === `h${i}` : g.bearer === i;
-    return `<li data-seat="${h.seat}" data-hero="${i}" class="${ours(i) && C && i === cur ? 'cur' : ''} ${u?.down ? 'down' : ''} ${u?.ready ? 'rdy' : ''} ${bearer ? 'bearer' : ''} ${hp <= h.max / 3 ? 'weak' : ''}"><span class="bust">${pic(`h-${h.cls}`)}${bearer ? `<span class="hold" title="Porte la lanterne">${icon('lantern')}</span>` : ''}</span><div><b>${esc(first(h.name))}</b><small>${esc(s?.name ?? '')}${s && !s.online ? (s.auto ? ', automate' : ', absent') : ''}</small>
-      <span class="hp"><i style="width:${(100 * hp) / h.max}%"></i><em>${hp}<small>/${h.max}</small></em></span><small class="st">${[u && (u.out ? 'dehors' : u.down ? 'à terre' : `<span class="dots" title="${u.pa} points d’action">${'<i></i>'.repeat(u.pa)}</span>${u.pa ? '' : '0 PA'}<span class="held">${u.held} carte${u.held > 1 ? 's' : ''}</span>`)].filter(Boolean).join('')}${h.wounds ? `<span class="bad">${h.wounds} Blessure${h.wounds > 1 ? 's' : ''}</span>` : ''}${h.grudge ? `<span class="bad">Rancune ${h.grudge}</span>` : ''}</small></div>
+    return `<li data-seat="${h.seat}" data-hero="${i}" class="${ours(i) && C && i === cur ? 'cur' : ''} ${u?.down ? 'down' : ''} ${u?.ready ? 'rdy' : ''} ${bearer ? 'bearer' : ''} ${hp <= h.max / 3 ? 'weak' : ''}"><span class="bust">${pic(`h-${h.cls}`)}${bearer ? `<span class="hold" title="Porte la lanterne">${icon('lantern')}</span>` : ''}${u && !u.out ? guardOf(u) : ''}</span><div><b>${esc(first(h.name))}</b><small>${esc(s?.name ?? '')}${s && !s.online ? (s.auto ? ', automate' : ', absent') : ''}</small>
+      <span class="hp"><i style="width:${(100 * hp) / h.max}%"></i>${u && !u.out && !u.down ? lossOf(u, hits[u.id]) : ''}<em>${hp}<small>/${h.max}</small>${hits[u?.id] && !u.out ? `<strong title="Dégâts annoncés">−${hits[u.id]}</strong>` : ''}</em></span><small class="st">${[u && (u.out ? 'dehors' : u.down ? 'à terre' : `<span class="dots" title="${u.pa} points d’action">${'<i></i>'.repeat(u.pa)}</span>${u.pa ? '' : '0 PA'}<span class="held">${u.held} carte${u.held > 1 ? 's' : ''}</span>`)].filter(Boolean).join('')}${h.wounds ? `<span class="bad">${h.wounds} Blessure${h.wounds > 1 ? 's' : ''}</span>` : ''}${h.grudge ? `<span class="bad">Rancune ${h.grudge}</span>` : ''}</small></div>
       ${effectsTab(i)}${u && !u.out ? gauge(h.cls, u) : ''}${s?.vacant && !s.auto ? `<button data-auto="${h.seat}">Confier à l’automate</button>` : ''}</li>`;
   }).join('')}</ul>`;
 }
@@ -448,7 +502,7 @@ function combat() {
   stage.arena(C, `c${C.id}`, g.depth); stage.sync(C); ambience(g.light / 10, C.kind === 'ascent' ? 'remontee' : (C.kind === 'boss' ? ['concierge', 'choeur', 'allumeur', 'couvrefeu'] : ['combat', 'nef', 'forge'])[g.depth - 1]);
   const title = { fight: 'Combat', elite: 'Salle maudite', precedent: 'Le Revenant', boss: FLOORS[g.depth].bossName, ascent: 'La Remontée' }[C.kind];
   const limit = C.sun !== undefined ? `Jour <b class="day">${C.day}/4</b>${C.knell ? ` · ${innerWidth < 760 ? 'cloche' : 'la cloche sonne'} ${C.knell.ring === 'near' ? 'tout près' : 'loin'}${innerWidth < 760 ? '' : ' de lui'}` : ''}` : C.kind === 'ascent' ? (C.round > C.limit ? 'L’obscurité blesse tout le monde' : opened(C) ? 'Sortie ouverte' : `Herse ${C.gate.done}/${C.gate.need}`) : C.posts?.length && C.round < C.limit ? `Réverbères ${C.posts.filter((k) => k.on).length}/${C.posts.length}${C.might ? ` · +${C.might} dégâts` : ''}` : C.cresc ? `Crescendo : +${C.cresc} aux chants` : C.round >= C.limit ? 'L’obscurité blesse tout le monde' : C.round >= 7 && C.kind !== 'boss' ? 'Bruit : +1 ombre par manche' : '';
-  app.innerHTML = `${topbar(`<b>${title}</b><span>Manche ${C.round}${C.kind === 'ascent' && C.round <= C.limit ? ` sur ${C.limit}` : ''}${limit ? ` · ${limit}` : ''}${C.reinforce ? ' · renforts à la manche 2' : ''}</span>${score(C)}`)}${party()}<div class="cam" role="group" aria-label="Caméra"><button data-do="left" title="Tourner à gauche (←)" aria-label="Tourner à gauche">${icon('turnl')}</button><button data-do="recenter" title="Vue de départ (R)" aria-label="Vue de départ">${icon('target')}</button><button data-do="right" title="Tourner à droite (→)" aria-label="Tourner à droite">${icon('turnr')}</button></div><aside id="info"></aside><section class="table">${table(C)}</section>`;
+  app.innerHTML = `${topbar(`<b>${title}</b><span>Manche ${C.round}${C.kind === 'ascent' && C.round <= C.limit ? ` sur ${C.limit}` : ''}${limit ? ` · ${limit}` : ''}${C.reinforce ? ` · renforts à la manche ${C.reinforce[0] ?? 2}` : ''}</span>${score(C)}`)}${party()}<div class="cam" role="group" aria-label="Caméra"><button data-do="left" title="Tourner à gauche (←)" aria-label="Tourner à gauche">${icon('turnl')}</button><button data-do="recenter" title="Vue de départ (R)" aria-label="Vue de départ">${icon('target')}</button><button data-do="right" title="Tourner à droite (→)" aria-label="Tourner à droite">${icon('turnr')}</button></div>${foesList(C)}<aside id="info"></aside><section class="table">${table(C)}</section>`;
   tagsFor(C); marks(); frame();
 }
 /** La partition du Chœur : qui chante quoi cette manche, et la suite. */
@@ -514,9 +568,7 @@ function tipFor(C, u) {
     'Touche un ennemi pour lire sa règle. Touche une case vide pour la montrer aux autres.'][n];
 }
 function tagsFor(C) {
-  const hits = {};
-  for (const u of C.units) if (u.intent?.hit) hits[u.intent.hit] = (hits[u.intent.hit] ?? 0) + u.intent.dmg;
-  for (const [id, n] of Object.entries(C.threat ?? {})) hits[id] = (hits[id] ?? 0) + n;
+  const hits = threatsOn(C);
   for (const t of [...tags.querySelectorAll('[data-tag], [data-foot]')]) t.remove();
   tags.insertAdjacentHTML('beforeend', C.units.filter((u) => !u.out).map((u) => {
     if (u.side === 'soul') { const it = u.intent, back = C.recall === u.id ? `<span class="in">${icon('bell')}rappelé</span>` : ''; return `<div class="tag soul ${u.ally ? 'kin' : ''} ${C.lit[u.c] ? '' : 'dark'}" data-tag="${u.id}">${u.ally && it ? `<span class="it"><em class="ref">${esc(card(it.ref).name)}</em>${it.guard ? `${icon('shield')}${it.guard} ` : ''}${it.heal ? `+${it.heal} ` : ''}${it.hit ? `${icon('blade')}${it.dmg} ${esc(first(nameOf(it.hit)).replace(/^Le$/, 'Couvre-feu'))}` : it.guard || it.heal ? '' : 'approche'}</span>` : ''}<span class="sts">${back}<span class="s">${esc(first(u.soul.name))}${u.ally ? '' : ` ${'●'.repeat(u.talk)}${'○'.repeat(Math.max(0, u.need - u.talk))}`}</span></span></div>`; }
@@ -562,31 +614,35 @@ function marks() {
 function useCard(extra) { played = { i: sel.i }; act({ t: 'card', h: cur, i: sel.i, boost: sel.mode === 'boost', ...extra }); if ((local.get('vp-tips') ?? 0) < 9) local.set('vp-tips', (local.get('vp-tips') ?? 0) + 0.34); dropCard(); }
 /** Après usage, la main se décale : la carte gardée suit. */
 function dropCard() { const i = sel.i; if (keep[cur] === i) delete keep[cur]; else if (keep[cur] > i) keep[cur]--; sel = null; }
+function strikeAt(id) { const ref = unit(G().combat, `h${cur}`).hand[sel.i]; if (card(ref).to.then) { sel.to = id; return render(); } useCard({ to: id }); }
 function clickBoard(x, y) {
   const C = G()?.combat, p = C && stage.pick(x, y);
   if (!p) return;
   const at = (c) => C.units.find((u) => u.c === c && !u.out), c = choices();
   // Une petite figurine peut se cacher derrière une grande : on retient la première cible valide sous le doigt.
   const under = [...p.units.map((id) => unit(C, id)), at(p.cell)].filter(Boolean), u = (c?.units && under.find((x) => c.units.includes(x.id))) || under[0];
-  if (c?.units) { if (u && c.units.includes(u.id)) { const ref = unit(C, `h${cur}`).hand[sel.i]; if (card(ref).to.then) { sel.to = u.id; return render(); } return useCard({ to: u.id }); } } else if (c?.cells) {
+  if (c?.units) { if (u && c.units.includes(u.id)) return strikeAt(u.id); } else if (c?.cells) {
     const cell = c.cells.includes(p.cell) ? p.cell : u && c.cells.includes(u.c) ? u.c : null;
     if (cell !== null) { if (sel.mode === 'step') { $('.hand .card.sel')?.classList.add('spent'); act({ t: 'step', h: cur, i: sel.i, cell }); dropCard(); return; } return useCard(sel.to ? { to: sel.to, cell } : { to: cell }); }
   }
   if (sel) { sel = null; return render(); }
   if (u?.side === 'hero' && ours(u.h) && u.h !== cur) { cur = u.h; return render(); }
   if (u) return inspect(u.id);
-  $('#info')?.classList.remove('on');
+  inspect(null);
   if (p.cell !== null && !net.solitary) net.send({ t: 'point', cell: p.cell });
 }
+let foeSeen = null; // ennemi choisi dans la liste
+document.addEventListener('pointerover', (ev) => { if (ev.pointerType !== 'mouse') return; const li = ev.target.closest?.('.foes li'); if (li) inspect(li.dataset.foe); else if (stage.spot1 && ev.relatedTarget?.closest?.('.foes')) inspect(null); });
 function inspect(id) {
   const box = $('#info'), C = G()?.combat, u = C && unit(C, id);
+  stage.spot1 = u ? id : null; for (const r of document.querySelectorAll('.foes li')) r.classList.toggle('on', r.dataset.foe === id);
   if (!box || !u) return box?.classList.remove('on');
   box.classList.add('on');
   if (u.hidden) { box.innerHTML = '<h3>Silhouette</h3><p>Éclaire-la pour savoir ce que c’est. Dans le noir, on ne la vise qu’au contact.</p>'; return; }
   if (u.side === 'soul') { const I = u.intent, K = I?.ref && card(I.ref), who = u.soul.elder ? 'première expédition' : u.soul.player ? `de l’expédition de ${esc(u.soul.player)}` : 'd’une autre expédition';
     box.innerHTML = `${pic(`f-${u.soul.cls}`, u.ally ? '' : 'shade')}<h3>${esc(u.soul.name)} <small>${who}</small></h3>${u.soul.line ? `<p>${esc(u.soul.line)}</p>` : ''}<p>${u.ally ? `${K ? `Va jouer <b>${esc(K.name)}</b>${I.hit ? ` : ${I.dmg} dégâts` : ''}${I.guard ? `, et donner ${I.guard} Garde au héros le plus proche` : ''}${I.heal ? `, et soigner ${I.heal} points de vie` : ''}. ` : ''}Ne peut pas être blessé.` : `Reste immobile, lanterne éteinte. Un héros voisin peut lui parler (1 PA, encore ${u.need - u.talk} fois) ou lui tendre une braise (1 PA).`}</p>${C.recall === u.id ? `<p class="bad">Le donjon le rappelle : à la fin de la manche, ${u.ally ? 'il se taira' : 'il vous attaquera'}.</p>` : ''}`; return; }
   if (u.soul) { const I = u.intent, K = I?.ref && card(I.ref), more = K ? [I.zone && 'et tous ses voisins', I.fire && 'Feu 2', I.root && 'Entravé à la manche suivante', I.guard && `gagne ${I.guard} Garde`, I.heal && `regagne ${I.heal} points de vie`].filter(Boolean) : []; box.innerHTML = `${pic(`f-${u.soul.cls}`, 'shade')}<h3>${esc(first(u.soul.name))} <small>Revenant${u.soul.player ? `, de l’expédition de ${esc(u.soul.player)}` : ''}</small></h3><p>${u.hp}/${u.max} vie</p>${K ? `<p>Va jouer <b>${esc(K.name)}</b> : ${I.dmg} dégâts ${I.range > 1 ? `à ${I.range} cases` : 'au contact'}${more.length ? `, ${more.join(', ')}` : ''}.</p>` : ''}<p>${esc(FOES.revenant.rule)}</p>`; return; }
-  if (u.side === 'foe') { const F = FOES[u.type]; box.innerHTML = `${pic(`f-${u.type}`)}<h3>${F.name}${u.trait ? ` <small>${TRAITS[u.trait].name}</small>` : ''}</h3><p>${u.hp}/${u.max} vie · ${F.mv ? `${F.mv} cases` : 'immobile'} · ${F.dmg} dégâts</p><p>${esc(F.rule)}</p>${u.trait ? `<p>${TRAITS[u.trait].text}</p>` : ''}`; return; }
+  if (u.side === 'foe') { const F = FOES[u.type]; box.innerHTML = `${pic(`f-${u.type}`)}<h3>${F.name}${u.guard ? ` <small class="gt">${icon('shield')}${u.guard}</small>` : ''}${u.trait ? ` <small>${TRAITS[u.trait].name}</small>` : ''}</h3><p>${u.hp}/${u.max} vie · ${F.mv ? `${F.mv} cases` : 'immobile'} · ${F.dmg} dégâts</p><p>${esc(F.rule)}</p>${u.trait ? `<p>${TRAITS[u.trait].text}</p>` : ''}`; return; }
   const h = G().heroes[u.h];
   box.innerHTML = `<h3>${esc(h.name)}</h3><p><b>${HEROES[h.cls].power}.</b> ${esc(HEROES[h.cls].powerText)}</p>${h.relics.map((r) => `<p><b>${RELICS[r].name}.</b> ${relicText(r, h.cls)}</p>`).join('')}`;
 }
@@ -633,11 +689,13 @@ function loot() {
   const need = RELICS[s.relic].aff.includes(g.heroes[h].cls);
   panel('<b>Butin</b>', `<h2>Un objet unique</h2>${relicCard(s.relic)}<div class="row votes"><button class="main" data-loot="need" data-h="${h}" ${need ? '' : 'disabled'}>Besoin <small>${need ? 'prioritaire' : 'pas pour ta classe'}</small></button><button data-loot="greed" data-h="${h}">Cupidité <small>+1 ombre si tu gagnes</small></button><button data-loot="pass" data-h="${h}">Ne pas prendre</button></div>${g.heroes[h].grudge ? `<p>Rancune : +${g.heroes[h].grudge * 2} à ton jet.</p>` : ''}${quorum((i) => s.votes[i], (i) => ({ need: 'Besoin', greed: 'Cupidité', pass: 'ne pas prendre' })[s.votes[i]])}`);
 }
+/** Ce choix donne assez d'ombres pour déclencher le Dessein : on prévient avant. */
+const doom = (text) => { const g = G(), n = +(/donjon gagne (\d)/.exec(text)?.[1] ?? 0); return n && g.shadow + n >= schemeCost(g, g.scheme) && !g.curses.includes(g.scheme) ? `<span class="doom">${pic(schemePic(g.scheme))}<span>${/Si tous|si personne/.test(text) ? 'Peut déclencher' : 'Déclenche'} <b>${SCHEMES[g.scheme].name}</b>. ${esc(SCHEMES[g.scheme].text)}</span></span>` : ''; };
 function event() {
   const g = G(), s = g.step, E = EVENTS[s.id], h = E.secret ? own().find((i) => !s.votes[i]) : ours(g.bearer) ? g.bearer : undefined;
   const me = E.secret || h !== undefined ? undefined : own()[0], wish = s.wishes ?? [];
   const votes = E.secret ? quorum((i) => s.votes[i], (i) => E.options.find(([k]) => k === s.votes[i])?.[1]) : '', body = h === undefined ? (E.secret ? votes : `<p>${esc(first(g.heroes[g.bearer].name))} porte la lanterne et décide. Touche le choix que tu préfères : ton portrait s’y affichera pour tout le monde.</p>`) : `<p>${E.secret ? `${esc(first(g.heroes[h].name))} choisit en secret.` : `Tu portes la lanterne, tu décides.${g.solo ? '' : ' Les portraits montrent ce que les autres préfèrent.'}`}</p>`;
-  panel(`<b>${E.name}</b>`, `${lead(`e-${s.id}`, `<h2>${E.name}</h2><p class="tale">${esc(E.text)}</p>`)}${body}<div class="opts">${E.options.map(([k, n, d]) => `<button ${me === undefined ? `data-choose="${k}" data-h="${h}" ${h === undefined ? 'disabled' : ''}` : `data-wish="${k}" data-h="${me}" aria-pressed="${wish[me] === k}"`}><b>${esc(n)}</b><span>${esc(d)}</span><span class="fans">${fans(wish, k)}</span></button>`).join('')}</div>${E.secret && h !== undefined ? votes : ''}`);
+  panel(`<b>${E.name}</b>`, `${lead(`e-${s.id}`, `<h2>${E.name}</h2><p class="tale">${esc(E.text)}</p>`)}${body}<div class="opts">${E.options.map(([k, n, d]) => `<button ${me === undefined ? `data-choose="${k}" data-h="${h}" ${h === undefined ? 'disabled' : ''}` : `data-wish="${k}" data-h="${me}" aria-pressed="${wish[me] === k}"`}><b>${esc(n)}</b><span>${esc(d)}</span>${doom(d)}<span class="fans">${fans(wish, k)}</span></button>`).join('')}</div>${E.secret && h !== undefined ? votes : ''}`);
 }
 const SELF = () => local.get('vp-name')?.trim();
 /** Le corps d'un Précédent : le Porteur décide, les autres montrent ce qu'ils préfèrent. */
@@ -645,11 +703,11 @@ function grave() {
   const g = G(), s = g.step, T = s.soul, lead = ours(g.bearer), me = lead ? undefined : own()[0], name = esc(first(T.name)), mine = T.player && T.player === M.seats[M.me]?.name;
   const tale = mine ? `La lanterne accroche une semelle, puis une main. C’est ${name}. Tu connais ce nœud sur le sac : c’est le tien.` : `La lanterne accroche une semelle, puis une main. C’est ${name}${T.player ? `, de l’expédition de ${esc(T.player)}` : ''}. Le sac est encore fermé, avec le même nœud que les vôtres.`;
   const go = (k) => (lead ? `data-grave="${k}"` : `data-wish="${k}" data-h="${me}" aria-pressed="${s.wishes[me] === k}"`);
-  const opts = [['prendre', 'Prendre une de ses cartes', 'Un héros l’ajoute à son deck, même si elle n’est pas de sa classe. Le donjon gagne 2 ombres.', !s.cards.length], ['veiller', 'Veiller un moment', '1 braise. Chacun regagne 5 points de vie, et la prochaine chute du groupe n’aura pas lieu.', g.light < 1], ['reveiller', 'Dire son nom tout haut', `${name} se lève et vous attaque. En cas de victoire, chacun peut prendre une de ses cartes.`]];
+  const opts = [['prendre', 'Prendre une de ses cartes', 'Un héros l’ajoute à son deck, même si elle n’est pas de sa classe. Le donjon gagne 3 ombres.', !s.cards.length], ['veiller', 'Veiller un moment', '1 braise. Chacun regagne 5 points de vie, et la prochaine chute du groupe n’aura pas lieu.', g.light < 1], ['reveiller', 'Dire son nom tout haut', `${name} se lève et vous attaque. En cas de victoire, chacun peut prendre une de ses cartes.`]];
   const pickOne = lead && gravePick, c = gravePick?.i;
   panel('<b>Une voix connue</b>', `<div class="lead body">${pic(`f-${T.cls}`, 'shade')}<div><h2>${esc(T.name)}</h2><p class="tale">${tale}</p>${epitaph(T, esc)}</div></div>${pickOne
     ? `<div class="row ask"><h3>${c === null ? 'Quelle carte prendre ?' : `Qui prend « ${esc(card(s.cards[c]).name)} » ?`}</h3>${c === null ? '' : g.heroes.map((h, i) => `<button class="main" data-grave-to="${i}">${esc(first(h.name))}</button>`).join('')}<button data-grave="back">Retour</button></div><div class="cards">${s.cards.map((r, i) => cardHtml(r, { attrs: `data-gcard="${i}"`, cls: c === i ? 'sel' : '' })).join('')}</div>`
-    : `<p>${lead ? `Tu portes la lanterne, tu décides.${g.solo ? '' : ' Les portraits montrent ce que les autres préfèrent.'}` : `${esc(first(g.heroes[g.bearer].name))} porte la lanterne et décide. Touche le choix que tu préfères : ton portrait s’y affichera pour tout le monde.`}</p><div class="opts">${opts.map(([k, n, d, off]) => `<button ${go(k)} ${off ? 'disabled' : ''}><b>${n}</b><span>${d}</span><span class="fans">${fans(s.wishes, k)}</span></button>`).join('')}</div>`}`, pickOne ? 'wide' : '');
+    : `<p>${lead ? `Tu portes la lanterne, tu décides.${g.solo ? '' : ' Les portraits montrent ce que les autres préfèrent.'}` : `${esc(first(g.heroes[g.bearer].name))} porte la lanterne et décide. Touche le choix que tu préfères : ton portrait s’y affichera pour tout le monde.`}</p><div class="opts">${opts.map(([k, n, d, off]) => `<button ${go(k)} ${off ? 'disabled' : ''}><b>${n}</b><span>${d}</span>${doom(d)}<span class="fans">${fans(s.wishes, k)}</span></button>`).join('')}</div>`}`, pickOne ? 'wide' : '');
 }
 function camp() {
   const g = G(), s = g.step, l = own().filter((i) => !s.ready[i]), h = l.includes(campPick?.h) ? campPick.h : l[0];
@@ -746,7 +804,7 @@ function placeEffects() {
 function frame() {
   placeEffects();
   const w = innerWidth, h = innerHeight, b = (s) => $(s, app)?.getBoundingClientRect(), c = document.body.className;
-  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; const roomy = w >= 1200; stage.frame({ head: tall ? ($('.score', app) ? 2.5 : G()?.combat?.posts?.length ? 3.4 : G()?.combat?.sun !== undefined ? 3 : 1.6) : G()?.depth > 1 ? 1.5 : 1, top: tall ? p.bottom + ($('.score', app) ? 92 : 32) : roomy || $('.score', app) ? b('.where').bottom + 18 : b('.hud').bottom + 6, bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right + 26, right: tall ? 0 : roomy ? p.right : 120 }); } else if (c === 'camp') stage.frame(w < 900 && h > 520 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
+  if (c === 'fight') { const t = b('.table'), p = b('.party'), tall = w < 760; const roomy = w >= 1200; stage.frame({ head: tall ? ($('.score', app) ? 2.5 : G()?.combat?.posts?.length ? 3.4 : G()?.combat?.sun !== undefined ? 3 : 1.6) : G()?.depth > 1 ? 1.5 : 1, top: tall ? (b('.foes')?.bottom ?? p.bottom + 32) + ($('.score', app) ? 60 : 6) : roomy || $('.score', app) ? b('.where').bottom + 18 : b('.hud').bottom + 6, bottom: h - t.top - (tall ? -4 : 16), left: tall ? 0 : p.right + 26, right: tall ? 0 : Math.max(120, w - (b('.foes')?.left ?? w) + 16) }); } else if (c === 'camp') stage.frame(w < 900 && h > 520 ? { top: b('.party').bottom, bottom: h * 0.66, left: 0, right: 0 } : { top: 70, bottom: 30, left: 0, right: w * 0.56 });
   else if (c === 'home') stage.frame(w < 900 ? { top: 0, bottom: h * 0.62, left: 0, right: 0 } : { top: 40, bottom: 40, left: w * 0.4, right: 0 });
   else stage.frame({ top: 0, bottom: 0, left: 0, right: 0 });
 }
@@ -817,7 +875,7 @@ const DO = {
   regCancel: () => { regDraft = ''; regAsked = null; openLedger('runs'); },
   rules: () => openBook((RULES + (reg.feats.includes('couchant') || G()?.depth === 4 ? SUN_RULES : '')).replace(/« | (?=[»:;!?])/g, (m) => m.replace(' ', '\u00a0'))),
   sound: () => openBook(`<h2>Le son</h2>${[['fx', 'Bruitages'], ['music', 'Musique']].map(([k, n]) => `<label class="vol">${n}<input type="range" min="0" max="1" step="0.05" value="${levels[k]}" data-vol="${k}"></label>`).join('')}`),
-  scheme: () => { const g = G(), s = { ...SCHEMES[g.scheme], cost: schemeCost(g, g.scheme) }; openBook(`${lead(`s-${g.scheme}`, `<h2>${s.name}</h2><p>${s.text}</p>`)}<p>Il se déclenche après la salle en cours, dès que le donjon possède ${s.cost} ombres. Il en a ${g.shadow}. Chaque braise que vous dépensez lui en donne une.</p>${g.next ? `<p>Ensuite : <b>${SCHEMES[g.next].name}</b>. ${SCHEMES[g.next].text}</p>` : ''}${g.curses.length ? `<h3>Déjà à l’œuvre</h3>${g.curses.map((c) => `<p><b>${SCHEMES[c].name}.</b> ${SCHEMES[c].text}</p>`).join('')}` : ''}`); },
+  scheme: () => { const g = G(), s = { ...SCHEMES[g.scheme], cost: schemeCost(g, g.scheme) }; openBook(`${lead(schemePic(g.scheme), `<h2>${s.name}</h2><p>${s.text}</p>`)}<p>Il se déclenche après la salle en cours, dès que le donjon possède ${s.cost} ombres. Il en a ${g.shadow}. Chaque braise que vous dépensez lui en donne une.</p>${g.next ? `<p>Ensuite : <b>${SCHEMES[g.next].name}</b>. ${SCHEMES[g.next].text}</p>` : ''}${g.depth < 4 ? `<p><b>Chaque Dessein accompli donne 3 % de vie au gardien de l’étage.</b>${g.wrath ? ` Il en est à +${g.wrath * 3} %.` : ''}</p>` : ''}${g.curses.length ? `<h3>Déjà à l’œuvre</h3>${g.curses.map((c) => `<p><b>${SCHEMES[c].name}.</b> ${SCHEMES[c].text}</p>`).join('')}` : ''}`); },
   menu: () => openBook(`<h2>Menu</h2>${M?.game ? `<h3>Dire aux autres</h3><div class="emotes">${EMOTES.map((e, i) => `<button data-emote="${i}">${esc(e)}</button>`).join('')}</div>` : ''}<h3>Le reste</h3><div class="row"><button data-do="rules">Les règles</button><button data-do="registry">Le Registre</button>${G()?.gloom ? '<button data-do="gloom">Les Ténèbres</button>' : ''}<button data-do="sound">Le son</button>${net.solitary || !M ? '' : '<button data-do="copy">Copier le lien</button>'}<button data-do="leave">Quitter la table</button></div><p>${M?.me === 0 ? 'Tu es l’hôte : la partie tourne dans cet onglet et s’enregistre à chaque action. Tu peux le fermer, puis choisir « Reprendre l’expédition » à l’accueil.' : 'Si tu perds la connexion, tu retrouveras ta place en revenant.'}</p>`),
   copy: async () => { const url = `${location.origin}${location.pathname}#${M.code}`; try { await navigator.clipboard.writeText(url); toast('Lien copié. Envoie-le à tes amis.'); } catch { openBook(`<h2>Le lien de la table</h2><p><code>${esc(url)}</code></p>`); } },
   start: () => net.send({ t: 'start' }),
@@ -846,7 +904,7 @@ function pickCard(i) {
   render();
 }
 document.addEventListener('click', (ev) => {
-  const b = ev.target.closest('button, [data-hero]');
+  const b = ev.target.closest('button, [data-hero], [data-foe]');
   if (!b || b.disabled) return;
   const d = b.dataset;
   if (d.do) return DO[d.do]?.();
@@ -854,6 +912,7 @@ document.addEventListener('click', (ev) => {
   if (d.mode) { sel = { i: sel.i, mode: d.mode }; return render(); }
   if (d.auto !== undefined) return net.send({ t: 'auto', seat: +d.auto });
   if (d.effects !== undefined) { fxOpen = fxOpen === +d.effects ? null : +d.effects; sound('tap'); return render(); }
+  if (d.foe) { sound('tap'); return choices()?.units?.includes(d.foe) ? strikeAt(d.foe) : inspect(d.foe === foeSeen && $('#info')?.classList.contains('on') ? null : (foeSeen = d.foe)); }
   if (d.hero !== undefined) { const i = +d.hero; if (G()?.combat) { if (ours(i) && i !== cur) { cur = i; sel = null; render(); } else inspect(`h${i}`); } else if (G()) showHero(i); return; }
   if (d.lift) return act({ t: 'lift', h: cur, to: d.lift });
   if (d.call) return act({ t: 'call', h: cur, to: d.call, ember: !!d.ember });
@@ -938,6 +997,6 @@ async function threshold() {
   app.inert = true; porch.classList.add('wait'); push.hidden = false; push.focus({ preventScroll: true }); porch.addEventListener('click', go); addEventListener('keydown', key);
 }
 for (const c of Object.keys(HEROES)) new Image().src = `art/h-${c}.webp`; // prêts avant le premier écran de jeu
-window.vepre = { stage, demo: (e) => animate(e, G().combat), get state() { return M; }, get busy() { return busy || queue.length > 0; } }; // pour les essais automatiques
+window.vepre = { stage, fx, portal, render, demo: (e) => animate(e, G().combat), get state() { return M; }, get busy() { return busy || queue.length > 0; } }; // pour les essais automatiques
 home();
 threshold();

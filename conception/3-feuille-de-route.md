@@ -28,7 +28,7 @@ L'ordre suit le risque : d'abord savoir si le combat et la lumière sont amusant
 
 **L'Aube, le quatrième niveau caché, est jouable de bout en bout.** Un dernier bivouac, le Couvre-feu, quatre morts à rallier et une fin à part. Ses images et ses deux musiques définitives sont en place.
 
-**Jalon 8 entamé.** Chaque classe a sa carte légendaire et au moins une épique, toutes avec leur scène. L'accueil et le choix des héros sont refaits, les grands moments de la partie ont leurs effets, et la difficulté est réglée sur 70 à 75 % de réussite. Reste à faire : de vraies parties à trois et quatre, l'équilibre entre les héros, l'accessibilité.
+**Jalon 8 entamé.** Chaque classe a sa carte légendaire et au moins une épique, toutes avec leur scène. L'accueil et le choix des héros sont refaits, les grands moments de la partie ont leurs effets, et la difficulté a été relevée après les premières parties entre amis (l'automate gagne une fois sur deux). Reste à faire : de vraies parties à trois et quatre, l'équilibre entre les héros, l'accessibilité.
 
 ## Contenu du prototype (jalon 3)
 

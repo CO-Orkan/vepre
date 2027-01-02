@@ -27,7 +27,7 @@ async function play(p, label) {
   if (s.busy) return false;
   const key = `${label}-${s.over ? 'recit' : s.kind ?? s.phase}`;
   if (!seen.has(key)) { seen.add(key); await p.waitForTimeout(450); await shot(p, key); }
-  const click = async (q) => { const l = p.locator(q).first(); if (!(await l.count())) return false; await l.click({ timeout: 4000 }); return true; };
+  const click = async (q) => { const l = p.locator(q).first(); if (!(await l.count())) return false; await l.click({ timeout: process.env.ANIME ? 15000 : 4000 }); return true; };
   if (s.over) return click('#over [data-do=next]');
   switch (s.phase) {
     case 'map': { if (!(await p.locator('.room.open[data-room]').count())) return false; const r = p.locator('.room.open[data-room]'); await r.nth(Math.floor(Math.random() * await r.count())).click(); return click('[data-do=go]'); }
@@ -54,7 +54,7 @@ async function fight(p) {
     return { m, to: m.to !== undefined ? pos(m.to) : null, cell: m.cell !== undefined ? pos(m.cell) : null };
   });
   if (!a) return false;
-  const { m } = a, tap = async (q) => p.locator(q).first().click({ timeout: 4000 }), at = async (q) => { await p.mouse.click(q.x, q.y); };
+  const { m } = a, tap = async (q) => p.locator(q).first().click({ timeout: process.env.ANIME ? 15000 : 4000 }), at = async (q) => { await p.mouse.click(q.x, q.y); };
   const cur = p.locator(`.party [data-hero="${m.h}"]:not(.cur)`);
   if (await cur.count()) await cur.click();
   const before = await p.evaluate(() => JSON.stringify(window.vepre.state.game.combat));

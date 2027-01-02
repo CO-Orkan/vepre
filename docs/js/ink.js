@@ -107,10 +107,19 @@ export function scratch() {
 export function painted(tex, hot) {
   return new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3, side: THREE.DoubleSide,
-    uniforms: { ...shared, uArt: { value: tex }, uHot: { value: hot ? 1 : 0 }, uGhost: { value: 0 }, uFade: { value: 0 }, uFlash: { value: 0 }, uShade: { value: 0 } },
+    uniforms: { ...shared, uArt: { value: tex }, uHot: { value: hot ? 1 : 0 }, uGhost: { value: 0 }, uFade: { value: 0 }, uFlash: { value: 0 }, uShade: { value: 0 }, uArmA: { value: new THREE.Vector4() }, uArmB: { value: new THREE.Vector4() }, uBody: { value: new THREE.Vector4(0, 1, 0, 0) }, uSize: { value: new THREE.Vector2(0.1, 1.4) } },
     vertexShader: /* glsl */`
+      in vec3 aPart; uniform vec4 uArmA, uArmB, uBody; uniform vec2 uSize; uniform float uTime;
       out vec2 vU; out vec3 vL, vN; out float vZ; flat out vec3 vO;
-      void main(){ vU=uv; vL=position; vO=modelMatrix[3].xyz; vN=mat3(modelMatrix)*normal; vec4 mv=modelViewMatrix*vec4(position,1.); vZ=-mv.z; gl_Position=projectionMatrix*mv; }`,
+      vec2 turn(vec2 p, float a){ float c=cos(a), s=sin(a); return vec2(p.x*c+p.y*s, p.y*c-p.x*s); }
+      // Même calcul que Stage.tip : bras autour de l'épaule, buste penché au-dessus du socle, puis bascule du tout.
+      void main(){ vU=uv; vL=position; vec3 p=position; float h=p.y;
+        if(aPart.z>.5){ vec4 A=aPart.z<1.5?uArmA:uArmB; p.xy=aPart.xy+turn(p.xy-aPart.xy,A.x)+A.yz; h=aPart.y; }
+        else { float up=smoothstep(uSize.x,uSize.x+.35*uSize.y,h); p.x+=uBody.w*up*sin(uTime*1.7+h*5.+p.x*3.)*abs(p.x)*.09; }
+        float q=clamp((h-uSize.x)/(uSize.y-uSize.x),0.,1.); vec2 o=vec2(0.,uSize.x);
+        if(p.y>uSize.x||aPart.z>.5){ p.xy=o+turn(p.xy-o,uBody.x*q*(2.-q)); p.y=uSize.x+(p.y-uSize.x)*uBody.y; p.x*=mix(1.,1./sqrt(uBody.y),smoothstep(0.,.3,q)); }
+        p.xy=turn(p.xy,uBody.z);
+        vO=modelMatrix[3].xyz; vN=mat3(modelMatrix)*normal; vec4 mv=modelViewMatrix*vec4(p,1.); vZ=-mv.z; gl_Position=projectionMatrix*mv; }`,
     fragmentShader: /* glsl */`
       precision highp float; layout(location=0) out vec4 oCol; layout(location=1) out vec4 oGeo;
       in vec2 vU; in vec3 vL, vN; in float vZ; flat in vec3 vO;
@@ -118,7 +127,8 @@ export function painted(tex, hot) {
       ${NOISE}${HATCH}
       void main(){
         vec4 t=texture(uArt,vU);
-        if(t.a<.5 || (uFade>0. && noise(vL*9.)*.7+noise(vL*27.)*.3 < uFade)) discard;
+        float ash=noise(vL*9.)*.7+noise(vL*27.)*.3;
+        if(t.a<.5 || (uFade>0. && ash < uFade)) discard;
         if(uGhost>.5 && noise(vec3(vL.x*6.,vL.y*6.-uTime*.7,3.))*.6+noise(vL*22.)*.4 < smoothstep(.62,.0,vL.y)*.78) discard; // un Revenant s'effiloche par le bas
         float hi=max(t.r,max(t.g,t.b)), lo=min(t.r,min(t.g,t.b)), flame=smoothstep(.45,.65,(hi-lo)/max(hi,.01));
         float l=mix(dot(t.rgb,vec3(.35,.45,.2)),hi*.8,flame);
@@ -133,7 +143,8 @@ export function painted(tex, hot) {
         col=mix(col,t.rgb*1.1,flame*uHot);
         col=mix(col,uHue*(.03+.5*smoothstep(.55,.85,l)*cut),uShade); // devenue ombre : il n'en reste que l'arête
         col=mix(col,uBone,uFlash);
-        oCol=vec4(col,max(mask*.8,flame*uHot)*(1.-uShade)); oGeo=vec4(normalize(vN)*.5+.5,vZ);
+        float rim=uFade>0.?(1.-smoothstep(0.,.09,ash-uFade)):0.; col=mix(col,mix(uBone,vec3(1.,.55,.24),.6)*1.3,rim); // le bord se consume
+        oCol=vec4(col,max(rim,max(mask*.8,flame*uHot))*(1.-uShade)); oGeo=vec4(normalize(vN)*.5+.5,vZ);
       }`,
   });
 }

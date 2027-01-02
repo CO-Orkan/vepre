@@ -96,14 +96,18 @@ export const TRAITS = {
 };
 
 export const SCHEMES = {
-  courant: { name: "Courant d'air", cost: 2, text: 'Au prochain combat, la lanterne éclaire 1 case de moins.' },
-  faim: { name: 'Faim des murs', cost: 3, text: 'Un combat difficile garde le prochain coffre.' },
-  renfort: { name: 'Renfort', cost: 4, text: 'Deux Rampants entrent à la 2e manche du prochain combat.' },
-  embuscade: { name: 'Embuscade', cost: 4, text: 'La prochaine salle calme cache un combat.' },
+  courant: { name: "Courant d'air", cost: 2, text: 'Au prochain combat, la lanterne éclaire 2 cases de moins.' },
+  froid: { name: 'Froid de cave', cost: 3, now: true, art: 'givre', text: 'Chaque héros perd 4 points de vie, tout de suite.' },
+  faim: { name: 'Faim des murs', cost: 3, text: 'La lanterne perd 2 braises, tout de suite. Un combat difficile garde le prochain coffre.' },
+  renfort: { name: 'Renfort', cost: 4, text: 'Au prochain combat, des ennemis entrent à la 2e manche, puis à la 4e : deux ou trois à chaque fois.' },
+  embuscade: { name: 'Embuscade', cost: 4, text: 'La prochaine salle calme cache un combat, même un bivouac. Vous le commencez avec 1 PA de moins.' },
+  fievre: { name: 'Fièvre', cost: 5, now: true, art: 'blessure', text: 'Chaque héros reçoit une Blessure dans son deck, tout de suite.' },
   rappel: { name: 'Rappel', cost: 5, deep: true, text: 'Le Couvre-feu reprend un mort : un allié redevient silencieux, un silencieux vous attaque.' },
-  mue: { name: 'Mue', cost: 5, text: 'Un ennemi du prochain combat devient une élite.' },
+  mue: { name: 'Mue', cost: 5, text: 'La moitié des ennemis du prochain combat deviennent des élites. Si c’est un gardien, il gagne un cinquième de vie.' },
 };
 
+/** Chaque Dessein accompli renforce le gardien de l'étage, pour de bon. */
+export const WRATH = 0.03;
 /** Les Ténèbres : dix paliers. Chacun ajoute sa règle à celles d'avant. Les nombres sont lus par le moteur. */
 export const GLOOM = [
   { name: 'Huile coupée', text: 'L’expédition part avec 8 braises au lieu de 10.' },
@@ -148,23 +152,23 @@ export const EVENTS = {
   puits: { name: 'Le puits qui récite', secret: true, text: 'Au fond, une voix lit une liste de noms, et les vôtres y sont. Sur la margelle, d’autres ont laissé des bagues et des couteaux.',
     options: [['jeter', 'Jeter une carte de départ', 'Seul à jeter : une carte épique ou légendaire. À plusieurs : une carte ordinaire chacun.'], ['garder', 'Ne rien jeter', 'Rien ne se passe.']] },
   table: { name: 'La table mise', secret: true, text: 'La nappe est propre et la soupe fume encore. Toute la table est accrochée au plafond, avec ses chaises et ses couverts.',
-    options: [['manger', 'Manger', 'Rend 8 points de vie. Si tous mangent, le donjon gagne 3 ombres.'], ['jeuner', 'Se méfier', '+1 braise si personne d’autre ne se méfie.']] },
+    options: [['manger', 'Manger', 'Rend 8 points de vie. Si tous mangent, le donjon gagne 4 ombres.'], ['jeuner', 'Se méfier', '+1 braise si personne d’autre ne se méfie.']] },
   morts: { name: 'Le camp des morts', secret: false, text: 'Un feu éteint, quatre couvertures, quatre corps. Le carnet s’arrête sur « demain on remonte ».',
-    options: [['fouiller', 'Fouiller les sacs', 'Une relique. Le donjon gagne 2 ombres.'], ['veiller', 'Veiller les morts', 'Chaque héros oublie une Blessure, ou regagne 5 points de vie.']] },
+    options: [['fouiller', 'Fouiller les sacs', 'Une relique. Le donjon gagne 3 ombres.'], ['veiller', 'Veiller les morts', 'Chaque héros oublie une Blessure, ou regagne 5 points de vie.']] },
   // Étage 2
   confession: { name: 'Le confessionnal', secret: true, text: 'Derrière la grille, quelqu’un respire. Un volet coulisse : « Qu’avez-vous fait, là-haut ? »',
-    options: [['avouer', 'Avouer', 'Perds 4 points de vie. Une carte de ton deck, au hasard, est affûtée.'], ['taire', 'Se taire', 'Rien. Mais si personne n’avoue, le donjon gagne 3 ombres.']] },
+    options: [['avouer', 'Avouer', 'Perds 4 points de vie. Une carte de ton deck, au hasard, est affûtée.'], ['taire', 'Se taire', 'Rien. Mais si personne n’avoue, le donjon gagne 4 ombres.']] },
   tronc: { name: 'Le tronc des pauvres', secret: false, text: 'Une boîte de fer, scellée dans un pilier. Une main de bronze tendue, la fente au creux de la paume. Elle est tiède.',
-    options: [['donner', 'Donner 2 braises', 'Chaque héros choisit une carte rare, épique ou légendaire.'], ['forcer', 'Forcer la boîte', 'Une relique. Le donjon gagne 3 ombres.']] },
+    options: [['donner', 'Donner 2 braises', 'Chaque héros choisit une carte rare, épique ou légendaire.'], ['forcer', 'Forcer la boîte', 'Une relique. Le donjon gagne 4 ombres.']] },
   enfant: { name: 'L’enfant à la bougie', secret: false, text: 'Assis entre deux bancs, un enfant protège une bougie de ses mains. Il dit que sa mère chante, au fond.',
-    options: [['raccompagner', 'Faire un bout de chemin', 'Il connaît la Nef : toutes les portes de l’étage sont révélées, et chaque héros regagne 6 points de vie.'], ['prendre', 'Lui prendre la bougie', 'La lanterne gagne 4 braises. Le donjon gagne 2 ombres.']] },
+    options: [['raccompagner', 'Faire un bout de chemin', 'Il connaît la Nef : toutes les portes de l’étage sont révélées, et chaque héros regagne 6 points de vie.'], ['prendre', 'Lui prendre la bougie', 'La lanterne gagne 4 braises. Le donjon gagne 3 ombres.']] },
   // Étage 3
   marchand: { name: 'Le marchand de souvenirs', secret: false, text: 'Une couverture posée par terre, couverte d’objets dépareillés. Derrière, quelqu’un emmitouflé jusqu’aux yeux compte des cartes. « Je prends les braises. Je prends aussi ce que vous avez appris en route. »',
     options: [['payer', 'Donner 2 braises', 'Une relique.'], ['souvenir', 'Donner des souvenirs', 'Deux reliques. Chaque héros perd une carte trouvée, au hasard.']] },
   creuset: { name: 'Le creuset', secret: true, text: 'Il est plein jusqu’au bord, et la surface tremble à chaque pas. Des lames ont été trempées là, on voit encore leurs marques sur la pierre.',
-    options: [['tremper', 'Tremper tes armes', 'Perds 5 points de vie. Deux cartes de ton deck, au hasard, sont affûtées. Si tous le font, le donjon gagne 3 ombres.'], ['retenir', 'Tenir le creuset', 'Rien ne se passe.']] },
+    options: [['tremper', 'Tremper tes armes', 'Perds 5 points de vie. Deux cartes de ton deck, au hasard, sont affûtées. Si tous le font, le donjon gagne 4 ombres.'], ['retenir', 'Tenir le creuset', 'Rien ne se passe.']] },
   cloche: { name: 'La cloche de fin de journée', secret: false, text: 'Une corde pend du plafond, usée à hauteur de main. Autour, des lits de camp encore faits, et des sabots rangés par paires.',
-    options: [['sonner', 'Sonner la cloche', 'Le donjon perd toutes ses ombres. Mais la prochaine salle calme cache un combat.'], ['dormir', 'Dormir un peu', 'Chaque héros regagne 8 points de vie. Le donjon gagne 2 ombres.']] },
+    options: [['sonner', 'Sonner la cloche', 'Le donjon perd toutes ses ombres. Mais la prochaine salle calme cache un combat.'], ['dormir', 'Dormir un peu', 'Chaque héros regagne 8 points de vie. Le donjon gagne 3 ombres.']] },
 };
 
 // Plans de combat, 7 cases de large. # obstacle, h héros, f ennemis, E porte d'entrée, X fond de la salle, D porte de la Concierge.

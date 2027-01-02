@@ -66,17 +66,19 @@ Part des groupes qui rentrent vivants :
 
 Pour refaire ces mesures : `node tools/sim.js 300 2 distrait`, avec `surface` en plus pour remonter dès l'étage 1, ou `etage=2` pour s'arrêter au deuxième. Sans rien, l'automate descend jusqu'au troisième.
 
-### Réglage actuel : 70 à 75 % au palier 0
+### Réglage actuel : 40 à 50 % pour l'automate au palier 0
 
 Expédition complète, trois étages et leur Remontée, automate parfait :
 
-| Héros | Avant | Palier 0 | Palier 5 | Palier 8 | Palier 10 |
-|---|---|---|---|---|---|
-| 2 | 80 % | 71 % | 58 % | 42 % | 30 % |
-| 3 | 93 % | 72 % | 60 % | 25 % | 20 % |
-| 4 | 94 % | 71 % | 45 % | 25 % | 35 % |
+| Héros | Réglage précédent | Actuel | Desseins par partie |
+|---|---|---|---|
+| 2 | 75 % | 52 % (48 parties) | 7 |
+| 3 | 72 % | 41 % (42 parties) | 8 |
+| 4 | 71 % | 41 % (63 parties) | 10 |
 
-Le palier 0 porte sur plusieurs séries de graines ; les paliers 5 à 10 sur 20 à 170 expéditions, avec 10 points de marge ou plus à trois et quatre héros. C'est pourquoi le palier 10 semble plus facile que le 8 à quatre.
+Ténèbres, automate parfait : palier 5, 29 % à deux (24 parties) et 1 victoire sur 12 à quatre ; palier 10, 13 % à deux et 1 sur 12 à quatre.
+
+Marge : 12 à 15 points. L'automate ne joue pas comme une table : avec le réglage précédent, des groupes d'amis n'ont jamais perdu. Il sert à comparer deux réglages, pas à prédire le taux de victoire des joueurs.
 
 - `CROWD` et `BULK` (`combat.js`) multiplient le budget d'ennemis et la vie des gardiens selon le nombre de héros. Ce sont les deux premiers réglages à toucher.
 - Le combat du soleil seul, palier 0, pour un groupe qui y arrive : 71 à 77 % à deux, 70 à 79 % à trois, 64 à 73 % à quatre, selon les morts qui attendent.
@@ -102,6 +104,10 @@ Lecture : l'étage 2 s'adresse à un groupe qui lit les intentions ennemies. Un 
 - **Réverbères et fourneau** : les seules images gravées à partir des figurines du code, pour que l'allumé et l'éteint se superposent.
 - **La porte d'entrée** : aucun navigateur ne laisse un site jouer du son avant un premier geste, sauf si le visiteur l'a autorisé. `threshold` (`main.js`) montre donc `#porch` : le geste qui pousse la porte lance la musique (`enter`, `audio.js`). Si le son est déjà permis, ou coupé dans les réglages, elle s'ouvre seule. Le portail est sculpté par `tools/porte.py` (un relief éclairé puis haché, avec les figurines de `tools/art.py`) ; en CSS, `--u` est l'unité du dessin, et tout le décor en dépend. Un `pointerdown` au doigt ne compte pas comme un geste : on écoute `click`, `touchend` et `keydown`.
 - **Le plateau** : `tools/plateau.py` sculpte neuf dalles (`paves`), leur pente (`paves-relief`, que la lanterne éclaire) et ce qui pend sous chaque étage (`facade-1..4`). Le shader `scratch` (`ink.js`) pose une dalle par case, tournée au hasard ; `#shadows` (`scene.js`) lui donne les pieds des figurines pour leurs ombres, trente au plus. Three.js est allégé : vérifier qu'une constante existe dans `docs/vendor/three.js` avant de l'utiliser.
+- **Les figurines articulées** : `tools/pantins.py` découpe chaque image `f-<id>` en corps et bras ou arme (polygones `CUTS`), rebouche le corps derrière, et écrit `art/g-<id>.webp` et `rigs.js`. `moves.js` décrit les gestes : une suite de poses pour `hit`, `far`, `alt` et `guard`. `Stage.gesture` les joue et rend la main quand le coup porte ; `#pose` mélange geste, marche et recul. Le shader `painted` (`ink.js`) plie le corps et tourne les bras. Une figurine sans découpe garde `f-<id>` et les gestes `PLAIN`.
+- **Les portes des salles** : une par étage, `tools/portes-salles.py` → `salle-<n>` et `salle-feu-<n>`. `portal(depth)` (`main.js`) les ouvre avec la mécanique de la porte d'entrée. Le relief commun est dans `tools/relief.py`.
+- **La liste des ennemis** : `foesList` (`main.js`), à droite, en jetons sur téléphone. Passer sur une ligne éclaire la figurine ; quand une carte attend une cible, cliquer sur la ligne la vise. `guardOf` dessine la Garde sur les portraits.
+- **La colère du gardien** : `S.wrath` compte les Desseins de l'étage, `WRATH` (`content.js`) vaut 3 % de vie chacun.
 - **Le choix des héros** : `lobby` (`main.js`) montre le héros `look` ; `gaze` en change, et à plusieurs l'annonce aux autres (`want`). Le salon est redessiné à chaque message : la classe `new` ne rejoue l'entrée en scène que si le héros a changé. Le soleil suit la figurine (`horizon.show({ mode: 'hall', spot })`).
 - **Fins de partie** : `ONCE` (`audio.js`) liste les morceaux joués une seule fois, et ce qui les suit.
 
@@ -198,7 +204,7 @@ Les explications sont dans `docs/js/glossary.js` (`LINES` pour Relais, Sournois,
 
 ## Animations des ennemis
 
-- `foeStrike` (`main.js`) joue l'attaque selon le type d'ennemi (`FOE_STYLE`) : bond et griffes du Rampant, coup lourd du Veilleur, carreau de l'Arbalétrier, zigzag de la Mouchette, trousseau de clés de la Concierge. Le mouvement de la figurine est dans `scene.js` (`strike`), l'effet dans `fx.js`, le son dans `audio.js`.
+- `foeStrike` (`main.js`) joue l'attaque selon le type d'ennemi (`FOE_STYLE`) : bond et griffes du Rampant, coup lourd du Veilleur, carreau de l'Arbalétrier, zigzag de la Mouchette, trousseau de clés de la Concierge. Le geste de la figurine est dans `moves.js` et `scene.js` (`gesture`), l'effet dans `fx.js`, le son dans `audio.js`.
 - Une braise volée par une Mouchette passe par elle avant de rejoindre la réserve du donjon.
 - L'événement `foes` affiche la bannière « Le donjon frappe ».
 - Pour rejouer une attaque depuis la console, en combat : `vepre.demo({ t: 'strike', id, to: 'h0', act: 'strike' })`.

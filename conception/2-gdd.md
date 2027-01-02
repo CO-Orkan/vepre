@@ -43,20 +43,22 @@ Le groupe peut suspendre la partie à tout moment et la reprendre un autre soir.
 
 ### L'ombre et les Desseins
 
-Chaque braise dépensée devient 1 ombre. Le Dessein en cours est visible de tous, avec son prix. Dès que la réserve suffit, le donjon paie et le Dessein se déclenche ; l'excédent reste, et un nouveau Dessein est révélé. Avec un prix moyen de 4, il s'en déclenche 2 ou 3 par étage.
+Chaque braise dépensée devient 1 ombre. Le Dessein en cours est visible de tous, avec son prix. Dès que la réserve suffit, le donjon paie et le Dessein se déclenche ; l'excédent reste, et un nouveau Dessein est révélé. Avec un prix moyen de 4, il s'en déclenche 2 à 4 par étage.
 
 | Dessein | Prix | Effet |
 |---|---|---|
-| Courant d'air | 2 | Le rayon de la lanterne baisse de 1 pour la prochaine salle |
-| Porte murée | 3 | Une porte non ouverte se ferme ; il reste toujours un chemin |
-| Faim des murs | 3 | Le prochain coffre est un monstre |
-| Embuscade | 4 | La prochaine salle calme contient un combat |
-| Renfort | 4 | Deux ennemis arrivent à la 2e manche du prochain combat |
-| Mue | 5 | Un ennemi du prochain combat devient une élite |
-| Le Précédent se lève | 5 | Un Revenant entre dans le prochain combat |
-| Vœu du gardien | 6 | Le gardien de l'étage commence avec un pouvoir de plus |
+| Courant d'air | 2 | Au prochain combat, la lanterne éclaire 2 cases de moins |
+| Froid de cave | 3 | Chaque héros perd 4 points de vie, tout de suite (il en garde au moins 1) |
+| Faim des murs | 3 | La lanterne perd 2 braises, tout de suite. Un combat difficile garde le prochain coffre |
+| Renfort | 4 | Au prochain combat, des ennemis entrent à la 2e manche, puis à la 4e : deux, ou trois à partir de trois héros |
+| Embuscade | 4 | La prochaine salle calme cache un combat, même un bivouac. Il commence avec 1 PA de moins |
+| Fièvre | 5 | Chaque héros reçoit une Blessure dans son deck, tout de suite |
+| Mue | 5 | La moitié des ennemis du prochain combat deviennent des élites. Un gardien gagne un cinquième de vie |
+| Rappel | 5 | Réservé à L'Aube : le Couvre-feu reprend un mort |
 
-Un Dessein ne se déclenche jamais au milieu d'un combat : il vise la suite. Le groupe a donc toujours le temps de s'y préparer.
+Chaque Dessein accompli donne aussi 3 % de vie en plus au gardien de l'étage, jusqu'à ce qu'on descende. Un événement qui va en déclencher un le dit avant le choix, avec son effet.
+
+Un Dessein ne se déclenche jamais au milieu d'un combat. Après les premières vraies parties, où personne ne perdait et où l'ombre laissait indifférent, trois d'entre eux frappent sur-le-champ au lieu de viser la suite.
 
 **À 0 braise, c'est la Nuit.** On avance encore, mais chaque salle donne 2 ombres au donjon et rien n'est éclairé. Le jeu ne se bloque jamais.
 
@@ -510,7 +512,7 @@ Principe : **de la variété, pas de la puissance**. Un héros débloqué n'est 
   8. Gardiens réveillés : un cinquième de vie en plus
   9. Mal remis : chaque héros part avec une Blessure
   10. Sans lune : la lanterne éclaire 1 case de moins, et le noir coûte 2 dégâts de plus par coup au lieu de 1
-- **Difficulté visée : 70 à 75 % de réussite** pour une expédition complète de trois étages au palier 0, par un groupe qui lit les intentions ennemies, à deux, trois ou quatre héros. Les paliers descendent ensuite peu à peu, sans jamais rendre la victoire impossible (voir l'architecture pour les mesures).
+- **Difficulté visée :** environ 50 % de réussite pour l'automate parfait à deux héros, 40 % à trois et quatre, sur une expédition complète au palier 0. À 70-75 % pour l'automate, des groupes d'amis n'ont jamais perdu : ils jouent mieux que lui. Les paliers descendent ensuite peu à peu (voir l'architecture pour les mesures).
 - **15 exploits**, dont trois liés à L'Aube restent cachés tant que le trou n'est pas connu. Parmi les autres : sortir à 0 braise, sans aucune chute, sans Cupidité, veiller un Précédent, vaincre un Revenant, retrouver un de ses propres morts, ramener chacun des huit héros.
 
 Sans compte, cette progression vit dans le navigateur, avec un code d'export pour la sauvegarder ou changer d'appareil. Tricher ne rapporte rien, puisque rien ne rend plus fort.

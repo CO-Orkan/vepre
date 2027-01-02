@@ -105,19 +105,27 @@ export class Fx {
   flash(color, k = 0.4, ms = 380) { return this.#add(ms, (g, t) => { g.globalAlpha = k * (1 - t) ** 2; g.fillStyle = color; g.fillRect(0, 0, innerWidth, innerHeight); }); }
   /** Les bords de l'écran se referment, puis lâchent. */
   choke(color = BLOOD, ms = 1100, k = 0.75) { const W = innerWidth, H = innerHeight, r = Math.hypot(W, H) / 2, n = Array.from({ length: 84 }, (_, i) => ({ a: (i / 84) * TAU, l: R(0.12, 0.42), w: R(0.006, 0.02) })); return this.#add(ms, (g, t) => { const q = Math.sin(Math.min(1, t * 2.4) * Math.PI / 2) * (1 - part(t, 0.4, 1)), c = g.createRadialGradient(W / 2, H / 2, r * (1 - 0.6 * q), W / 2, H / 2, r); c.addColorStop(0, `${color}00`); c.addColorStop(1, color); g.globalAlpha = k * q; g.fillStyle = c; g.fillRect(0, 0, W, H); g.globalAlpha = 0.9 * q; g.translate(W / 2, H / 2); g.scale(W / r / 1.9, H / r / 1.9); g.fillStyle = '#0b0a0d'; g.beginPath(); for (const s of n) { g.moveTo(Math.cos(s.a - s.w * 2) * r * 1.1, Math.sin(s.a - s.w * 2) * r * 1.1); g.lineTo(Math.cos(s.a) * r * (1.05 - s.l * q), Math.sin(s.a) * r * (1.05 - s.l * q)); g.lineTo(Math.cos(s.a + s.w * 2) * r * 1.1, Math.sin(s.a + s.w * 2) * r * 1.1); } g.fill(); }); }
-  /** Deux battants cloutés claquent devant l'écran, puis s'ouvrent sur la salle suivante. */
-  doors(ms = 1300) {
-    if (this.calm.matches || document.hidden) return Promise.resolve();
-    const W = innerWidth, H = innerHeight, half = W / 2, n = Math.max(4, Math.round(half / 90)), grain = Array.from({ length: 46 }, () => [R(0.02, 0.98), R(0, 0.9), R(0.05, 0.3)]), old = this.cv.style.zIndex; this.cv.style.zIndex = 20; let hit = false;
-    return this.#add(ms, (g, t) => {
-      const shut = part(t, 0, 0.2) ** 2, open = part(t, 0.42, 1), q = open ? 1 - open * open * (3 - 2 * open) : shut; if (shut === 1 && !hit) { hit = true; this.sparks({ x: half, y: H * 0.5 }, '#a99c80', 24, { s: 1.6, ms: 700 }); }
-      if (open) { const c = g.createLinearGradient(half * (1 - open * 0.6), 0, half * (1 + open * 0.6), 0); c.addColorStop(0, '#ff8b3d00'); c.addColorStop(0.5, '#ffcf8f'); c.addColorStop(1, '#ff8b3d00'); g.globalAlpha = 0.5 * (1 - open); g.fillStyle = c; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
-      for (const d of [0, 1]) { g.save(); if (d) { g.translate(W, 0); g.scale(-1, 1); } g.beginPath(); const w = half * q + (q === 1 ? 1 : 0), lean = H * 0.12 * (1 - q); g.moveTo(0, 0); g.lineTo(w, -lean * 0.2 + lean); g.lineTo(w, H - lean); g.lineTo(0, H); g.closePath(); g.fillStyle = '#131014'; g.fill(); g.clip(); g.scale(Math.max(0.001, q), 1);
-        g.strokeStyle = '#3d372f'; g.lineWidth = 1.2; g.beginPath(); for (const [x, y, l] of grain) { g.moveTo(x * half, y * H); g.lineTo(x * half + 2, (y + l) * H); } g.stroke(); g.strokeStyle = '#8a7f69'; g.lineWidth = 2; g.beginPath(); for (let i = 1; i < n; i++) { g.moveTo(i / n * half, 0); g.lineTo(i / n * half, H); } g.stroke();
-        for (const y of [0.18, 0.5, 0.82]) { g.fillStyle = '#0b0a0d'; g.strokeStyle = BONE; g.lineWidth = 2; g.fillRect(-4, y * H - 24, half * 0.9, 48); g.strokeRect(-4, y * H - 24, half * 0.9, 48); g.fillStyle = BONE; for (let i = 0; i < n; i++) { g.beginPath(); g.arc((i + 0.5) / n * half * 0.9, y * H, 5, 0, TAU); g.fill(); } }
-        g.lineWidth = 5; g.strokeStyle = BONE; g.beginPath(); g.arc(half * 0.95, H * 0.5, 30, 0, TAU); g.stroke(); g.beginPath(); g.moveTo(half - 1, 0); g.lineTo(half - 1, H); g.stroke(); g.restore(); }
-    }).finally(() => { this.cv.style.zIndex = old; });
+
+  // --- Gestes
+  /** La traînée d'une arme : le ruban que sa lame vient de balayer. `tip()` et `mid()` donnent sa pointe et son milieu. */
+  trail(tip, mid, color, ms = 110, s = 1) {
+    const pts = [], life = 150, all = ms + life;
+    return this.#add(all, (g, t) => {
+      const now = t * all; if (now <= ms * 1.25) pts.push({ a: tip(), b: mid(), at: now });
+      const live = pts.filter((p) => now - p.at < life); if (live.length < 2) return;
+      const mix = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }), edge = (k, l, first) => { const q = l.map((p) => p[k]); if (first) g.moveTo(q[0].x, q[0].y); else g.lineTo(q[0].x, q[0].y); for (let i = 1; i < q.length - 1; i++) { const m = mix(q[i], q[i + 1]); g.quadraticCurveTo(q[i].x, q[i].y, m.x, m.y); } g.lineTo(q.at(-1).x, q.at(-1).y); };
+      const o = live[0], n = live.at(-1), sh = g.createLinearGradient(o.a.x, o.a.y, n.a.x + 0.01, n.a.y); sh.addColorStop(0, `${color}00`); sh.addColorStop(1, color);
+      g.globalAlpha = Math.min(1, (all - now) / life) * 0.85; g.fillStyle = sh; g.shadowColor = color; g.shadowBlur = 12 * s; g.beginPath(); edge('a', live, true); edge('b', [...live].reverse(), false); g.fill();
+      g.shadowBlur = 0; g.strokeStyle = sh; g.lineWidth = 3 * s; g.globalAlpha = Math.min(1, (all - now) / life); g.beginPath(); edge('a', live, true); g.stroke();
+    });
   }
+  /** L'instant du choc : une étoile d'encre, blanche, brève, tirée dans le sens du coup. */
+  burst(p, color, a = 0, s = 1) {
+    const n = 11, arms = Array.from({ length: n * 2 }, (_, i) => ({ a: (i / (n * 2)) * TAU + R(-0.08, 0.08), r: i % 2 ? R(9, 15) : R(30, 62) * (1 + 0.9 * Math.max(0, Math.cos((i / (n * 2)) * TAU))) }));
+    return this.#add(190, (g, t) => { const q = out(Math.min(1, t * 3.2)), e = part(t, 0.45, 1); g.translate(p.x, p.y); g.rotate(a); g.globalAlpha = 1 - e * e; for (const [k, c] of [[1.16, '#0b0a0d'], [1, color], [0.62, '#fffdf4']]) { g.fillStyle = c; g.beginPath(); arms.forEach((m, i) => { const r = m.r * s * k * (i % 2 ? q * (1 - e) : q); g[i ? 'lineTo' : 'moveTo'](Math.cos(m.a) * r, Math.sin(m.a) * r); }); g.closePath(); g.fill(); } });
+  }
+  /** Un peu de poussière sous le socle. */
+  dust(p, s = 1, n = 5) { const b = Array.from({ length: n }, () => ({ x: R(-22, 22) * s, v: R(-16, 16) * s, r: R(6, 13) * s, i: Math.floor(R(0, 9)) })); return this.#add(520, (g, t) => { const q = out(t); for (const k of b) { const z = k.r * (0.5 + q); g.globalAlpha = 0.42 * (1 - t); g.drawImage(puff('#8d8470', k.i), p.x + k.x + k.v * q - z, p.y - 8 * s * q - z, z * 2, z * 1.5); } }); }
 
   // --- Attaques des ennemis
   /** Un tireur ajuste : le trait se tend et tremble avant de partir. */
@@ -145,7 +153,7 @@ export class Fx {
       return this.#add(200, () => {});
     }
     if (K.to.kind !== 'foe') { if (st === 'brew') await this.orb(a, b, c, { arc: 90 * s }); else if (!near) await this.orb(a, b, c, { r: 8 }); if (st === 'holy') this.pillar({ x: b.x, y: b.y + 26 * s }, c); this.sigil({ x: b.x, y: b.y - 30 * s }, K.art, c, s); return; }
-    if (near && ['steel', 'shadow', 'arrow'].includes(st)) { this.slash(b, c, s * (boost ? 1.35 : 1)); if (st === 'shadow') this.slash(b, c, s, 0.8, 90); return this.#add(90, () => {}); }
+    if (near && ['steel', 'shadow', 'arrow'].includes(st)) { if (boost) this.slash(b, c, s * 1.35); return; } // la lame a déjà laissé sa traînée
     if (st === 'arcane') return this.bolt(a, b, c);
     if (st === 'arrow' || st === 'steel') return this.arrow(a, b, c);
     if (st === 'brew' || K.id === 'cocktail') return this.orb(a, b, c, { arc: 90 * s, r: 9 });

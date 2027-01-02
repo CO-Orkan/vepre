@@ -1,7 +1,7 @@
 // Moteur de combat. Aucune dépendance à l'affichage ni au réseau ; tout le hasard passe par S.rng.
 // S : l'expédition entière. S.combat (C) : le combat en cours, en données simples et sérialisables.
 import { card, values } from './cards.js';
-import { ELDERS, FLOORS, FOES, HEROES, TRAITS, RELICS, SCHEMES } from './content.js';
+import { ELDERS, FLOORS, FOES, HEROES, TRAITS, RELICS, SCHEMES, WRATH } from './content.js';
 
 export const fail = (msg) => { throw Object.assign(new Error(msg), { userFacing: true }); };
 export const HAND = 5, PA = 3, MAX_FOES = 7, NOISE = 7, BURN = 3; // BURN : dégâts d'une case brûlante, en fin de manche
@@ -171,7 +171,7 @@ const relic = (S, u, id) => S.heroes[u.h].relics.includes(id);
 const fullOf = (S, u, id) => relic(S, u, id) && RELICS[id].aff.includes(u.cls); // effet complet
 
 /** Un groupe nombreux se couvre bien mieux qu'un duo : ennemis et gardiens montent plus vite que le nombre de héros. Réglé en simulation, voir l'architecture. */
-const CROWD = [1, 1, 1.12, 1.5, 1.66], BULK = [1, 1, 1.06, 1.28, 1.44];
+const CROWD = [1, 1, 1.12, 1.5, 1.54], BULK = [1, 1, 1.06, 1.2, 1.18];
 export const heroBudget = (n, kind, depth = 1) => Math.round(({ fight: 4 * n - 1.8, elite: 4 * n - 1.8, ascent: (depth > 1 ? 2.4 : 2) * n }[kind] ?? 0) * CROWD[n] * (depth > 2 ? 1.4 : 1));
 
 /** Compose un groupe d'ennemis pour un budget. */
@@ -190,7 +190,7 @@ export function recruit(S, budget, { elite = false } = {}) {
   return out;
 }
 
-export const foeMax = (S, f) => Math.round(baseMax(S, f) * (FOES[f.type].boss && f.type !== 'couvrefeu' ? BULK[S.heroes.length] : 1) * (FOES[f.type].boss && grim(S, 8) ? 1.2 : 1));
+export const foeMax = (S, f) => Math.round(baseMax(S, f) * (FOES[f.type].boss && f.type !== 'couvrefeu' ? BULK[S.heroes.length] : 1) * (FOES[f.type].boss && grim(S, 8) ? 1.2 : 1) * (FOES[f.type].boss && f.type !== 'couvrefeu' ? 1 + WRATH * (S.wrath ?? 0) + (S.curses?.mue ? 0.2 : 0) : 1));
 const baseMax = (S, f) => (f.type === 'couvrefeu' ? Math.round([0, 92, 184, 336, 482][S.heroes.length] * (1 + (S.heroes.length < 3 ? 0.18 : 0.055) * (S.souls ?? []).filter((s) => !s.elder).length + (S.heroes.length < 3 ? 0.06 : 0) * (S.souls ?? []).filter((s) => s.rested).length)) : f.type === 'revenant' && S.combat?.sun !== undefined ? (f.soul.elder ? 8 * S.heroes.length + 4 : 13 * S.heroes.length + 6) : f.type === 'revenant' ? (16 + 2 * (S.depth ?? 1)) * S.heroes.length + 4 : f.type === 'concierge' ? 41 * S.heroes.length - 21 : f.type === 'allumeur' ? 61 * S.heroes.length - 12 : FOES[f.type].voice ? 17 * S.heroes.length - 4 : Math.round(FOES[f.type].hp * (f.trait ? 1.5 : 1)));
 function addFoe(S, f, c) {
   const C = S.combat, max = foeMax(S, f);
@@ -209,10 +209,10 @@ export function begin(S, ev, { kind, foes, plan = null, flip = false }) {
   };
   const C = S.combat = {
     id: (S.fights = (S.fights ?? 0) + 1), w, h, kind, round: 0, walls: at('#LRO'), burn: at('~').map((c) => ({ c, left: 99 })), posts: at('R').map((c) => ({ c, on: true, marked: false })), lamps: at('LBTS'), exit: at('E'), back: at('X'), units: [], candles: [], traps: [], clouds: [], lantern: null,
-    dim: S.curses.courant ? 1 : 0, glow: 0, black: false, bright: false, wall: null,
-    last: null, slam: [], doors: kind === 'boss' ? at('D').map((c) => ({ c, state: 'shut' })) : [], reinforce: !!S.curses.renfort, limit: { ascent: 6, boss: 13 }[kind] ?? 9, nextId: 1, over: null,
+    dim: S.curses.courant ? 2 : 0, glow: 0, black: false, bright: false, wall: null,
+    last: null, slam: [], doors: kind === 'boss' ? at('D').map((c) => ({ c, state: 'shut' })) : [], reinforce: S.curses.renfort ? [2, 4] : null, caught: !!S.caught, limit: { ascent: 6, boss: 13 }[kind] ?? 9, nextId: 1, over: null,
   };
-  delete S.curses.courant; delete S.curses.renfort;
+  delete S.curses.courant; delete S.curses.renfort; delete S.caught;
   // À la Remontée, la sortie est en face : on traverse la salle dans l'autre sens.
   if (kind === 'ascent') C.exit = [C.back[0], C.back[0] - 1, C.back[0] + 1].filter((c) => !C.walls.includes(c));
   if (kind === 'ascent') C.gate = { done: 0, need: 2 * S.heroes.length + 2 };
@@ -224,7 +224,7 @@ export function begin(S, ev, { kind, foes, plan = null, flip = false }) {
   C.lantern = { on: `h${Math.min(S.bearer, S.heroes.length - 1)}` };
   if (at('O').length) { C.sun = at('O')[0]; C.recall = null; C.veiled = false; }
   const list = foes.slice(0, MAX_FOES);
-  if (S.curses.mue && kind !== 'boss') { const f = list.find((x) => !x.trait && x.type !== 'portebraise'); if (f) { f.trait = pick(S, Object.keys(TRAITS)); delete f.hp; } delete S.curses.mue; }
+  if (S.curses.mue && kind !== 'boss') { for (const f of list.filter((x) => !x.trait && !x.soul && x.type !== 'portebraise').slice(0, Math.ceil(list.length / 2))) { f.trait = pick(S, Object.keys(TRAITS)); delete f.hp; } delete S.curses.mue; }
   const nests = shuffle(S, at('f'));
   for (const f of list) {
     let c = f.type === 'couvrefeu' ? at('C')[0] : f.type === 'allumeur' ? at('A')[0] : FOES[f.type].voice ? at({ basse: 'B', tenor: 'T', soprano: 'S' }[f.type])[0] : nests.pop();
@@ -235,6 +235,7 @@ export function begin(S, ev, { kind, foes, plan = null, flip = false }) {
     const seats = at('s'), all = S.souls ?? mourners(S), friend = all.filter((s) => s.rested || s.elder);
     all.forEach((soul, i) => { const id = `s${i}`; if (friend.includes(soul)) C.units.push(asSoul(id, seats[i], soul, soul.ally)); else { const f = addFoe(S, { type: 'revenant', soul }, seats[i]); Object.assign(f, { id, seen: true }); } });
   }
+  if (kind === 'boss') delete S.curses.mue;
   ev.push({ t: 'combat', kind });
   startRound(S, ev);
 }
@@ -244,9 +245,9 @@ function startRound(S, ev) {
   const C = S.combat;
   C.round++;
   Object.assign(C, { glow: 0, black: false, wall: null, slam: [] });
-  if (C.reinforce && C.round === 2) {
-    C.reinforce = false;
-    for (let i = 0; i < 2 && foesOf(C).length < MAX_FOES; i++) { const c = freeNear(C, C.back[0] ?? 3); if (c >= 0) ev.push({ t: 'spawn', id: addFoe(S, { type: 'rampant' }, c).id }); }
+  if (Array.isArray(C.reinforce) && C.reinforce.includes(C.round)) {
+    C.reinforce = C.reinforce.filter((n) => n > C.round); if (!C.reinforce.length) C.reinforce = null;
+    for (let i = 0; i < (S.heroes.length > 2 ? 3 : 2) && foesOf(C).length < MAX_FOES; i++) { const c = freeNear(C, C.back[i % Math.max(1, C.back.length)] ?? 3); if (c >= 0) ev.push({ t: 'spawn', id: addFoe(S, { type: pick(S, FLOORS[S.depth ?? 1].chase) }, c).id }); }
   }
   if (C.gate && C.round <= C.limit && (S.heroes.length > 2 ? C.round > 1 : C.round % 2 === 0)) { // d'autres arrivent par les côtés tant que le groupe s'attarde
     const edge = Array.from({ length: 3 }, (_, y) => [(y + 1) * C.w, (y + 2) * C.w - 1]).flat();
@@ -256,7 +257,7 @@ function startRound(S, ev) {
     if (u.side === 'soul') continue;
     if (u.side === 'foe') { if (u.type === 'forgeur') u.heat = u.sore || u.fresh ? 0 : Math.min(6, (u.heat ?? 0) + 2); Object.assign(u, { weak: 0, late: false, lure: null, stun: false, fresh: false, sore: false }); intend(S, u); continue; }
     if (u.out) continue;
-    Object.assign(u, { pa: PA, root: !!u.snared, snared: false, ready: false, keep: null, veil: false, passed: false, acted: 0, guard: 0, thorn: 0, firm: false, undying: false });
+    Object.assign(u, { pa: PA - (C.caught && C.round === 1 ? 1 : 0), root: !!u.snared, snared: false, ready: false, keep: null, veil: false, passed: false, acted: 0, guard: 0, thorn: 0, firm: false, undying: false });
     if (C.round > 1 && u.cls === 'ezekiel') charge(S, ev, u, 1);
     if (C.round > 1 && u.cls === 'brom') charge(S, ev, u, -1);
     if (!u.down && C.candles.some((k) => dist(C, k.c, u.c) <= 1)) { u.guard = 2; ev.push({ t: 'guard', id: u.id, n: 2 }); }

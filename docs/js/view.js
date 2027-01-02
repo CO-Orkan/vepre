@@ -18,7 +18,7 @@ export function viewFor(S, seat) {
   if (step?.votes) step = { ...step, votes: step.votes.map((v, i) => (v === null ? null : mine(i) ? v : 'secret')) };
   if (S.phase === 'grave') { const { deck, ...T } = S.tombs[step.i]; step = { ...step, soul: { ...T, size: deck.length } }; }
   return {
-    ward: S.ward ?? null, gloom: S.gloom ?? 0, depth: S.depth ?? 1, rising: !!S.rising, phase: S.phase, step, heroes, bearer: S.bearer, light: S.light, shadow: S.shadow, scheme: S.scheme, next: S.heroes.some((h) => h.relics.includes('bouche')) ? S.next : null,
+    ward: S.ward ?? null, gloom: S.gloom ?? 0, depth: S.depth ?? 1, rising: !!S.rising, phase: S.phase, step, heroes, bearer: S.bearer, light: S.light, shadow: S.shadow, scheme: S.scheme, wrath: S.wrath ?? 0, next: S.heroes.some((h) => h.relics.includes('bouche')) ? S.next : null,
     curses: Object.keys(S.curses), treasure: S.treasure, solo: S.solo, ended: S.ended, stats: S.stats, seed: S.ended ? S.seed : null,
     floor: { at: S.floor.at, rooms, wishes: S.wishes ?? [] }, combat: C && combatView(S, C, mine),
   };
